@@ -1,5 +1,6 @@
 import { check } from './model.ts'
 import { fitCircle } from './geometry.ts'
+import { convex } from './hull.ts'
 
 export interface Footprint {
   cx: number
@@ -23,37 +24,16 @@ export interface Part extends Footprint {
   peak: number
   source?: { first: number; last: number; left: number; right: number; edge: boolean }
 }
-function turn(p: Float64Array, i: number, j: number, k: number) {
-  const a = 3 * i,
-    b = 3 * j,
-    c = 3 * k
-  return (p[b] - p[a]) * (p[c + 1] - p[a + 1]) - (p[b + 1] - p[a + 1]) * (p[c] - p[a])
-}
-function convex(p: Float64Array, ids: Uint32Array) {
-  ids.sort((i, j) => p[3 * i] - p[3 * j] || p[3 * i + 1] - p[3 * j + 1])
-  const h = new Uint32Array(2 * ids.length)
-  let n = 0
-  for (let i = 0; i < ids.length; i++) {
-    const k = ids[i]
-    if (i && p[3 * k] === p[3 * ids[i - 1]] && p[3 * k + 1] === p[3 * ids[i - 1] + 1]) continue
-    while (n > 1 && turn(p, h[n - 2], h[n - 1], k) <= 0) n--
-    h[n++] = k
-  }
-  if (n < 2) return h.subarray(0, n)
-  const half = n
-  for (let i = ids.length - 2; i >= 0; i--) {
-    const k = ids[i]
-    if (p[3 * k] === p[3 * ids[i + 1]] && p[3 * k + 1] === p[3 * ids[i + 1] + 1]) continue
-    while (n > half && turn(p, h[n - 2], h[n - 1], k) <= 0) n--
-    h[n++] = k
-  }
-  return h.subarray(0, n - 1)
-}
+
 /** Minimum-area enclosing rectangle of the actual projected sample centers. The four support
  * indices rotate along the convex hull, even for a dense circular rim. No assumed pixel padding. */
 export function footprint(p: Float64Array, ids: Uint32Array): Footprint {
   check(ids.length, '空区域没有尺寸')
-  const h = convex(p, ids),
+  const h = convex(
+      i => p[3 * i],
+      i => p[3 * i + 1],
+      ids,
+    ),
     n = h.length
   const ox = p[3 * h[0]],
     oy = p[3 * h[0] + 1]

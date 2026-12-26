@@ -4,6 +4,7 @@ import { $, all, btn, icon, input } from './ui.ts'
 import {
   fieldsFor,
   metricsFor,
+  zoneMetric,
   profileInfo,
   checkRule,
   checkSpec,
@@ -106,9 +107,10 @@ export function seriesForm(
     </div>
     <div class="sBlock">
       <div class="sGroup"><span>指标</span><select aria-label="判定指标" id="sMetric"></select></div>
-      <div class="sGroup"><span>限值</span>${pair(number('sLow', '下限', rule.low, Number.MAX_VALUE, false), number('sHigh', '上限', rule.high, Number.MAX_VALUE, false))}</div>
+      <div class="sGroup" id="sLimits"><span>限值</span>${pair(number('sLow', '下限', rule.low, Number.MAX_VALUE, false), number('sHigh', '上限', rule.high, Number.MAX_VALUE, false))}</div>
       <div class="sChecks">
-        <label title="同一方向越过限值至少连续多少行">连续行数${number('sConsecutive', '最少连续超限行数', rule.consecutive, 2000000)}</label>
+        <label id="sRunLength" title="同一方向越过限值至少连续多少行">连续行数${number('sConsecutive', '最少连续超限行数', rule.consecutive, 2000000)}</label>
+        <label id="sTolerance" hidden>公差带宽 · mm${number('sBandWidth', '公差带宽', zoneMetric(rule.metric) && rule.high !== null ? rule.high * 2 : null, Number.MAX_VALUE, false)}</label>
         <label title="台阶取两段中较低的有效率">有效率 ≥ %${number('sMinValid', '最低有效率 (%)', rule.minValid, 100, false)}</label>
       </div>
     </div>
@@ -146,12 +148,16 @@ export function seriesForm(
     if (!key) clearLimits()
   }
   const clearLimits = () => {
-    input('sLow').value = input('sHigh').value = ''
+    input('sBandWidth').value = input('sLow').value = input('sHigh').value = ''
   }
   const pins = () =>
     Array.from({ length: tool() === 'step' ? 4 : 2 }, (_, k) => input('sp' + k).valueAsNumber)
   const limit = (id: string) => (input(id).value === '' ? null : input(id).valueAsNumber)
   const syncTracking = () => {
+    const zone = zoneMetric(select('sMetric').value)
+    $('sLimits').hidden = $('sRunLength').hidden = zone
+    input('sLow').disabled = input('sHigh').disabled = input('sConsecutive').disabled = zone
+    $('sTolerance').hidden = input('sBandWidth').disabled = !zone
     const on = !!pattern && tool() !== 'edges'
     input('sRadius').disabled = input('sScore').disabled = !on
     $('sLearn').textContent = on ? '重新记录轮廓' : '用当前剖面跟踪'
@@ -183,11 +189,15 @@ export function seriesForm(
         minimum: input('sScore').valueAsNumber / 100,
       }
     }
+    const metric = select('sMetric').value
+    const zone = zoneMetric(metric)
+    const width = limit('sBandWidth')
+    if (zone && width !== null) check(width >= 0 && (!width || width / 2 > 0), '公差带宽无效')
     const rule: Rule = {
-      metric: select('sMetric').value,
-      low: limit('sLow'),
-      high: limit('sHigh'),
-      consecutive: input('sConsecutive').valueAsNumber,
+      metric,
+      low: zone ? (width === null ? null : -width / 2) : limit('sLow'),
+      high: zone ? (width === null ? null : width / 2) : limit('sHigh'),
+      consecutive: zone ? 1 : input('sConsecutive').valueAsNumber,
       minValid: input('sMinValid').valueAsNumber,
     }
     checkSpec(ds, spec)

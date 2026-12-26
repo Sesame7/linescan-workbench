@@ -3,6 +3,7 @@ import type { ProfileTool } from './profile-tools.ts'
 import type { Scale } from './scale.ts'
 import { trackingOptions, edgeOptions, type Tracking, type EdgePair } from './locate.ts'
 import { longitudinal } from './line-fit.ts'
+import { zoneFit, type LineFit } from './straightness.ts'
 
 export const seriesTools = {
   band: '区间统计',
@@ -42,7 +43,9 @@ export interface Field {
   name: string
   unit: string
   source?: string
+  pitch?: number
 }
+export const zoneMetric = (id: string) => typeof id === 'string' && id.endsWith('_zone')
 const tracks = new Map([
   ['center', '中心'],
   ['centroid', '加权中心'],
@@ -60,6 +63,15 @@ export function metricsFor(fields: Field[]): Field[] {
         id: f.id + '_residual',
         name: tracks.get(f.id) + '直线偏差',
         unit: f.unit,
+      })),
+    ...fields
+      .filter(f => f.pitch && f.unit === 'mm')
+      .map(f => ({
+        source: f.id,
+        id: f.id + '_zone',
+        name: tracks.get(f.id) + '最小区域偏差',
+        unit: f.unit,
+        pitch: f.pitch,
       })),
   ]
 }
@@ -99,7 +111,12 @@ export function fieldsFor(ds: Dataset, channel: Scalar, tool: SeriesTool, scale:
           ? '百分点'
           : name
   const unit = xs && zs ? 'mm' : measured ? '原始单位' : '相对单位'
-  const f = (id: string, title: string, u = zu) => ({ id, name: title, unit: u })
+  const f = (id: string, title: string, u = zu): Field => ({
+    id,
+    name: title,
+    unit: u,
+    ...(scale.pitch && u === 'mm' && (id === 'center' || id === 'mean') ? { pitch: scale.pitch } : {}),
+  })
   switch (tool) {
     case 'edges':
       return [
@@ -137,6 +154,7 @@ export function fieldsFor(ds: Dataset, channel: Scalar, tool: SeriesTool, scale:
         tool === 'arc' ? f('radius', '半径', unit) : f('angle', '倾角', '°'),
         f('pv', '残差峰谷', unit),
         f('rms', 'RMS', unit),
+        ...(tool === 'profileLine' ? [f('zone', '最小区域宽度', unit)] : []),
       ]
   }
 }
@@ -185,7 +203,7 @@ export function checkSpec(ds: Dataset, spec: SweepSpec) {
 export function checkRule(rule: Rule, fields: Field[]) {
   const { low, high, consecutive, minValid } = rule
   const field = metricsFor(fields).find(f => f.id === rule.metric)
-  check(field, '该测量没有此项指标')
+  check(field, zoneMetric(rule.metric) ? '最小区域法需要中心或高度均值及相应标定' : '该测量没有此项指标')
   check(
     [low, high].every(v => v === null || Number.isFinite(v)) &&
       (low === null || high === null || low <= high),
@@ -196,6 +214,13 @@ export function checkRule(rule: Rule, fields: Field[]) {
     '连续行数应为 1 到 200 万之间的整数',
   )
   check(Number.isFinite(minValid) && minValid >= 0 && minValid <= 100, '最低有效率应在 0 到 100% 之间')
+  if (zoneMetric(field.id))
+    check(
+      consecutive === 1 &&
+        ((low === null && high === null) ||
+          (low !== null && high !== null && low === -high && Number.isFinite(2 * high))),
+      '最小区域法要求对称限值并逐行检查',
+    )
   return field
 }
 
@@ -211,7 +236,7 @@ export type Grade = ReturnType<typeof grade>
 export function why(series: Series, rule: Rule, i: number) {
   if (series.failure[i]) return series.reasons[series.failure[i]]
   if (series.coverage[i] < rule.minValid) return '有效率不足'
-  if (rule.metric.endsWith('_residual')) return '直线拟合需要至少 3 个有效行'
+  if (rule.metric.endsWith('_residual') || zoneMetric(rule.metric)) return '直线拟合需要至少 3 个有效行'
   return '该指标无法可靠测量'
 }
 /** Inclusive limits with a small floating-point tolerance at equality. Only
@@ -221,8 +246,11 @@ export function grade(series: Series, rule: Rule) {
   const field = checkRule(rule, series.fields)
   const index = series.fields.findIndex(f => f.id === (field.source ?? field.id))
   const raw = series.values[index]
-  const fit = field.source
-    ? longitudinal(raw, i => !series.failure[i] && series.coverage[i] >= minValid)
+  const include = (i: number) => !series.failure[i] && series.coverage[i] >= minValid
+  const fit: LineFit | undefined = field.source
+    ? field.pitch
+      ? zoneFit(raw, include, field.pitch)
+      : longitudinal(raw, include)
     : undefined
   const values = fit?.residuals ?? raw,
     count = values.length
@@ -231,6 +259,8 @@ export function grade(series: Series, rule: Rule) {
   let valid = 0,
     min = Infinity,
     max = -Infinity,
+    minimumAt = -1,
+    maximumAt = -1,
     mean = 0,
     m2 = 0
   const less = (a: number, b: number) =>
@@ -244,8 +274,14 @@ export function grade(series: Series, rule: Rule) {
     const d = value - mean
     mean += d / ++valid
     m2 += d * (value - mean)
-    min = Math.min(min, value)
-    max = Math.max(max, value)
+    if (value < min) {
+      min = value
+      minimumAt = i
+    }
+    if (value > max) {
+      max = value
+      maximumAt = i
+    }
     state[i] =
       low !== null && less(value, low)
         ? LOW
@@ -311,6 +347,8 @@ export function grade(series: Series, rule: Rule) {
     shorts,
     gaps,
     verdict,
+    minimumAt,
+    maximumAt,
     min: valid ? min : NaN,
     max: valid ? max : NaN,
     mean: valid ? mean : NaN,

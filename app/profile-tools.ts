@@ -1,5 +1,6 @@
 import { check, type Section } from './model.ts'
 import { fitLine, fitCircle } from './geometry.ts'
+import { minimumBand } from './straightness.ts'
 import { metric, residuals, type Result } from './dimensions.ts'
 import type { Scale } from './scale.ts'
 import { pathScale } from './transect.ts'
@@ -222,7 +223,13 @@ export function sectionMeasure(
   }
   if (tool === 'profileLine') {
     const fit = fitLine(pts)
-    if (!draw) return { guides, readings: [metric('倾角', fit.angle, '°'), ...residuals(fit, unit)] }
+    const readings = [metric('倾角', fit.angle, '°'), ...residuals(fit, unit)]
+    if (pts.length >= 3) {
+      const band = minimumBand(pts)
+      readings.splice(3, 0, metric('最小区域宽度', band.width, unit, true))
+      if (draw) readings.push(metric('最小区域倾角', band.angle, '°', true))
+    }
+    if (!draw) return { guides, readings }
     const trace = folded
       ? pts.map((p, i) => {
           const u = (fit.b.x - fit.a.x) / fit.span,
@@ -237,7 +244,7 @@ export function sectionMeasure(
           }),
         )
     guides.paths.push(trace)
-    return { guides, readings: [metric('倾角', fit.angle, '°'), ...residuals(fit, unit)] }
+    return { guides, readings }
   }
   const fit = fitCircle(pts)
   const trace: XY[] = []

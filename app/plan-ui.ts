@@ -1,6 +1,6 @@
 import { $, btn, download, esc, fmt, toast } from './ui.ts'
 import { message } from './model.ts'
-import { fieldsFor, seriesTools, metricsFor } from './series.ts'
+import { fieldsFor, seriesTools, metricsFor, zoneMetric } from './series.ts'
 import { directions } from './process-options.ts'
 import { makePlan, readPlan, type Plan, type PlanAction } from './plan.ts'
 import { closeDrawer, closeMenu } from './shell.ts'
@@ -58,9 +58,10 @@ function summary(ws: Workspace, p: Plan) {
       ],
       ['列', pins.join('、')],
       ['扫描行', p.allLines ? '全部 · ' + end + ' 行' : start + ' – ' + (end - 1)],
-      [m.name, limits],
+      [m.name, zoneMetric(m.id) && high !== null ? '公差带宽 ' + high * 2 + unit : limits],
     )
-    if (low !== null || high !== null) pairs.push(['连续行数', String(consecutive)])
+    if (!zoneMetric(m.id) && (low !== null || high !== null))
+      pairs.push(['连续行数', String(consecutive)])
     pairs.push(['最低有效率', minValid + '%'])
     const { tracking, edges } = a.spec
     if (tracking)

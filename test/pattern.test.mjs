@@ -150,3 +150,37 @@ test('straightness residuals distinguish changes in centerline from width and ri
     assert.equal(m.values[20], 16)
   }
 })
+
+test('calibrated centre straightness uses full width with symmetric limits and reports the support lines', async () => {
+  const { engine } = await open(stripFiles())
+  const { spec, rule } = stripWidth()
+  const target = { ...rule, metric: 'center_zone', low: -0.5, high: 0.5, consecutive: 1 }
+  for (const id of [0, 1, 2, 3]) {
+    const ds = await engine.open({ id })
+    const job = { spec, settings: ds.defaults, scale: { column: 0.1, pitch: 0.1 } }
+    const s = await sweep(engine, job)
+    const g = grade(s, target)
+    assert.equal(g.over, id === 3 ? 436 : 0)
+    assert.ok(Math.abs(g.fit.zone.width - (id === 3 ? 1.8 : 0)) < 1e-12)
+    assert.equal(g.minimumAt, id === 3 ? 168 : 0)
+    assert.equal(g.maximumAt, id === 3 ? 48 : 0)
+    assert.equal(grade(s, { ...target, low: -0.9, high: 0.9 }).verdict, '正常')
+    assert.throws(() => grade(s, { ...target, low: 0 }))
+    assert.throws(() => grade(s, { ...target, consecutive: 3 }))
+    const action = { kind: 'series', spec, rule: target }
+    const saved = makePlan(ds, job.settings, job.scale, action)
+    const plan = readPlan(JSON.stringify(saved), ds)
+    assert.ok(plan.schema.endsWith('plan-3'))
+    for (const scale of [{ column: 0.1 }, { pitch: 0.1 }, {}])
+      assert.throws(() => makePlan(ds, job.settings, scale, action))
+    const batch = await evaluate(engine, plan, 3e6)
+    assert.equal(batch.status, id === 3 ? 'over' : 'ok')
+    assert.match(batch.note, /直线度/)
+    assert.equal(await batch.csv.text(), await (await seriesCSV(ds, job, s, g)).text())
+    const csv = csvRows(await batch.csv.text())
+    assert.equal(+csv[0].zone_lower_line, g.minimumAt)
+    assert.equal(+csv[0].zone_upper_line, g.maximumAt)
+    assert.equal(+csv[0].zone_width, g.fit.zone.width)
+    assert.equal(+csv[0].zone_tolerance, 1)
+  }
+})

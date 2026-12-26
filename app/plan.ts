@@ -20,7 +20,8 @@ const schema = 'linescan-workbench/plan-1'
 const extended = 'linescan-workbench/plan-2'
 const regional = 'linescan-workbench/plan-3'
 const formatFor = (a: PlanAction) =>
-  a.kind === 'surface' && (a.spec.peer?.pass || a.spec.peer?.block)
+  (a.kind === 'surface' && (a.spec.peer?.pass || a.spec.peer?.block)) ||
+  (a.kind === 'series' && (a.rule.metric === 'zone' || a.rule.metric.endsWith('_zone')))
     ? regional
     : windowAction(a) ||
         a.kind === 'timing' ||

@@ -3,6 +3,7 @@ import { angleAt, delta, fitCircle, fitLine, fitPlane, polygon, separation } fro
 import type { XY } from './view.ts'
 import type { Axes, Scale } from './scale.ts'
 import { check } from './model.ts'
+import { minimumBand } from './straightness.ts'
 
 export interface Reading {
   name: string
@@ -115,6 +116,7 @@ export function geometry(tool: GeometryTool, points: XYZ[], axes: Axes, zName = 
       const fit = fitLine(p)
       const errors = residuals(fit, unit)
       if (fit.count === 2) for (const item of errors) item.extra = true
+      if (fit.count > 2) errors.push(metric('最小区域宽度', minimumBand(p).width, unit, true))
       return {
         readings: [
           metric('倾角', fit.angle, '°'),

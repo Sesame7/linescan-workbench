@@ -120,7 +120,9 @@ export async function evaluate(
     const line = i === undefined ? undefined : s.spec.start + i
     const note = combined([
       g.fit && g.valid
-        ? '残差峰谷 ' + Number((g.max - g.min).toPrecision(6)) + (g.field.unit ? ' ' + g.field.unit : '')
+        ? (g.fit.zone ? '直线度 ' : '残差峰谷 ') +
+          Number((g.max - g.min).toPrecision(6)) +
+          (g.field.unit ? ' ' + g.field.unit : '')
         : '',
       g.over && g.over + ' 行超限',
       g.invalid && g.invalid + ' 行缺测',

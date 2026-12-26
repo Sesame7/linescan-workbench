@@ -349,6 +349,24 @@ if (archiveDir) {
 }
 const external = resolve('data/external/profiles-csv.zip')
 if (existsSync(external)) {
+  // Mean width and row of the largest width, computed independently by
+  // checking all 595 orientations through pairs in each 35 point profile.
+  const expectedZones = [
+    [0.5950635864, 38],
+    [0.8829781799, 11],
+    [0.6846875871, 206],
+    [0.612244754, 299],
+    [0.4825207436, 201],
+    [0.5442504828, 234],
+    [0.6463200819, 113],
+    [0.6712486784, 81],
+    [0.5979061411, 477],
+    [0.6012591869, 71],
+    [0.7831840486, 163],
+    [0.7743345324, 108],
+    [0.8116436314, 49],
+    [0.8395081364, 79],
+  ]
   const engine = create(),
     ix = await engine.index([await source(external)])
   let profiles = 0,
@@ -366,6 +384,13 @@ if (existsSync(external)) {
     const ts = await inspectTiming(engine, { spec: { ...defaultTiming(), native: true }, bytes: 0 })
     assert.deepEqual([ts.axis, ts.interval, ts.bad, ts.speed, ts.idle], ['刻度', 4025, 0, null, true])
     profiles += d.rows
+    const spec = { channel: 'height', tool: 'profileLine', pins: [620, 654], start: 0, end: d.rows }
+    const s = await sweep(engine, { spec, settings: d.defaults, scale: {} })
+    const z = grade(s, { metric: 'zone', low: null, high: null, minValid: 80, consecutive: 1 })
+    const [expected, widthAt] = expectedZones[g.id]
+    assert.equal(z.valid, d.rows)
+    assert.ok(Math.abs(z.mean - expected) < 1e-9)
+    assert.equal(z.maximumAt, widthAt)
     const height = await engine.layer(d.first, 'height')
     for (const z of height.data)
       if (Number.isFinite(z)) min = Math.min(min, z)

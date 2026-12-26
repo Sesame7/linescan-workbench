@@ -418,6 +418,7 @@ export class SeriesPanel {
     const { spec } = s,
       { rule, field } = g
     this.draft = { spec, rule }
+    const zone = g.fit?.zone
     if (this.measure.source !== spec.channel) this.measure.useSource(spec.channel)
     if (this.line < spec.start || this.line >= spec.end) this.go(Math.floor((spec.start + spec.end) / 2))
     this.page = 0
@@ -429,11 +430,13 @@ export class SeriesPanel {
           ? 'shorts'
           : 'events'
     const limits = g.limited
-      ? rule.low === null
-        ? '≤ ' + rule.high
-        : rule.high === null
-          ? '≥ ' + rule.low
-          : rule.low + ' – ' + rule.high
+      ? zone
+        ? '带宽 ≤ ' + fmt(rule.high! * 2, 6)
+        : rule.low === null
+          ? '≤ ' + rule.high
+          : rule.high === null
+            ? '≥ ' + rule.low
+            : rule.low + ' – ' + rule.high
       : ''
     const description = [
       seriesTools[spec.tool] === field.name ? '' : seriesTools[spec.tool],
@@ -458,10 +461,16 @@ export class SeriesPanel {
       </div>
       <div class="sStats">${[
         ['最小', g.min],
-        g.fit ? ['残差峰谷', g.max - g.min] : ['均值', g.mean],
+        g.fit ? [zone ? '直线度' : '残差峰谷', g.max - g.min] : ['均值', g.mean],
         ['最大', g.max],
       ]
-        .map(([name, v]) => `<div>${name}<b>${fmt(v as number, 4)}</b></div>`)
+        .map(([name, v], k) => {
+          const index = k === 0 ? g.minimumAt : k === 2 ? g.maximumAt : -1
+          const label = `${name}<b>${fmt(v as number, 4)}</b>`
+          return index < 0
+            ? `<div>${label}</div>`
+            : `<button data-extreme="${spec.start + index}" title="扫描行 ${spec.start + index}">${label}</button>`
+        })
         .join('')}</div>
     </div>
     <div class="sTabs" ${!g.over && !g.invalid && !g.brief ? 'hidden' : ''}>
@@ -474,6 +483,7 @@ export class SeriesPanel {
     <dl id="sMore" hidden></dl></div>`
     body.scrollTop = 0
     $('sSave').onclick = () => $('savePlan').click()
+    for (const el of all('[data-extreme]', body)) el.onclick = () => this.go(Number(el.dataset.extreme))
     $('sEdit').onclick = () => this.edit(structuredClone(this.draft!))
     const line = input('sLine')
     line.onchange = () => {
@@ -495,14 +505,22 @@ export class SeriesPanel {
         ['可测行', comma(g.valid)],
         ['最低有效率', rule.minValid + '%'],
         ['标准差', fmt(g.deviation, 5)],
-        ...(g.fit
+        ...(zone
           ? [
-              ['基准', '最小二乘直线'],
-              ['起点拟合值', fmt(g.fit.intercept, 6)],
-              ['每行变化', fmt(g.fit.slope, 7)],
-              ['残差 RMS', fmt(Math.hypot(g.mean, g.deviation), 6)],
+              ['基准', '最小区域中线'],
+              ['公差带宽', rule.high === null ? '不限' : fmt(2 * rule.high, 6) + ' mm'],
+              ['中线倾角', fmt(zone.angle, 6) + '°'],
+              ['支承边行', [zone.first, zone.last].map(i => spec.start + i).join('、')],
+              ['接触行', [zone.lower, zone.upper].map(i => spec.start + i).join('、')],
             ]
-          : []),
+          : g.fit
+            ? [
+                ['基准', '最小二乘直线'],
+                ['起点拟合值', fmt(g.fit.intercept, 6)],
+                ['每行变化', fmt(g.fit.slope, 7)],
+                ['残差 RMS', fmt(Math.hypot(g.mean, g.deviation), 6)],
+              ]
+            : []),
         ...(g.limited
           ? [
               ['连续行数', String(rule.consecutive)],

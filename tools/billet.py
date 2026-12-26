@@ -48,7 +48,7 @@ def profile(stream):
     xs = np.array(header[start:], dtype=float)
     if xs.size != width:
         raise ValueError("X count differs from advertised width")
-    values = np.empty((count, width), dtype=np.float32)
+    values = np.empty((count, width), dtype=np.float64)
     for i in range(count):
         row = next(reader)
         if len(row) != width + start or row[start - 1] != "Z":

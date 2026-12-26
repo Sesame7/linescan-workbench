@@ -1,6 +1,7 @@
 import type { GeometryTool, Result } from './dimensions.ts'
 import type { XY, Viewport } from './view.ts'
 import type { Axes } from './scale.ts'
+import { pointHull } from './hull.ts'
 
 const gold = '#ffce6e'
 const edge = '#1a2129bc'
@@ -63,22 +64,12 @@ export function paintMarks(
     }
   }
   if (tool === 'plane' && points.length >= 3) {
-    const sorted = points.slice().sort((a, b) => a.x - b.x || a.y - b.y)
-    const chain = (pts: XY[]) => {
-      const hull: XY[] = []
-      for (const p of pts) {
-        while (hull.length > 1) {
-          const a = hull.at(-2)!,
-            b = hull.at(-1)!
-          if ((b.x - a.x) * (p.y - a.y) > (b.y - a.y) * (p.x - a.x)) break
-          hull.pop()
-        }
-        hull.push(p)
-      }
-      hull.pop()
-      return hull
-    }
-    line(ctx, [...chain(sorted), ...chain(sorted.reverse())], true, true)
+    line(
+      ctx,
+      Array.from(pointHull(points), i => points[i]),
+      true,
+      true,
+    )
   }
   for (const p of points) dot(ctx, p)
   ctx.restore()

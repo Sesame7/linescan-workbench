@@ -296,8 +296,16 @@
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-.sStats div + div {
+.sStats button {
+  display: block;
+  color: inherit;
+  padding: 0;
+  min-width: 0;
+  font: inherit;
+}
+.sStats > * + * {
   border-left: 1px solid var(--line);
+  border-radius: 0;
 }
 .sTabs {
   display: flex;
