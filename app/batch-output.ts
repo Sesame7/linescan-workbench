@@ -28,6 +28,24 @@ export function limits(low: number | null, high: number | null, unit: string) {
 }
 export function description(p: Plan) {
   const a = p.action
+  if (a.kind === 'timing')
+    return [
+      a.spec.interval ? a.spec.interval + ' µs' : '',
+      a.spec.pulses ? a.spec.pulses + ' 脉冲/行' : '',
+      '允许 ±' + a.spec.tolerance + '%',
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  if (a.kind === 'alignment')
+    return (
+      '目标 ' +
+      p.settings.offset +
+      ' 行 · ' +
+      (a.spec.tolerance === null ? '未设限' : '允许 ±' + a.spec.tolerance + ' 行') +
+      ' · ' +
+      a.spec.windows +
+      ' 窗'
+    )
   if (a.kind === 'series')
     return [
       seriesTools[a.spec.tool],
@@ -72,7 +90,7 @@ const signature = (s: Suite) => {
     const a = p.action
     if (!p.allLines) continue
     if (a.kind === 'series') a.spec.end = 0
-    if (a.kind === 'surface') a.spec.box.bottom = 0
+    if (a.kind === 'surface' || a.kind === 'alignment') a.spec.box.bottom = 0
   }
   return JSON.stringify(q)
 }

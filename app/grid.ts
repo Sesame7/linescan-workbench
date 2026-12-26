@@ -13,6 +13,7 @@ import {
 import { $, canvas, fmt, esc, comma, q, btn } from './ui.ts'
 import { Viewport, gesture, type XY } from './view.ts'
 import { Tiles, readableRange, type Overlays } from './tiles.ts'
+import { bindWipe } from './mix.ts'
 
 export function readout(items: (string | undefined)[]) {
   const html = items
@@ -42,6 +43,8 @@ type Callbacks = {
   fault: (reason: string) => void
 }
 export class GridView {
+  mix: 'split' | 'blend' | 'wipe' = 'split'
+  amount = 0.5
   private client: Client
   private requestId = 0
   private running = false
@@ -117,22 +120,35 @@ export class GridView {
     $('panels').hidden = false
     $('panelB').hidden = !compare
     this.overview()
-    q('.channel', $('panelA')).textContent = peer
-      ? this.ds.presets.toUpperCase()
-      : this.ds.defaults.image?.rgb
-        ? '原图'
-        : '灰度'
-    q('.channel', $('panelA')).hidden = !compare
-    q('.channel', $('panelB')).textContent = peer
-      ? this.ds.other!.toUpperCase() + ' · 配准'
-      : this.ds.paired
-        ? '高度 · R'
-        : '高度'
+    this.composite('split')
     this.panels = [{ surface: canvas('canvasA'), channel: image ? 'image' : 'height' }]
     if (compare)
       this.panels.push({ surface: canvas('canvasB'), channel: peer ? 'image' : 'height', other: peer })
     this.arrange()
     if (initial) this.view.fit(true)
+    this.refresh()
+  }
+  composite(mode: GridView['mix'], amount = this.amount) {
+    const peer = this.layer === 'passes',
+      both = peer || this.layer === 'compare'
+    this.mix = both ? mode : 'split'
+    this.amount = clamp(amount, 0, 1)
+    const first = peer ? this.ds.presets.toUpperCase() : this.ds.defaults.image?.rgb ? '原图' : '灰度'
+    const other = peer ? this.ds.other!.toUpperCase() + ' · 配准' : this.ds.paired ? '高度 · R' : '高度'
+    const panels = $('panels'),
+      primary = q('.channel', $('panelA')),
+      secondary = q('.channel', $('panelB'))
+    const merged = this.mix !== 'split'
+    panels.classList.toggle('merged', merged)
+    panels.classList.toggle('wipe', this.mix === 'wipe')
+    $('wipe').hidden = this.mix !== 'wipe'
+    $('wipe').setAttribute('aria-valuenow', String(Math.round(this.amount * 100)))
+    panels.style.setProperty('--split', this.amount * 100 + '%')
+    canvas('canvasB').style.opacity = this.mix === 'blend' ? String(this.amount) : ''
+    primary.hidden = !both
+    secondary.hidden = merged
+    primary.textContent = merged ? first + (mode === 'wipe' ? ' | ' : ' + ') + other : first
+    secondary.textContent = other
     this.refresh()
   }
   changed(resetTiles = true) {
@@ -307,6 +323,7 @@ export class GridView {
   }
   private bind() {
     const signal = this.controller.signal
+    bindWipe(this, signal)
     let drawing = false
     for (const c of [canvas('canvasA'), canvas('canvasB')]) {
       gesture(c, signal, {
@@ -357,7 +374,12 @@ export class GridView {
             this.refresh()
           } else if (!moved && at) {
             if ((this.tool === 'ruler' || this.tool === 'plane') && e.button === 0 && !e.altKey)
-              this.handlers.pick(at, this.panels.find(p => p.surface === c)?.channel ?? this.channel)
+              this.handlers.pick(
+                at,
+                this.mix === 'blend' || (this.mix === 'wipe' && pt.x > this.amount * this.view.w)
+                  ? this.channel
+                  : (this.panels.find(p => p.surface === c)?.channel ?? this.channel),
+              )
             if (this.tool === 'section') this.select(at.line)
             this.hover(at)
           }

@@ -10,11 +10,15 @@ import { edgeOptions, trackingOptions } from './locate.ts'
 import { checkedBox } from './window.ts'
 import { checkedSurface, surfaceUnit, type SurfaceSpec } from './surface.ts'
 import { checkedPartRule } from './part-rule.ts'
+import { checkAlignment, type AlignmentSpec } from './alignment.ts'
+import { checkTiming, type TimingSpec } from './timing.ts'
 
 const schema = 'linescan-workbench/plan-1'
 const extended = 'linescan-workbench/plan-2'
 const formatFor = (a: PlanAction) =>
   a.kind === 'surface' ||
+  a.kind === 'alignment' ||
+  a.kind === 'timing' ||
   (a.kind === 'series' && (a.spec.edges || a.spec.tracking)) ||
   (a.kind === 'processing' && a.params.rule)
     ? extended
@@ -24,6 +28,8 @@ type Settings = Pick<
   'reverse' | 'scan' | 'offset' | 'pitch' | 'step' | 'floor' | 'ceiling' | 'missing'
 >
 export type PlanAction =
+  | { kind: 'timing'; spec: TimingSpec }
+  | { kind: 'alignment'; spec: AlignmentSpec }
   | { kind: 'surface'; spec: SurfaceSpec }
   | { kind: 'series'; spec: SweepSpec; rule: Rule }
   | { kind: 'inspection'; criteria: Criteria }
@@ -180,16 +186,25 @@ function readAction(
     const fields = fieldsFor(ds, channel, tool, scale)
     unit = fields[checkRule(rule, fields)].unit
     checked = { kind: 'series', spec, rule }
-  } else if (action.kind === 'surface') {
+  } else if (action.kind === 'surface' || action.kind === 'alignment') {
     check(object(action.spec) && object(action.spec.box), issue)
     const box = { ...action.spec.box }
     if (allLines) {
       check(box.top === 0 && Number.isSafeInteger(box.bottom) && box.bottom > 0, '方案的整段范围无效')
       box.bottom = lineCount(ds)
     }
-    const spec = checkedSurface(ds, { ...action.spec, box })
-    checked = { kind: 'surface', spec }
-    unit = surfaceUnit(spec.channel, scale)
+    if (action.kind === 'alignment') {
+      checked = { kind: 'alignment', spec: checkAlignment(ds, { ...action.spec, box }) }
+      unit = '行'
+    } else {
+      const spec = checkedSurface(ds, { ...action.spec, box })
+      checked = { kind: 'surface', spec }
+      unit = surfaceUnit(spec.channel, scale)
+    }
+  } else if (action.kind === 'timing') {
+    check(ds.kind !== 'points' && ds.kind !== 'profile' && lineCount(ds) >= 2, '需要连续扫描行')
+    checked = { kind: 'timing', spec: checkTiming(action.spec) }
+    unit = '行'
   } else if (action.kind === 'inspection') {
     check(ds.kind !== 'points' && ds.kind !== 'profile' && object(action.criteria), issue)
     const { white, exposure, detail, coverage, jump } = action.criteria
@@ -238,7 +253,9 @@ export function makePlan(ds: Dataset, opts: Options, cal: Scale, action: PlanAct
     scale = checkedScale(cal)
   const allLines =
     (action.kind === 'series' && action.spec.start === 0 && action.spec.end === lineCount(ds)) ||
-    (action.kind === 'surface' && action.spec.box.top === 0 && action.spec.box.bottom === lineCount(ds))
+    ((action.kind === 'surface' || action.kind === 'alignment') &&
+      action.spec.box.top === 0 &&
+      action.spec.box.bottom === lineCount(ds))
   const validated = readAction(ds, action, scale, settings, allLines)
   return {
     schema: formatFor(validated.action),
@@ -255,7 +272,10 @@ export function readPlan(text: string, ds: Dataset): Plan {
   compatible(data.input, ds)
   check(
     typeof data.allLines === 'boolean' &&
-      (!data.allLines || data.action.kind === 'series' || data.action.kind === 'surface'),
+      (!data.allLines ||
+        data.action.kind === 'series' ||
+        data.action.kind === 'surface' ||
+        data.action.kind === 'alignment'),
     issue,
   )
   const settings = checkedSettings(data.settings, ds),

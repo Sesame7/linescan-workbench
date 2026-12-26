@@ -177,5 +177,5 @@ export function about() {
   )
 }
 export function shortcuts() {
-  return `<dl class="long"><dt>缩放 / 平移</dt><dd>滚轮 / 拖动</dd><dt>适应 / 原始像素</dt><dd>F / 1</dd><dt>切换数据</dt><dd>[ / ]</dd><dt>跳到帧</dt><dd>J</dd><dt>剖面 / 选区</dt><dd>P / R</dd><dt>测量 / 连续测量</dt><dd>M / B</dd><dt>采集检查 / 点云处理</dt><dd>Q / T</dd><dt>撤销一点 / 清空</dt><dd>Backspace / Delete</dd><dt>显示 / 详情</dt><dd>S / I</dd><dt>点云平移</dt><dd>右键拖动</dd></dl>`
+  return `<dl class="long"><dt>缩放 / 平移</dt><dd>滚轮 / 拖动</dd><dt>适应 / 原始像素</dt><dd>F / 1</dd><dt>切换数据</dt><dd>[ / ]</dd><dt>跳到帧</dt><dd>J</dd><dt>剖面 / 选区</dt><dd>P / R</dd><dt>测量 / 连续测量</dt><dd>M / B</dd><dt>采集检查 / 点云处理</dt><dd>Q / T</dd><dt>表面偏差 / 批量检测</dt><dd>D / A</dd><dt>采集校对</dt><dd>C</dd><dt>撤销一点 / 清空</dt><dd>Backspace / Delete</dd><dt>显示 / 详情</dt><dd>S / I</dd><dt>点云平移</dt><dd>右键拖动</dd></dl>`
 }

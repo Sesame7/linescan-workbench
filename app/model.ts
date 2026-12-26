@@ -48,6 +48,7 @@ export interface Points {
 export type Decoded = Raster | Points
 export type Input = { path: string; file: File }
 export interface Group {
+  timing?: string
   rawBytes?: number
   id: number
   name: string
@@ -193,6 +194,8 @@ export interface Cloud {
   sampled: number
 }
 export interface Methods {
+  timing: { args: import('./timing.ts').TimingJob; result: import('./timing.ts').Timing }
+  align: { args: import('./alignment.ts').AlignmentJob; result: import('./alignment.ts').Alignment }
   batch: { args: import('./suite.ts').BatchJob; result: import('./suite.ts').BatchGroup }
   surface: { args: import('./surface.ts').SurfaceJob; result: import('./surface.ts').Surface }
   refine: {

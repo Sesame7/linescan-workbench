@@ -13,6 +13,7 @@ import { Ruler } from './ruler.ts'
 import { Processing } from './processing-ui.ts'
 import { SeriesPanel } from './series-ui.ts'
 import { SurfacePanel } from './surface-ui.ts'
+import { SyncPanel } from './sync-ui.ts'
 import { snapshot } from './capture.ts'
 
 export class Workspace {
@@ -29,6 +30,7 @@ export class Workspace {
   process: Processing
   series: SeriesPanel
   surface: SurfacePanel
+  sync: SyncPanel
   cloudArea?: Bounds
   settings: Options
   mode: View
@@ -84,11 +86,13 @@ export class Workspace {
         pick: (at, channel) => this.ruler.pickGrid(at, channel),
         drawing: () => this.ruler.clear(),
         region: box =>
-          this.surface.active
-            ? this.surface.box(box)
-            : this.ruler.active
-              ? this.ruler.box(box)
-              : this.measure?.box(box),
+          this.sync.active
+            ? this.sync.box(box)
+            : this.surface.active
+              ? this.surface.box(box)
+              : this.ruler.active
+                ? this.ruler.box(box)
+                : this.measure?.box(box),
         moved: () => {},
         fault: s => {
           this.faults.add(s)
@@ -102,6 +106,7 @@ export class Workspace {
     this.process = new Processing(this)
     this.series = new SeriesPanel(this)
     this.surface = new SurfacePanel(this)
+    this.sync = new SyncPanel(this)
     this.setMode(this.mode, true)
     if (ds.gauge) this.process.open()
     this.updateIssues()
@@ -145,6 +150,7 @@ export class Workspace {
     if (!initial && mode === this.mode) return
     this.series.close()
     this.surface.close()
+    this.sync.close()
     this.process.clearTrace()
     if (mode !== 'cloud') {
       this.process.close()
@@ -218,6 +224,7 @@ export class Workspace {
     this.process.clearTrace()
     this.series.refresh()
     this.surface.refresh()
+    this.sync.refresh()
     this.legend()
     this.grid?.changed(reset)
     this.scene?.update()
@@ -233,6 +240,7 @@ export class Workspace {
       $('savePlan').hidden = !(
         this.series.active ||
         this.surface.active ||
+        this.sync.canSave ||
         this.process.canSavePlan ||
         this.review.active
       )
@@ -303,6 +311,8 @@ export class Workspace {
   key(key: string) {
     if (this.series.active && key === 'escape') this.series.escape()
     else if (this.surface.active && key === 'escape') this.surface.escape()
+    else if (this.sync.active && key === 'escape') this.sync.escape()
+    else if (key === 'c' && this.sync.available) this.sync.active ? this.sync.close() : this.sync.open()
     else if (key === 'd' && this.surface.available) this.surface.toggle()
     else if (key === 'b' && this.series.available) this.series.toggle()
     else if (this.process.tracing && (key === 'escape' || key === 't'))

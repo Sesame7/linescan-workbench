@@ -4,6 +4,7 @@ import { openAsBlob, existsSync, globSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { Engine } from '../app/data.ts'
 import { lineCount } from '../app/model.ts'
+import { alignChannels, defaultAlignment } from '../app/alignment.ts'
 import { getRegion, findPeaks, BANDS, grille } from '../app/analysis.ts'
 import { makeCloud } from '../app/cloud.ts'
 import { processPoints, defaults } from '../app/processing.ts'
@@ -142,6 +143,22 @@ for (let id = 0; id < 2; id++) {
   assert.equal(ds.presets, id ? 'in' : 'out')
   assert.equal(ds.other, id ? 'out' : 'in')
   assert.equal(ds.defaults.offset, id ? 0 : 795)
+  const sync = await alignChannels(e, {
+    settings: { ...ds.defaults, offset: 0 },
+    spec: defaultAlignment(ds),
+  })
+  assert.equal(sync.estimate, id ? 2 : 795)
+  assert.equal(sync.reason, '')
+  assert.ok(sync.good >= 6 && sync.spread <= 1)
+  console.log(
+    ds.name,
+    'blind channel alignment',
+    sync.estimate,
+    'accepted windows',
+    sync.good,
+    'spread',
+    sync.spread,
+  )
   const planText = readFileSync('docs/plans/out-grille.lsw.json', 'utf8')
   if (id) assert.throws(() => readPlan(planText, ds), /方向/)
   else {

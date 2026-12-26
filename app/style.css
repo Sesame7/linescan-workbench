@@ -421,6 +421,59 @@ body.active #actions {
 #panels.stacked {
   flex-direction: column;
 }
+#panels.merged .panel {
+  position: absolute;
+  inset: 0;
+}
+#panels.merged #panelB {
+  background: transparent;
+  pointer-events: none;
+}
+#panels.merged #panelA .channel {
+  z-index: 1;
+}
+#panels.wipe #canvasB {
+  clip-path: inset(0 0 0 var(--split));
+}
+#wipe {
+  position: absolute;
+  inset: 0 auto 0 var(--split);
+  width: 17px;
+  transform: translateX(-50%);
+  touch-action: none;
+  cursor: ew-resize;
+  z-index: 1;
+}
+#wipe::before {
+  content: '';
+  position: absolute;
+  inset: 0 8px;
+  background: #f7fbf6cc;
+}
+#wipe::after {
+  content: '';
+  position: absolute;
+  inset: calc(50% - 14px) 2px auto;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid #fffd;
+  background: linear-gradient(
+    to right,
+    #16574e 35%,
+    #effaf6 35%,
+    #effaf6 43%,
+    #16574e 43%,
+    #16574e 57%,
+    #effaf6 57%,
+    #effaf6 65%,
+    #16574e 65%
+  );
+  box-shadow: 0 1px 4px #0b272f4d;
+}
+#wipe:focus-visible::after {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}
 .panel,
 #scene {
   position: relative;

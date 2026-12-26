@@ -13,6 +13,7 @@ export function currentPlan(ws: Workspace) {
   let action: PlanAction
   if (ws.series.active) action = { kind: 'series', ...ws.series.selection() }
   else if (ws.surface.active) action = { kind: 'surface', spec: ws.surface.selection() }
+  else if (ws.sync.canSave) action = ws.sync.action()
   else if (ws.process.canSavePlan) action = { kind: 'processing', ...ws.process.recipe }
   else if (ws.review.active) action = { kind: 'inspection', criteria: ws.review.rules }
   else throw new Error('请先选择检测任务')
@@ -84,6 +85,26 @@ function summary(ws: Workspace, p: Plan) {
       ['最小面积', minimum + ' px'],
       ['最低有效率', minValid + '%'],
     )
+  } else if (a.kind === 'timing') {
+    const { interval, pulses, tolerance, direction, scale, require } = a.spec
+    pairs.push(
+      ['字段', { auto: '按文件', time: '时间戳', encoder: '编码器', both: '时间戳和编码器' }[require]],
+      ['标称周期', interval ? interval + ' µs' : '按记录'],
+      ['每行脉冲', pulses ? String(pulses) : '按记录'],
+      ['计数方向', direction === 0 ? '自动' : direction === 1 ? '递增' : '递减'],
+      ['允许偏差', '±' + tolerance + '%'],
+    )
+    if (scale) pairs.push(['脉冲当量', scale + ' mm'])
+  } else if (a.kind === 'alignment') {
+    const { box, windows, center, radius, tolerance } = a.spec
+    pairs.push(
+      ['列', box.left + ' – ' + (box.right - 1)],
+      ['扫描行', p.allLines ? '全部' : box.top + ' – ' + (box.bottom - 1)],
+      ['搜索范围', center + ' ± ' + radius + ' 行'],
+      ['窗口数', String(windows)],
+      ['目标偏移', offset + ' 行'],
+      ['允许误差', tolerance === null ? '未设限' : '±' + tolerance + ' 行'],
+    )
   } else if (a.kind === 'inspection') {
     const c = a.criteria
     if (ws.settings.image) pairs.push(['曝光占比', c.exposure + '%'], ['相对细节', c.detail + '%'])
@@ -106,7 +127,7 @@ function summary(ws: Workspace, p: Plan) {
         ['高度阈值', q.offset === null ? '自动' : String(q.offset)],
       )
   }
-  if (offset) pairs.push(['高度偏移', offset + ' 行'])
+  if (offset && a.kind !== 'alignment') pairs.push(['高度偏移', offset + ' 行'])
   if (floor !== null || ceiling !== null)
     pairs.push(['筛选', [floor ?? '不限', ceiling ?? '不限'].join(' – ')])
   if (missing !== null) pairs.push(['无效值', String(missing)])
@@ -121,6 +142,7 @@ function summary(ws: Workspace, p: Plan) {
 export function applyPlan(ws: Workspace, plan: Plan, locate?: number) {
   ws.series.close()
   ws.surface.close()
+  ws.sync.close()
   ws.process.clearTrace()
   ws.ruler.close()
   ws.process.close()
@@ -135,6 +157,8 @@ export function applyPlan(ws: Workspace, plan: Plan, locate?: number) {
   ws.apply()
   if (a.kind === 'series') ws.series.open({ spec: a.spec, rule: a.rule }, true, locate)
   else if (a.kind === 'surface') ws.surface.open(a.spec, true, locate !== undefined)
+  else if (a.kind === 'alignment') ws.sync.open(a.spec, true, locate)
+  else if (a.kind === 'timing') ws.sync.openTiming(a.spec, true, locate)
   else if (a.kind === 'inspection') ws.review.load(a.criteria)
   else ws.process.load(a.params, a.area)
 }

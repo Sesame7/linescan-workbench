@@ -58,4 +58,18 @@ run(
   ],
   2,
 )
-console.log('Standalone Node CLI, strict exit codes, legacy plan, frame mode and historical reports OK')
+const sim = join(tmp, 'sim')
+run(['--simulate', '--lag=-17', '--out', sim])
+run(['--simulate', '--out', sim], 1)
+const check = join(tmp, 'check')
+run(
+  ['--plan', join(sim, 'commission.lsw.json'), '--out', check, join(sim, 'acquisition.zip'), '--strict'],
+  2,
+)
+const out = JSON.parse(await readFile(join(check, 'run.json'), 'utf8'))
+assert.equal(out.groups[0].items[0].mean, -17)
+assert.equal(out.groups[1].items[0].max, -11)
+assert.equal(out.groups[1].items[1].mean, 57)
+console.log(
+  'Standalone Node CLI, strict exits, legacy plan, frame mode, simulator and historical reports OK',
+)

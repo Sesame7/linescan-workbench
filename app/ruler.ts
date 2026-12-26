@@ -173,6 +173,7 @@ export class Ruler {
     closeMenu()
     this.ws.series.close()
     this.ws.surface.close()
+    this.ws.sync.close()
     this.ws.process.beginMeasure()
     this.ws.process.clearTrace()
     if (this.ws.review.active) this.ws.review.close()

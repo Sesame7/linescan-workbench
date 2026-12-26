@@ -193,6 +193,7 @@ export class Measure {
   }
   show(tool: Tool) {
     this.ws.surface?.close()
+    this.ws.sync?.close()
     this.ws.series?.close()
     this.ws.process.clearTrace()
     if (tool !== 'none' && this.ws.review.active) this.ws.review.close()

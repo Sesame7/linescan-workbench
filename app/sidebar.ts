@@ -1,4 +1,5 @@
 import type { Workspace } from './workspace.ts'
+import { mixForm, bindMix, setControls } from './mix.ts'
 import { $, btn, esc, fmt, comma, bytes, all } from './ui.ts'
 import { showDrawer, shortcuts, closeDrawer } from './shell.ts'
 import {
@@ -188,7 +189,7 @@ export function displayOptions(ws: Workspace, force = false) {
   const img = processed || ws.mode === 'height' || (scene && !scene.rgb) ? undefined : opts.image,
     depth = ws.mode === 'passes' || ws.mode === 'image' ? undefined : opts.height,
     isPoint = ds.kind === 'points'
-  const form = `${img ? stretch(img, 'image', img.rgb ? '图像' : '灰度') : ''}
+  const form = `${!$('syncMix') && (ws.mode === 'compare' || ws.mode === 'passes') ? mixForm('display') : ''}${img ? stretch(img, 'image', img.rgb ? '图像' : '灰度') : ''}
     ${!processed && depth && !scene?.rgb && ds.kind !== 'profile' ? stretch(depth, 'height', ds.paired ? 'R 相对高度' : '高度') : ''}
     ${
       (depth && ds.kind !== 'profile') || isPoint
@@ -214,7 +215,8 @@ export function displayOptions(ws: Workspace, force = false) {
         ? `<details><summary>方向与间距</summary>
        ${row('沿水平方向扫描', checkBox('scan', opts.scan))}
        ${row('反转行序', checkBox('reverse', opts.reverse))}
-       ${opts.image && depth ? row('高度偏移（行）', num('offset', opts.offset, '高度偏移')) : ''}
+       ${opts.image && depth && !$('syncMix') ? row('高度偏移（行）', num('offset', opts.offset, '高度偏移')) : ''}
+       ${ws.sync.available && !ws.sync.active ? '<button id="syncOpen" class="rowButton" title="采集校对 (C)">采集校对</button>' : ''}
        ${depth ? row('点云行距', num('pitch', opts.pitch, '点云行距')) : ''}
        ${depth && !ds.paired && !ds.axis ? row('点云列距', num('step', opts.step, '点云列距')) : ''}
     </details>`
@@ -222,6 +224,8 @@ export function displayOptions(ws: Workspace, force = false) {
     }
     <p id="formError" class="danger" hidden></p><button id="resetOptions" class="rowButton">恢复默认</button>`
   if (!showDrawer(btn('display'), '显示设置', form, force)) return
+  if ($('displayMix')) bindMix(ws.grid!, 'display')
+  if ($('syncOpen')) $('syncOpen').onclick = () => ws.sync.open()
   if ($('palette')) $<HTMLSelectElement>('palette').value = opts.palette
   if (scene) {
     const size = $<HTMLInputElement>('pointSize')
@@ -297,6 +301,8 @@ export function displayOptions(ws: Workspace, force = false) {
       scene.rgb = !!ds.hasColors
     }
     Object.assign(opts, structuredClone(ds.defaults))
+    ws.grid?.composite('split', 0.5)
+    if (ws.grid) setControls(ws.grid)
     displayOptions(ws, true)
     ws.apply()
   }

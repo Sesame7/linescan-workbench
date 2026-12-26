@@ -43,13 +43,13 @@
   min-height: 0;
   font-variant-numeric: tabular-nums;
 }
-#seriesBody,
-#surfaceBody {
+.analysisPane > div:last-child {
   min-height: 0;
   flex: 1;
   overflow: auto;
 }
 #seriesForm,
+#syncForm,
 #surfaceForm {
   padding: 16px 18px;
 }
@@ -90,8 +90,8 @@
   color: var(--muted);
   text-align: center;
 }
-:is(#seriesForm, #surfaceForm) input:not([type='checkbox']),
-:is(#seriesForm, #surfaceForm) select {
+:is(#seriesForm, #surfaceForm, #syncForm) input[type='number'],
+:is(#seriesForm, #surfaceForm, #syncForm) select {
   width: 100%;
   padding: 0 6px;
 }
@@ -381,6 +381,158 @@
   }
 }
 
+#syncForm .sChecks {
+  gap: 12px;
+}
+#syncForm .form-row {
+  margin: 0;
+  color: #52676d;
+  gap: 10px;
+  white-space: nowrap;
+}
+#syncForm .form-row > select {
+  width: auto;
+  flex: 1;
+  margin-left: 4px;
+}
+#syncForm .form-row input {
+  min-width: 0;
+}
+#syncForm .form-row + .form-row {
+  margin-top: 10px;
+}
+#syncForm .sRange {
+  padding-left: 58px;
+}
+#syncForm .sGroup {
+  grid-template-columns: 56px 1fr;
+}
+#cReset,
+#cEdit,
+#cSave {
+  color: var(--accent);
+  font-size: 13px;
+  white-space: nowrap;
+}
+#cSave {
+  background: #edf5f3;
+  padding: 0 10px;
+}
+#cBounds {
+  color: var(--muted);
+  font-size: 12px;
+}
+#cBounds summary {
+  cursor: pointer;
+}
+#cBounds[open] summary {
+  margin-bottom: 12px;
+}
+#cList > * {
+  display: grid;
+  grid-template-columns: 1.4fr 0.63fr 1.1fr;
+  align-items: center;
+  text-align: right;
+  font-size: 12px;
+  width: 100%;
+  padding: 0 7px;
+  gap: 6px;
+  min-height: 34px;
+}
+#cList > div {
+  color: var(--muted);
+  min-height: 27px;
+}
+#cList > * > :first-child {
+  text-align: left;
+}
+#cList > button[aria-pressed='true'] {
+  background: #e6f5f0;
+  color: var(--accent);
+}
+#syncForm .dCoverage {
+  margin: 0;
+}
+#syncForm .sActions {
+  margin-top: 16px;
+}
+#syncForm .cOver {
+  color: #ab4427;
+}
+#syncForm .dWarning {
+  margin: 0;
+}
+#syncTabs {
+  border-top: 0;
+  padding-bottom: 0;
+}
+#tName {
+  display: block;
+  text-align: left;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+#tName:empty {
+  display: none;
+}
+#tFormat {
+  font-size: 12px;
+  color: var(--muted);
+}
+#tFormat summary {
+  cursor: pointer;
+}
+#tPick,
+#tTemplate,
+#tApply,
+#tSave {
+  color: var(--accent);
+  background: #edf5f3;
+  padding: 0 10px;
+}
+#tApply {
+  margin-top: 10px;
+  width: 100%;
+  font-size: 13px;
+}
+#tList {
+  margin-top: 10px;
+}
+.tPlot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  margin: 12px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.tPlot svg {
+  color: var(--accent);
+  height: 28px;
+  stroke-linecap: round;
+}
+#tList button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  text-align: right;
+  width: 100%;
+  padding: 8px;
+  font-size: 12px;
+}
+#tList button span:first-child {
+  text-align: left;
+}
+#tList small {
+  font-size: 12px;
+  grid-column: 1/-1;
+  color: var(--muted);
+}
+#tList button[aria-pressed='true'] {
+  color: var(--accent);
+  background: #e6f5f0;
+}
+
 .sRange button,
 .dCoverage button {
   font-size: 12px;
@@ -485,6 +637,7 @@
     min-height: 106px;
   }
   #seriesForm,
+  #syncForm,
   #surfaceForm {
     padding: 12px 16px;
   }

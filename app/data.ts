@@ -107,6 +107,9 @@ export class Engine {
   get groups() {
     return this.entries.map(e => e.info)
   }
+  get timing() {
+    return this.entries[this.active.id]?.timing
+  }
   private gauge = false
   private entries: Entry[] = []
   private rasters = new LRU<Raster>(256 * 1024 * 1024)
@@ -273,7 +276,7 @@ export class Engine {
       solo,
       textMode: mode,
       cropped: crop,
-      usedFiles,
+      usedFiles: usedFiles + Number(!!entry.timing),
       streamLines,
     }
     this.points = undefined

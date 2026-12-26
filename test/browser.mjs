@@ -13,6 +13,7 @@ import { exerciseTools } from './tools-browser.mjs'
 import { exerciseSeries } from './series-browser.mjs'
 import { exerciseAdvanced } from './advanced-browser.mjs'
 import { exerciseBatch } from './batch-browser.mjs'
+import { exerciseCommission } from './commission-browser.mjs'
 import { exerciseProcessing, csvRows } from './process-browser.mjs'
 
 const work = resolve('work/browser')
@@ -130,6 +131,9 @@ try {
         '#surface',
         '#surfaceBody',
         '#surfaceForm',
+        '#sync',
+        '#syncBody',
+        '#syncForm',
         '#dList',
         '#batchDialog',
         '#batchMain',
@@ -426,6 +430,17 @@ try {
   })
   await exerciseAdvanced(page, { click, waitText, size, save, visible, content, photograph, settle })
   await exerciseBatch(page, { click, visible, waitText, size, photograph, save, content })
+  await exerciseCommission(page, {
+    click,
+    open,
+    waitText,
+    content,
+    visible,
+    save,
+    size,
+    photograph,
+    settle,
+  })
   if (process.argv.includes('--sample')) {
     page.setDefaultTimeout(45000)
     const waitImage = async (full = false) => {

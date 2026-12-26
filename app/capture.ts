@@ -48,7 +48,7 @@ export async function snapshot(ws: Workspace) {
     h = Math.round(bounds.height)
   const compact = w < 580
   const bar = compact ? 54 : 38
-  const caption = ws.ruler.caption || ws.process.caption || ws.surface.caption
+  const caption = ws.ruler.caption || ws.process.caption || ws.surface.caption || ws.sync.caption
   const report = ws.series.print
   const reportHeight = report ? (compact ? 274 : 188) : 0
   const height = h + (graph ? chart.clientHeight + bar : 0) + (caption ? 35 : 0) + reportHeight
@@ -66,14 +66,29 @@ export async function snapshot(ws: Workspace) {
   if (h) {
     for (const c of all<HTMLCanvasElement>('canvas', stage)) {
       const p = c.getBoundingClientRect()
-      if (p.width && p.height)
+      if (p.width && p.height) {
+        ctx.save()
+        if (c.id === 'canvasB' && ws.grid) {
+          if (ws.grid.mix === 'blend') ctx.globalAlpha = ws.grid.amount
+          if (ws.grid.mix === 'wipe') {
+            ctx.beginPath()
+            ctx.rect(ws.grid.amount * w, 0, w, h)
+            ctx.clip()
+          }
+        }
         ctx.drawImage(c, p.left - bounds.left, p.top - bounds.top, p.width, p.height)
+        ctx.restore()
+      }
     }
-    if (ws.mode === 'compare' || ws.mode === 'passes') {
+    if ((ws.mode === 'compare' || ws.mode === 'passes') && ws.grid?.mix === 'split') {
       const p = $('panelB').getBoundingClientRect()
       ctx.fillStyle = '#435561'
       if (p.left > bounds.left + 1) ctx.fillRect(p.left - bounds.left - 1, 0, 1, h)
       else ctx.fillRect(0, p.top - bounds.top - 1, w, 1)
+    }
+    if ((ws.mode === 'compare' || ws.mode === 'passes') && ws.grid?.mix === 'wipe') {
+      ctx.fillStyle = '#f7fbf6cc'
+      ctx.fillRect(ws.grid.amount * w, 0, 1, h)
     }
     for (const tag of all('.channel,#legend,#cloudStats,#warning', stage)) {
       const p = tag.getBoundingClientRect()

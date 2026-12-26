@@ -7,6 +7,8 @@ import { inspectScan } from './inspection.ts'
 import { sweep } from './sweep.ts'
 import { inspectSurface } from './surface.ts'
 import { runGroup } from './batch.ts'
+import { alignChannels } from './alignment.ts'
+import { inspectTiming } from './timing.ts'
 import { refine } from './refine.ts'
 import { planeInBox } from './plane.ts'
 import { processPoints } from './processing.ts'
@@ -29,6 +31,10 @@ async function handle(req: RequestMessage) {
     self.postMessage({ id, progress: [done, total] })
   }
   switch (req.kind) {
+    case 'timing':
+      return send(await inspectTiming(engine, req.args, progress))
+    case 'align':
+      return send(await alignChannels(engine, req.args, progress))
     case 'batch':
       return send(await runGroup(engine, req.args, progress))
     case 'surface': {
@@ -142,7 +148,9 @@ self.onmessage = ({ data }: { data: RequestMessage | { cancel: number } | { acce
   }
   // An inspection retains its own Engine reference and yields regularly. Do not queue
   // interaction or a new selection behind a long read of the previous recording.
-  if (['inspect', 'plane', 'process', 'sweep', 'refine', 'surface', 'batch'].includes(data.kind))
+  if (
+    ['inspect', 'plane', 'process', 'sweep', 'refine', 'surface', 'batch', 'align'].includes(data.kind)
+  )
     void pending.then(run)
   else pending = pending.then(run)
 }

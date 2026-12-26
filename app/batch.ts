@@ -2,6 +2,8 @@ import { check, lineCount, message, recordAt, type Dataset, type Options } from 
 import type { Engine } from './data.ts'
 import { readPlan, type Plan } from './plan.ts'
 import { sweep } from './sweep.ts'
+import { alignChannels, alignmentStatus, alignmentCSV } from './alignment.ts'
+import { inspectTiming } from './timing.ts'
 import { grade, interval, INVALID, type Grade } from './series.ts'
 import { seriesCSV } from './series-output.ts'
 import { inspectSurface, surfaceStatus } from './surface.ts'
@@ -158,6 +160,51 @@ export async function evaluate(
         s.match && '偏移 ' + s.match.dx + ' 列 ' + s.match.dy + ' 行',
       ]),
       csv: details ? surfaceCSV(ds, job, s) : undefined,
+    }
+  }
+  if (a.kind === 'timing') {
+    const r = await inspectTiming(e, { spec: a.spec, bytes }, progress)
+    const defect = r.bad || r.missing
+    return {
+      status: defect ? 'over' : 'ok',
+      metric: '时序异常记录',
+      unit: '行',
+      mean: r.bad + r.missing,
+      note: combined([
+        r.bad + ' 条异常',
+        r.missing && r.missing + ' 行缺记录',
+        r.interval !== null && Number(r.interval.toPrecision(6)) + ' µs',
+        r.pulses !== null && r.pulses + ' 脉冲/行',
+        r.pitch !== null && Number(r.pitch.toPrecision(6)) + ' mm/行',
+      ]),
+      ...position(ds, r.issues[0]?.start, 0),
+      csv: r.csv,
+    }
+  }
+  if (a.kind === 'alignment') {
+    const r = await alignChannels(e, { settings, spec: a.spec }, progress)
+    const { outside, ok, verdict, limited } = alignmentStatus(r, settings.offset)
+    const offsets = ok.map(s => s.offset),
+      point = outside[0] ?? r.sections.find(s => s.issue)
+    return {
+      status: verdict === '需复核' ? 'review' : outside.length ? 'over' : limited ? 'ok' : 'info',
+      metric: '高度偏移',
+      unit: '行',
+      min: ok.length ? Math.min(...offsets) : undefined,
+      max: ok.length ? Math.max(...offsets) : undefined,
+      mean: ok.length ? offsets.reduce((a, b) => a + b, 0) / ok.length : undefined,
+      valid: ok.length,
+      total: r.sections.length,
+      over: limited ? outside.length : undefined,
+      note: combined([
+        r.estimate !== null && '中位数 ' + r.estimate + ' 行',
+        ok.length + '/' + r.sections.length + ' 窗',
+        r.reason,
+        outside.length && outside.length + ' 窗超限',
+      ]),
+      ...position(ds, point?.start, 0),
+      col: point ? a.spec.box.left : undefined,
+      csv: details ? alignmentCSV(ds, r, settings) : undefined,
     }
   }
   if (a.kind === 'inspection') {

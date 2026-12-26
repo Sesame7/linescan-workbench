@@ -10,6 +10,8 @@ export const maxTasks = 32
 export const maxCases = 5000
 const maxBytes = 512 * 1024
 export const names = {
+  timing: '采集时序',
+  alignment: '通道对齐',
   series: '连续测量',
   inspection: '采集检查',
   processing: '点云处理',

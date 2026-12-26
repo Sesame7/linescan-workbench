@@ -152,6 +152,16 @@
             <canvas id="canvasB" tabindex="0" aria-label="对照视图"></canvas>
             <span class="channel"></span>
           </div>
+          <div
+            id="wipe"
+            hidden
+            tabindex="0"
+            role="slider"
+            aria-label="对照分界"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="50"
+          ></div>
         </div>
         <div id="scene" hidden>
           <canvas id="sceneCanvas" tabindex="0" aria-label="三维点云"></canvas>
@@ -201,6 +211,21 @@
         <canvas id="chart" tabindex="0" aria-label="截面曲线"></canvas>
         <div id="plotError" hidden></div>
       </section>
+      <aside id="sync" class="analysisPane" aria-label="采集校对" hidden>
+        <div class="reviewHead">
+          <strong>采集校对</strong>
+          <button id="syncExport" class="icon" title="导出校对 CSV" aria-label="导出校对 CSV" hidden>
+            <i data-i="save"></i>
+          </button>
+          <button id="syncClose" class="icon" title="结束校对 (Esc)" aria-label="结束校对">
+            <i data-i="close"></i>
+          </button>
+        </div>
+        <div class="sTabs" id="syncTabs" hidden>
+          <button id="syncLag">通道对齐</button><button id="syncTime">时序</button>
+        </div>
+        <div id="syncBody"></div>
+      </aside>
       <aside id="surface" class="analysisPane" aria-label="表面偏差" hidden>
         <div class="reviewHead">
           <strong>表面偏差</strong>

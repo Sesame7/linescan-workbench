@@ -14,12 +14,14 @@ import {
   detailBudget,
 } from '../app/suite.ts'
 import { runGroup } from '../app/batch.ts'
+import { simulate } from './simulate.mjs'
 import { archive, historyText, reportHTML, summaryCSV, readHistory } from '../app/batch-output.ts'
 
 const usage = `LineScan Workbench ${version}
   node LineScan-CLI.mjs --list <file or directory> [...]
   node LineScan-CLI.mjs --plan item.lsw.json --out <new directory> <input> [...]
   node LineScan-CLI.mjs --sample strip --plan strip.lsw.json --out run-01
+  node LineScan-CLI.mjs --simulate [--lag 23] --out <new directory>
 
   --group N       One-based group number, repeatable
   --frames        Check each frame of a single selected group
@@ -64,6 +66,8 @@ async function readSmall(path, limit) {
   return readFile(path, 'utf8')
 }
 const options = Object.fromEntries([
+  ['simulate', { type: 'boolean' }],
+  ['lag', { type: 'string' }],
   ...['plan', 'sample', 'mode', 'interpret', 'out', 'history'].map(k => [k, { type: 'string' }]),
   ...['list', 'help', 'frames', 'full', 'compact', 'strict'].map(k => [k, { type: 'boolean' }]),
   ['group', { type: 'string', multiple: true }],
@@ -75,6 +79,22 @@ export async function cli({ signatures, alignment, ranges }, args = process.argv
       console.log(usage)
       return
     }
+    if (q.simulate) {
+      check(
+        q.out && !paths.length && Object.keys(q).every(k => ['simulate', 'lag', 'out'].includes(k)),
+        '模拟采集需要一个新目录，仅支持 --out 和 --lag',
+      )
+      check(q.lag === undefined || /^[+-]?\d+$/.test(q.lag), '模拟偏移应为整数行')
+      const data = await simulate(q.lag === undefined ? 23 : Number(q.lag))
+      const dir = resolve(q.out)
+      await mkdir(dirname(dir), { recursive: true })
+      await mkdir(dir)
+      for (const [name, body] of Object.entries(data))
+        await writeFile(join(dir, name), body, { flag: 'wx' })
+      console.log(dir)
+      return
+    }
+    check(q.lag === undefined, '--lag 仅适用于 --simulate')
     check(q.list || (q.plan && q.out), '请选择方案与新输出目录，使用 --help 查看用法')
     check(!q.mode || ['auto', 'matrix', 'xz', 'xyz'].includes(q.mode), '无效的表格格式')
     check(!q.interpret || ['image', 'height'].includes(q.interpret), '无效的通道')

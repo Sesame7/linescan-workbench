@@ -21,6 +21,7 @@ export interface Slot {
   x?: RecordFile
 }
 export interface Entry {
+  timing?: RecordFile
   info: Group
   slots: Slot[]
   explicit: boolean
@@ -267,7 +268,52 @@ export async function catalog(items: Input[]): Promise<{ index: Index; entries: 
       })
     check(total <= 60000 && files.length <= 30000, '文件太多，请选择更小的目录')
   }
-  const entries = groupFiles(files)
+  // Only the explicit sidecar convention can attach a log. An ambiguous
+  // name never borrows another group's timestamps.
+  const sidecar = /\.timing\.(csv|tsv)$/i
+  const logs = files.filter(f => sidecar.test(f.path))
+  const entries = groupFiles(files.filter(f => !sidecar.test(f.path)))
+  if (logs.length) {
+    const byName = new Map<string, Entry[]>()
+    const key = (dir: string, name: string) => dir + '/' + name.toLowerCase()
+    for (const e of entries) {
+      const { name, path, kind, files } = e.info
+      if (kind === 'points') continue
+      const prefix = files === 1 ? name.replace(/\.[^.]+$/, '') : name
+      const label = key(path, prefix),
+        list = byName.get(label) ?? []
+      list.push(e)
+      byName.set(label, list)
+    }
+    const attached = new Map<Entry, RecordFile[]>()
+    for (const log of logs) {
+      const list = byName.get(key(parent(log.path), leaf(log.path).replace(sidecar, '')))
+      if (list?.length !== 1) {
+        skipped++
+        continue
+      }
+      const e = list[0],
+        items = attached.get(e) ?? []
+      items.push(log)
+      attached.set(e, items)
+    }
+    for (const [e, items] of attached) {
+      if (items.length !== 1) {
+        skipped += items.length
+        continue
+      }
+      const log = items[0]
+      e.timing = log
+      e.info.timing = log.path
+      e.info.size += log.size
+      e.info.files++
+    }
+    if (
+      logs.length !== Array.from(attached.values()).filter(a => a.length === 1).length &&
+      notes.length < 5
+    )
+      notes.push('时序文件未能唯一匹配，可在采集校对中单独打开')
+  }
   check(entries.length, notes[0] || '未找到可读取的图像、轮廓或点云')
   return { index: { groups: entries.map(e => e.info), total, skipped, notes }, entries }
 }
