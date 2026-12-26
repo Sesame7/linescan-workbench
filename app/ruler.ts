@@ -1,6 +1,14 @@
 import type { Workspace } from './workspace.ts'
 import { $, btn, comma, download, esc, fmt, icon, pressed, toast } from './ui.ts'
-import { check, message, type Bounds, type Cloud, type Location, type Scalar } from './model.ts'
+import {
+  check,
+  inputPoint,
+  message,
+  type Bounds,
+  type Cloud,
+  type Location,
+  type Scalar,
+} from './model.ts'
 import { boxFrom } from './grid.ts'
 import { aborted } from './client.ts'
 import { closeDrawer, closeMenu, onDrawer, showDrawer } from './shell.ts'
@@ -319,7 +327,8 @@ export class Ruler {
       y: !scene?.transformed && line != null ? line : c.xyz[3 * index + 1],
       z: c.xyz[3 * index + 2],
     }
-    this.add({ raw, index, line, col, channel: line == null ? 'points' : 'height' })
+    const inputIndex = c.sourceIds ? inputPoint(c, index) : undefined
+    this.add({ raw, index, line, col, inputIndex, channel: line == null ? 'points' : 'height' })
   }
   private mark({ col, line }: Location): Mark {
     return {

@@ -3,10 +3,11 @@ import { MAX_FILE, check, message } from './model.ts'
 import { zipIndex, type Source } from './zip.ts'
 import { RAW } from './raw.ts'
 import { cutEntry, cutName, type Cut } from './cut.ts'
+import { lasPages } from './laz.ts'
 
 export const IMAGE = /^(bmp|tif|tiff|png|jpg|jpeg|webp|pgm|pfm|npy)$/i
 export const TEXT = /^(csv|tsv|txt|asc)$/i
-export const CLOUD = /^(ply|pcd|xyz|pts|xyzrgb|obj|stl|las)$/i
+export const CLOUD = /^(ply|pcd|xyz|pts|xyzrgb|obj|stl|las|laz)$/i
 export const ext = (path: string) => path.split('.').pop()!.toLowerCase()
 export const leaf = (path: string) => path.split('/').at(-1)!
 export const parent = (path: string) => path.split('/').slice(0, -1).join('/')
@@ -14,7 +15,8 @@ export const order = new Intl.Collator('zh-Hans', { numeric: true, sensitivity: 
 export type Channel = 'image' | 'height' | 'x'
 export interface RecordFile extends Source {
   key: number
-  unpack?: () => Promise<import('./model.ts').Raster>
+  label?: string
+  unpack?: () => Promise<import('./model.ts').Decoded>
 }
 export interface Slot {
   number: number
@@ -178,7 +180,7 @@ export function groupFiles(files: RecordFile[]) {
       }
     }
     const kind = slots.length > 1 ? 'sequence' : slots[0].height ? 'height' : inferKind(all[0])
-    if (all.length === 1) name = leaf(all[0].path)
+    if (all.length === 1) name = all[0].label ?? leaf(all[0].path)
     else if (slots.length === 1 && slots[0].x && slots[0].height) name = slots[0].number + ' · R/X'
     const info: Group = {
       id: 0,
@@ -243,38 +245,52 @@ export async function catalog(items: Input[]): Promise<{ index: Index; entries: 
     total++
     const path = clean(source.path)
     if (!recognized({ ...source, path })) {
-      if (ext(path) === 'laz' && notes.length < 5) notes.push('请先将 LAZ 转换为未压缩 LAS')
-      else if (source.size > MAX_FILE && notes.length < 5) notes.push(leaf(path) + ' 超过 256 MiB')
+      if (source.size > MAX_FILE && notes.length < 5) notes.push(leaf(path) + ' 超过 256 MiB')
       skipped++
       return
     }
     files.push({ ...source, path, key: files.length })
   }
-  for (const { path, file } of items) {
-    if (['zip', 'npz'].includes(ext(path)) && clean(path)) {
-      try {
+  for (const item of items) {
+    const path = clean(item.path),
+      file = item.file,
+      suffix = ext(path)
+    try {
+      const pages = /^la[sz]$/.test(suffix) && (await lasPages(file, suffix === 'laz'))
+      if (pages) {
+        total++
+        for (const { first, count, total: points, size, unpack, read } of pages)
+          files.push({
+            path,
+            key: files.length,
+            size,
+            unpack,
+            read,
+            label: `${leaf(path)} · ${first + 1}–${first + count} / ${points}`,
+          })
+      } else if (suffix === 'zip' || suffix === 'npz') {
         const members = await zipIndex(file)
         if (members.some(m => m.path === cutName)) {
           cuts.push(await cutEntry(leaf(path), parent(path), members))
           total++
-          continue
+        } else {
+          // Public LR ZIPs share their internal root. Other archives keep their own namespace.
+          const prefix = /^lr-(out|in)-\d+-\d+\.zip$/i.test(leaf(path)) ? parent(path) : path
+          for (const member of members)
+            put({ ...member, path: prefix ? prefix + '/' + member.path : member.path })
         }
-        // Public LR ZIPs share their internal root. Other archives keep their own namespace.
-        const prefix = /^lr-(out|in)-\d+-\d+\.zip$/i.test(leaf(path)) ? parent(path) : path
-        for (const member of members)
-          put({ ...member, path: prefix ? prefix + '/' + member.path : member.path })
-      } catch (err) {
-        skipped++
-        total++
-        if (notes.length < 5) notes.push(leaf(path) + ' · ' + message(err))
-      }
-    } else
-      put({
-        path,
-        size: file.size,
-        read: () => file.arrayBuffer(),
-        slice: (start, end) => file.slice(start, end).arrayBuffer(),
-      })
+      } else
+        put({
+          path,
+          size: file.size,
+          read: () => file.arrayBuffer(),
+          slice: (start, end) => file.slice(start, end).arrayBuffer(),
+        })
+    } catch (error) {
+      total++
+      skipped++
+      if (notes.length < 5) notes.push(leaf(path) + ' · ' + message(error))
+    }
     check(total <= 60000 && files.length <= 30000, '文件太多，请选择更小的目录')
   }
   // Only the explicit sidecar convention can attach a log. An ambiguous

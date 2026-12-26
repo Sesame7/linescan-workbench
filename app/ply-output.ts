@@ -6,16 +6,18 @@ import {
   version,
   recordAt,
   measuredZ,
+  inputPoint,
 } from './model.ts'
 
 export function plyBlob(
-  cloud: Pick<Cloud, 'xyz' | 'step' | 'origin' | 'mesh'>,
+  cloud: Pick<Cloud, 'xyz' | 'step' | 'origin' | 'mesh' | 'sourceIds' | 'pointOffset'>,
   colors?: Uint8Array,
   ws?: { ds: Dataset; settings: Options },
 ) {
   const { xyz, origin } = cloud,
     n = xyz.length / 3
   const source = origin && ws
+  const paged = cloud.pointOffset != null
   const mesh = cloud.mesh,
     edits = mesh?.edits
   const header = [
@@ -57,6 +59,7 @@ export function plyBlob(
     'property double x',
     'property double y',
     'property double z',
+    ...(paged ? ['property double input_index'] : []),
     ...(colors ? ['property uchar red', 'property uchar green', 'property uchar blue'] : []),
     ...(origin ? ['property uint column', 'property uint scan_line'] : []),
     ...(source ? ['property uint height_frame', 'property uint height_row'] : []),
@@ -65,13 +68,18 @@ export function plyBlob(
     'end_header',
     '',
   ].join('\n')
-  const stride = 24 + (source ? 16 : origin ? 8 : 0) + (edits ? 9 : 0) + (colors ? 3 : 0)
+  const stride =
+    24 + (paged ? 8 : 0) + (source ? 16 : origin ? 8 : 0) + (edits ? 9 : 0) + (colors ? 3 : 0)
   const bytes = new ArrayBuffer(n * stride + (mesh ? (13 * mesh.faces.length) / 3 : 0)),
     view = new DataView(bytes)
   let pos = 0
   for (let i = 0; i < n; i++) {
     for (let j = 0; j < 3; j++) {
       view.setFloat64(pos, xyz[i * 3 + j], true)
+      pos += 8
+    }
+    if (paged) {
+      view.setFloat64(pos, inputPoint(cloud, i), true)
       pos += 8
     }
     if (colors) for (let j = 0; j < 3; j++) view.setUint8(pos++, colors[i * 3 + j])
@@ -104,7 +112,7 @@ export function plyBlob(
 }
 
 export function originals(p: Points) {
-  if (!p.mesh?.edits) return plyBlob({ xyz: p.xyz, step: 1 }, p.rgb)
+  if (!p.mesh?.edits) return plyBlob({ xyz: p.xyz, step: 1, pointOffset: p.pointOffset }, p.rgb)
   const n = p.xyz.length / 3 - p.mesh.edits.filled
   const xyz = new Float64Array(3 * n),
     rgb = p.rgb ? new Uint8Array(3 * n) : undefined

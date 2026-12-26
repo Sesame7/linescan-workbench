@@ -7,7 +7,7 @@
     <meta name="generator" content="LineScan Workbench @@VERSION@@" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; worker-src blob:; img-src data: blob:; connect-src 'none'; font-src data:; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; worker-src blob:; img-src data: blob:; connect-src 'none'; font-src data:; base-uri 'none'; form-action 'none'"
     />
     <title>LineScan Workbench</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,@@ICON@@" />
@@ -21,7 +21,7 @@
       id="fileDialog"
       type="file"
       multiple
-      accept=".bmp,.png,.jpg,.jpeg,.webp,.tif,.tiff,.npy,.npz,.pgm,.pfm,.raw,.bin,.r16,.f32,.csv,.tsv,.txt,.asc,.xyz,.xyzrgb,.pts,.ply,.pcd,.las,.obj,.stl,.zip,.json"
+      accept=".bmp,.png,.jpg,.jpeg,.webp,.tif,.tiff,.npy,.npz,.pgm,.pfm,.raw,.bin,.r16,.f32,.csv,.tsv,.txt,.asc,.xyz,.xyzrgb,.pts,.ply,.pcd,.las,.laz,.obj,.stl,.zip,.json"
     />
     <input hidden id="directoryDialog" type="file" webkitdirectory multiple />
     <input hidden id="planFile" type="file" accept=".json" />

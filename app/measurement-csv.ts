@@ -1,7 +1,7 @@
 import type { XYZ } from './geometry.ts'
 import type { Result } from './dimensions.ts'
 import type { Scale } from './scale.ts'
-import { recordAt, type Cloud, type Dataset, type Options, type Scalar } from './model.ts'
+import { inputPoint, recordAt, type Cloud, type Dataset, type Options, type Scalar } from './model.ts'
 import type { Preview } from './process-view.ts'
 import { frameFields, frameValues, unitKey } from './process-output.ts'
 
@@ -12,6 +12,7 @@ export interface Mark {
   col?: number
   line?: number
   index?: number
+  inputIndex?: number
 }
 export function measurementCSV(
   tool: string,
@@ -50,6 +51,8 @@ export function measurementCSV(
       ...frameValues(view.result, source),
     )
   }
+  const includeIndex = !processed && marks.some(m => m.inputIndex != null)
+  if (includeIndex) header += ',input_index'
   const out = [header]
   const { step, pitch, offset, missing, floor, ceiling } = settings
   const opts = [
@@ -77,10 +80,10 @@ export function measurementCSV(
         m.unit,
         ...Array(10).fill(null),
         ...opts,
-        ...(processed ? Array(5) : []),
+        ...(processed ? Array(5) : includeIndex ? [null] : []),
       ].join(','),
     )
-  marks.forEach(({ raw, channel, col, line, index, record }, i) => {
+  marks.forEach(({ raw, channel, col, line, index, record, inputIndex }, i) => {
     const pos =
       record ??
       (line != null ? (ds.record ?? recordAt(ds, line, channel === 'height' ? offset : 0)) : undefined)
@@ -90,7 +93,7 @@ export function measurementCSV(
       const j = view.ids[index!]
       provenance.push(
         view.result.labels[j],
-        source.sourceIds?.[j] ?? j,
+        inputPoint(source, j),
         source.xyz[3 * j],
         source.xyz[3 * j + 1],
         source.xyz[3 * j + 2],
@@ -118,6 +121,7 @@ export function measurementCSV(
           : null,
         ...opts,
         ...provenance,
+        ...(includeIndex ? [inputIndex] : []),
       ].join(','),
     )
   })

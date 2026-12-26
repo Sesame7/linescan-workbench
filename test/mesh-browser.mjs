@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { pgm } from './helpers.mjs'
 import { ply } from '../app/points.ts'
+import { lazFixture } from './laz-fixture.mjs'
 
 export async function exerciseMesh(
   page,
@@ -92,6 +93,20 @@ export async function exerciseMesh(
     cut,
     output,
   )
+  const name = 'ramp.laz',
+    mimeType = 'application/octet-stream'
+  const ramp = { name, mimeType, buffer: lazFixture() }
+  await open(ramp, name)
+  await waitText('#cloudStats', '13 点')
+  await page
+    .locator('#fileDialog')
+    .setInputFiles({ ...ramp, name: 'truncated.laz', buffer: ramp.buffer.subarray(0, -10) })
+  await waitText('#toast', '截断')
+  assert.equal(await content('#fileTitle'), name)
+  await page.keyboard.press('p')
+  await waitText('#plotStats', '点')
+  await page.keyboard.press('Escape')
+  console.log('Offline LAZ decoding, truncated file rejection and previous point cloud retained OK')
   console.log(
     'Native NPZ, cut mapping, surface mesh, PLY faces, original-only measurement and export OK',
   )

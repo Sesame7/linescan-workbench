@@ -169,10 +169,10 @@ export function about() {
     <dt>图像</dt><dd>BMP · PNG · JPEG · WebP</dd>
     <dt>数值图</dt><dd>TIFF · NPY / NPZ · PGM · PFM · RAW</dd>
     <dt>轮廓</dt><dd>CSV · TSV · TXT · ASC</dd>
-    <dt>点云与网格</dt><dd>PLY · PCD · LAS · XYZ · PTS · OBJ · STL</dd>
+    <dt>点云与网格</dt><dd>PLY · PCD · LAS · LAZ · XYZ · PTS · OBJ · STL</dd>
     <dt>压缩包</dt><dd>ZIP · 存储或 Deflate</dd>
     </dl></fieldset>
-    <details><summary>序列与通道</summary><p>同目录的连续编号按数值排序。以 _R、_X 结尾的文件按编号配对。相同前缀的 _gray、_height 和 _depth 也可识别。</p><p>表格可在数据详情中切换为数值矩阵、XZ 截面或 XYZ 坐标。单个文件最大 256 MiB，文本最大 128 MiB。单独打开未压缩的 RAW 可按段读取更大的文件。</p></details>
+    <details><summary>序列与通道</summary><p>同目录的连续编号按数值排序。以 _R、_X 结尾的文件按编号配对。相同前缀的 _gray、_height 和 _depth 也可识别。</p><p>表格可在数据详情中切换为数值矩阵、XZ 截面或 XYZ 坐标。单个文件最大 256 MiB，文本最大 128 MiB。单独打开的 RAW、LAS 和 LAZ 支持大文件分段。LAZ 支持点格式 0–3、6–8。</p></details>
     <details><summary>快捷键</summary>${shortcuts()}</details>`,
   )
 }

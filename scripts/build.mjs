@@ -12,6 +12,9 @@ const demo = JSON.parse(await read('assets/bogie.json'))
 if (createHash('sha256').update(data).digest('hex') !== demo.sha256)
   throw Error('Example checksum failed')
 const define = {
+  __LAZ_WASM__: JSON.stringify(
+    (await readFile('node_modules/laz-perf/lib/worker/laz-perf.wasm')).toString('base64'),
+  ),
   __WORKBENCH_VERSION__: JSON.stringify(version),
   __STRIP_SUITE__: JSON.stringify(await read('docs/plans/strip.lsw.json')),
   __ALIGNMENT__: JSON.stringify(alignment),
@@ -28,6 +31,7 @@ const bundle = async entry => {
     minify: !debug,
     write: false,
     format: 'iife',
+    alias: { 'laz-perf': 'laz-perf/lib/worker/index.js' },
     target: 'es2022',
     charset: 'utf8',
     legalComments: 'none',
@@ -51,9 +55,13 @@ const styles = await transform(
   },
 )
 const licenses = await Promise.all(
-  ['tiff', 'fast-png', 'iobuffer', 'fflate'].map(
+  ['tiff', 'fast-png', 'iobuffer', 'fflate', '@qgustavor/las-reader'].map(
     async pkg => pkg + '\n' + (await read('node_modules/' + pkg + '/LICENSE')),
   ),
+)
+licenses.push(
+  'laz-perf · https://github.com/hobuinc/laz-perf · JavaScript bundled and minified\n' +
+    (await read('docs/laz-perf-LICENSE.txt')),
 )
 const layout = await read('app/index.html')
 const icon = layout
@@ -83,6 +91,9 @@ const cli = await build({
     resolveDir: process.cwd(),
   },
   platform: 'node',
+  banner: {
+    js: "import { createRequire } from 'node:module'; const require=createRequire(import.meta.url), __dirname=import.meta.dirname;",
+  },
   bundle: true,
   write: false,
   minify: !debug,

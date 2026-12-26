@@ -32,7 +32,8 @@ import { decodeImage } from './images.ts'
 import { textData, arrayAsTable } from './tables.ts'
 import { pcd, ply } from './points.ts'
 import { stl } from './stl.ts'
-import { las } from './las.ts'
+import { las, lasHeader } from './las.ts'
+import { laz } from './laz.ts'
 import { scaleFor, rawPixel } from './palette.ts'
 import { example } from './sample.ts'
 import { referenceFiles } from './reference.ts'
@@ -56,7 +57,10 @@ async function decode(file: RecordFile, mode: TextMode, raw?: Layout): Promise<D
   if (suffix === 'pcd') return pcd(bytes)
   if (suffix === 'ply') return ply(bytes)
   if (suffix === 'stl') return stl(bytes)
-  if (suffix === 'las') return las(bytes)
+  if (suffix === 'las' || suffix === 'laz') {
+    const header = lasHeader(bytes)
+    return header.compressed ? laz(bytes, header) : las(bytes, header)
+  }
   check(bytes.byteLength <= 128 * 1024 * 1024, '单个文本超过 128 MiB，请分段打开')
   return textData(new TextDecoder().decode(bytes), suffix, mode)
 }
@@ -343,6 +347,7 @@ export class Engine {
         cols: 0,
         rows: 0,
         totalPoints: parsed.xyz.length / 3,
+        pointOffset: parsed.pointOffset,
         hasColors: !!parsed.rgb,
         dropped: parsed.rejected,
         faces: parsed.mesh?.faces.length ? parsed.mesh.faces.length / 3 : undefined,

@@ -59,6 +59,7 @@ function listCloud(p: Points, options: Options, mesh: boolean): Cloud {
     xyz,
     rgb,
     sourceIds,
+    pointOffset: p.pointOffset,
     step: Math.ceil(filtered / sampled),
     total: filtered,
     sampled,

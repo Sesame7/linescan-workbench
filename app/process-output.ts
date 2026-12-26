@@ -1,4 +1,12 @@
-import { recordAt, version, type Dataset, type Options, type Cloud, type Bounds } from './model.ts'
+import {
+  inputPoint,
+  recordAt,
+  version,
+  type Dataset,
+  type Options,
+  type Cloud,
+  type Bounds,
+} from './model.ts'
 import type { Processed } from './processing.ts'
 import type { Refinement } from './refinement.ts'
 import type { Preview } from './process-view.ts'
@@ -48,7 +56,7 @@ export function frameValues(r: Processed, c: Cloud) {
     ...vector(d?.normal),
     ...vector(d?.u),
     ...vector(d?.v),
-    d?.picked.map(i => c.sourceIds?.[i] ?? i).join(' '),
+    d?.picked.map(i => inputPoint(c, i)).join(' '),
     ...vector(r.axes),
   ]
 }
@@ -227,7 +235,7 @@ export function partsCSV(
       a?.first,
       a?.last,
       a ? Number(a.edge) : null,
-      raw ? raw.peak.index : (c.sourceIds?.[peak] ?? peak),
+      raw ? raw.peak.index : inputPoint(c, peak),
       pos?.frame,
       pos?.row,
       raw?.peak.col ?? c.origin?.[2 * peak],
@@ -279,7 +287,7 @@ export function processedPLY(v: Preview, context: OutputContext) {
     'property uchar green',
     'property uchar blue',
     'property uint region_id',
-    'property uint input_index',
+    c.pointOffset != null ? 'property double input_index' : 'property uint input_index',
     ...(stage === 'rejects' ? ['property uchar kept'] : []),
     ...(transformed
       ? ['property double input_x', 'property double input_y', 'property double input_z']
@@ -296,7 +304,12 @@ export function processedPLY(v: Preview, context: OutputContext) {
     '',
   ].join('\n')
   const buffer = new ArrayBuffer(
-    n * (35 + (transformed ? 24 : 0) + (c.origin ? 16 : 0) + (stage === 'rejects' ? 1 : 0)),
+    n *
+      (35 +
+        (c.pointOffset != null ? 4 : 0) +
+        (transformed ? 24 : 0) +
+        (c.origin ? 16 : 0) +
+        (stage === 'rejects' ? 1 : 0)),
   )
   const data = new DataView(buffer)
   let offset = 0
@@ -315,7 +328,10 @@ export function processedPLY(v: Preview, context: OutputContext) {
     point(cloud.xyz, i)
     for (let j = 0; j < 3; j++) data.setUint8(offset++, colors[3 * i + j])
     uint(Math.max(0, r.labels[src]))
-    uint(c.sourceIds?.[src] ?? src)
+    if (c.pointOffset != null) {
+      data.setFloat64(offset, inputPoint(c, src), true)
+      offset += 8
+    } else uint(inputPoint(c, src))
     if (stage === 'rejects') data.setUint8(offset++, Number(r.labels[src] >= 0))
     if (transformed) point(c.xyz, src)
     if (c.origin) {

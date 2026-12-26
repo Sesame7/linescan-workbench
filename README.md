@@ -68,7 +68,7 @@
 | 图像、高度图 | BMP、PNG、JPEG、WebP、TIFF、PGM、PFM、NPY、NPZ |
 | 无文件头采集 | RAW、BIN、R16、F32，可设行宽、数值类型、字节序、文件头和行步长 |
 | 数值表与轮廓 | CSV、TSV、TXT、ASC，含 XZ 截面、XYZ 坐标、矩阵和 Profile CSV |
-| 点云 | PLY、PCD、未压缩 LAS、XYZ、XYZRGB、PTS、OBJ 顶点 |
+| 点云与网格 | PLY、PCD、LAS、LAZ、XYZ、XYZRGB、PTS、OBJ、STL |
 | 压缩包 | 常规 ZIP，可直接多选本项目发布的分包 |
 
 [详细支持范围、采样上限及坐标定义](docs/viewer.md) · [双通道视图](docs/workbench.jpg) · [点云示例](docs/point-cloud.jpg) · [原图着色](docs/texture.jpg)
@@ -110,7 +110,7 @@ python tools/restore.py
 
 ## 开发与验证
 
-构建查看器用 Node.js 22.18 或更新的兼容版本。仓库已带压缩示例和配准参数，构建时无需下载车侧原图或安装 Python。
+从源码构建用 Node.js 24 或更新的兼容版本。仓库已带压缩示例和配准参数，构建时无需下载车侧原图或安装 Python。离线 HTML 可直接打开，独立命令行程序支持 Node.js 22.18 及以上版本。
 
 ```sh
 npm ci

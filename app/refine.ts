@@ -147,7 +147,12 @@ export async function refine(
     }
   } else {
     const xyz = engine.points!.xyz
-    peak = { index, x: xyz[index * 3], y: xyz[index * 3 + 1], z: measuredZ(engine.points!, index) }
+    peak = {
+      index: (engine.points!.pointOffset ?? 0) + index,
+      x: xyz[index * 3],
+      y: xyz[index * 3 + 1],
+      z: measuredZ(engine.points!, index),
+    }
   }
   const { candidate, suppressed, omitted, removed, spacing } = result
   progress?.(100, 100)

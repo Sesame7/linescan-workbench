@@ -1,6 +1,6 @@
 import type { Workspace } from './workspace.ts'
 import type { Camera, Pose } from './camera.ts'
-import { message, recordAt, lineCount, type Bounds } from './model.ts'
+import { message, recordAt, lineCount, inputPoint, type Bounds } from './model.ts'
 import { $, btn, all, comma, download, fmt, icon, pressed, toast } from './ui.ts'
 import { closeDrawer, closeMenu, onDrawer } from './shell.ts'
 import { cloudAxes } from './scale.ts'
@@ -588,7 +588,7 @@ export class Processing {
     const record = line != null ? recordAt(this.ws.ds, line, this.ws.settings.offset) : undefined
     const src = record
       ? field('极值位置', '帧 ' + record.frame + ' · 行 ' + record.row + ' · 列 ' + col)
-      : field('极值点索引', comma(raw?.peak.index ?? this.scene.source!.sourceIds?.[p.peak] ?? p.peak))
+      : field('极值点索引', comma(raw?.peak.index ?? inputPoint(this.scene.source!, p.peak)))
     const original =
       this.scene.source!.step > 1
         ? raw

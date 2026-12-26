@@ -18,7 +18,7 @@ export interface Slice {
   thickness: number
   total: number
   xyz: Float64Array
-  ids: Uint32Array
+  ids: Float64Array
   csv?: Blob
 }
 export const axisNames = ['X', 'Y', 'Z']
@@ -54,7 +54,7 @@ export async function slice(points: Points, job: SliceJob, progress?: Progress):
   const width = mesh ? 6 : 3
   const capacity = Math.min(displayBudget, faces ? faces.length / 3 : n)
   const data = new Float64Array(capacity * width),
-    ids = new Uint32Array(capacity)
+    ids = new Float64Array(capacity)
   let step = 1,
     total = 0,
     kept = 0
@@ -112,7 +112,7 @@ export async function slice(points: Points, job: SliceJob, progress?: Progress):
       buf[0] = xyz[i * 3]
       buf[1] = xyz[i * 3 + 1]
       buf[2] = z(i)
-      emit(i)
+      emit((points.pointOffset ?? 0) + i)
     }
   } else {
     let count = 0

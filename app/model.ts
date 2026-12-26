@@ -43,6 +43,7 @@ export interface Raster {
   note?: string
 }
 export interface Points {
+  pointOffset?: number
   mesh?: Triangles
   kind: 'points'
   xyz: Float64Array
@@ -110,6 +111,7 @@ export interface Options extends Limits {
   height?: Stretch
 }
 export interface Dataset extends Group {
+  pointOffset?: number
   pathScale?: import('./scale.ts').Scale
   cut?: import('./cut.ts').Cut
   embedded?: { clock: boolean; encoder: boolean; counter: boolean }
@@ -203,6 +205,8 @@ export interface Triangles {
   recipe?: import('./mesh.ts').MeshOptions & { usedJump: number; gap: number; maxX: number | null }
 }
 export interface Cloud {
+  /** First point of this range within a paged LAS or LAZ file (zero based). */
+  pointOffset?: number
   mesh?: Triangles
   // Triples are in source units, giving stable readouts even for large world coordinates.
   xyz: Float64Array
@@ -217,6 +221,10 @@ export interface Cloud {
   low: number
   high: number
   sampled: number
+}
+/** Map a display pick back to the source point. Computational arrays remain local to a page. */
+export function inputPoint(c: Pick<Cloud, 'sourceIds' | 'pointOffset'>, index: number) {
+  return (c.pointOffset ?? 0) + (c.sourceIds?.[index] ?? index)
 }
 export interface Methods {
   slice: { args: import('./slice.ts').SliceJob; result: import('./slice.ts').Slice }
