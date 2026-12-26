@@ -5,19 +5,29 @@ import { directions } from './process-options.ts'
 import { makePlan, readPlan, type Plan, type PlanAction } from './plan.ts'
 import { closeDrawer, closeMenu } from './shell.ts'
 import type { Workspace } from './workspace.ts'
+import { references, signs } from './surface.ts'
 
-const names = { series: '连续测量', inspection: '采集检查', processing: '点云处理' }
+export const names = {
+  series: '连续测量',
+  inspection: '采集检查',
+  processing: '点云处理',
+  surface: '表面偏差',
+}
+export function currentPlan(ws: Workspace) {
+  let action: PlanAction
+  if (ws.series.active) action = { kind: 'series', ...ws.series.selection() }
+  else if (ws.surface.active) action = { kind: 'surface', spec: ws.surface.selection() }
+  else if (ws.process.canSavePlan) action = { kind: 'processing', ...ws.process.recipe }
+  else if (ws.review.active) action = { kind: 'inspection', criteria: ws.review.rules }
+  else throw new Error('请先选择检测任务')
+  return makePlan(ws.ds, ws.settings, ws.ruler.scaleValues, action)
+}
 export function savePlan(ws: Workspace) {
   closeMenu()
   try {
-    let action: PlanAction
-    if (ws.series.active) action = { kind: 'series', ...ws.series.selection() }
-    else if (ws.process.canSavePlan) action = { kind: 'processing', ...ws.process.recipe }
-    else if (ws.review.active) action = { kind: 'inspection', criteria: ws.review.rules }
-    else throw new Error('请先选择检测任务')
-    const plan = makePlan(ws.ds, ws.settings, ws.ruler.scaleValues, action)
+    const plan = currentPlan(ws)
     const blob = new Blob([JSON.stringify(plan, null, 2) + '\n'], { type: 'application/json' })
-    download(blob, ws.baseName + '-' + names[action.kind] + '.lsw.json')
+    download(blob, ws.baseName + '-' + names[plan.action.kind] + '.lsw.json')
   } catch (e) {
     toast(message(e))
   }
@@ -50,6 +60,34 @@ function summary(ws: Workspace, p: Plan) {
     )
     if (low !== null || high !== null) pairs.push(['连续行数', String(consecutive)])
     pairs.push(['最低有效率', minValid + '%'])
+    const { tracking, edges } = a.spec
+    if (tracking)
+      pairs.push(['横向跟踪', '±' + tracking.radius + ' 列 · ≥ ' + fmt(100 * tracking.minimum, 3) + '%'])
+    if (edges)
+      pairs.push(
+        ['极性', edges.polarity === 'light' ? '亮带 / 凸起' : '暗带 / 凹槽'],
+        ['原值阈值', String(edges.level ?? '自动')],
+        ['最小对比度', String(edges.contrast)],
+      )
+  } else if (a.kind === 'surface') {
+    const { channel, box, baseline, peer, sign, tolerance, level, minimum, minValid } = a.spec
+    pairs.push(
+      ['通道', channel === 'image' ? '灰度' : ws.ds.paired ? 'R / X' : '高度'],
+      ['列', box.left + ' – ' + (box.right - 1)],
+      ['扫描行', p.allLines ? '全部' : box.top + ' – ' + (box.bottom - 1)],
+      ['基准', references[baseline] + (level === undefined ? '' : ' · ' + level + ' ' + p.unit)],
+    )
+    if (peer)
+      pairs.push(
+        ['参考件', peer.name + (peer.reverse ? ' · 反向' : '')],
+        ['偏移', peer.dx + ' 列 · ' + peer.dy + ' 行'],
+        ['搜索半径', peer.radius ? peer.radius + ' px' : '手动'],
+      )
+    pairs.push(
+      [signs[sign], tolerance === null ? '自动筛查' : tolerance + ' ' + p.unit],
+      ['最小面积', minimum + ' px'],
+      ['最低有效率', minValid + '%'],
+    )
   } else if (a.kind === 'inspection') {
     const c = a.criteria
     if (ws.settings.image) pairs.push(['曝光占比', c.exposure + '%'], ['相对细节', c.detail + '%'])
@@ -82,8 +120,9 @@ function summary(ws: Workspace, p: Plan) {
   pairs.push(['标定', scale ? scale + ' mm' : '无'])
   return pairs.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')
 }
-function applyPlan(ws: Workspace, plan: Plan) {
+export function applyPlan(ws: Workspace, plan: Plan) {
   ws.series.close()
+  ws.surface.close()
   ws.process.clearTrace()
   ws.ruler.close()
   ws.process.close()
@@ -97,6 +136,7 @@ function applyPlan(ws: Workspace, plan: Plan) {
   }
   ws.apply()
   if (a.kind === 'series') ws.series.open({ spec: a.spec, rule: a.rule }, true)
+  else if (a.kind === 'surface') ws.surface.open(a.spec, true)
   else if (a.kind === 'inspection') ws.review.load(a.criteria)
   else ws.process.load(a.params, a.area)
 }

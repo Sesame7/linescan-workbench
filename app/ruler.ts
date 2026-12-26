@@ -51,7 +51,10 @@ export class Ruler {
     return this.cal
   }
   setScale(scale: Scale) {
-    if (JSON.stringify(scale) !== JSON.stringify(this.cal)) this.ws.series.resetScale()
+    if (JSON.stringify(scale) !== JSON.stringify(this.cal)) {
+      this.ws.series.resetScale()
+      this.ws.surface.resetScale()
+    }
     this.cal = { ...scale }
   }
   get profileSelection() {
@@ -131,7 +134,7 @@ export class Ruler {
   }
   constructor(ws: Workspace) {
     this.ws = ws
-    if (ws.ds.reference) this.cal = { column: 0.1, pitch: 0.1, z: 0.1 }
+    if (ws.ds.reference || ws.ds.strip) this.cal = { column: 0.1, pitch: 0.1, z: 0.1 }
     if (ws.ds.gauge) this.cal = { xyz: 1 }
     const { signal } = ws
     const click = (id: string, f: () => void) => $(id).addEventListener('click', f, { signal })
@@ -169,6 +172,7 @@ export class Ruler {
     closeDrawer()
     closeMenu()
     this.ws.series.close()
+    this.ws.surface.close()
     this.ws.process.beginMeasure()
     this.ws.process.clearTrace()
     if (this.ws.review.active) this.ws.review.close()

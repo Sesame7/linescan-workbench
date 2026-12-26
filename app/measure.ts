@@ -192,6 +192,7 @@ export class Measure {
     if (!this.single) this.show(tool === this.tool ? 'none' : tool)
   }
   show(tool: Tool) {
+    this.ws.surface?.close()
     this.ws.series?.close()
     this.ws.process.clearTrace()
     if (tool !== 'none' && this.ws.review.active) this.ws.review.close()
@@ -227,6 +228,7 @@ export class Measure {
     const { ds } = this.ws
     $('seriesOpen').hidden = this.single || lineCount(ds) < 2 || this.ws.series?.active
     const section = this.tool === 'section'
+    $('surfaceOpen').hidden = section || this.byLine || this.single
     const hasPreset =
       !this.byLine &&
       this.ws.mode !== 'height' &&

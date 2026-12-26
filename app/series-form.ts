@@ -1,4 +1,5 @@
-import { check, lineCount, type Dataset, type Scalar } from './model.ts'
+import { check, lineCount, message, type Dataset, type Scalar } from './model.ts'
+import { maxRadius } from './locate.ts'
 import { $, all, btn, icon, input } from './ui.ts'
 import {
   fieldsFor,
@@ -52,6 +53,7 @@ export interface FormActions {
   demo: (straight: boolean) => void
   run: () => void
   save: () => void
+  teach: (pins: number[], channel: Scalar) => number[]
   back?: () => void
 }
 export function seriesForm(
@@ -64,6 +66,7 @@ export function seriesForm(
 ) {
   const { spec, rule } = initial
   const lines = lineCount(ds)
+  let pattern = spec.tracking?.pattern
   const col = (k: number) =>
     number(
       'sp' + k,
@@ -81,8 +84,24 @@ export function seriesForm(
       </div>
       <div class="sGroup"><span id="sColTitle">列</span>${pair(col(0), col(1))}</div>
       <div class="sGroup" id="sPlateau"><span>平台 B</span>${pair(col(2), col(3))}</div>
+      <div id="sEdges" class="sInset" hidden>
+        <div class="sGroup"><span>目标</span><select id="sPolarity" aria-label="边缘极性"><option value="light">亮带 / 凸起</option><option value="dark">暗带 / 凹槽</option></select></div>
+        <div class="sChecks">
+          <label>阈值 · 原值<input aria-label="原值阈值" type="number" step="any" placeholder="自动" id="sLevel" value="${spec.edges?.level ?? ''}"></label>
+          <label>最小对比度<input aria-label="最小对比度" type="number" step="any" min="0" required id="sContrast" value="${spec.edges?.contrast ?? 0}"></label>
+        </div>
+      </div>
       <div class="sGroup"><span>扫描行</span>${pair(number('sFirst', '起始扫描行', spec.start, lines - 1), number('sLast', '结束扫描行', spec.end - 1, lines - 1))}</div>
       <div class="sRange"><span id="sCount"></span><button type="button" id="sWhole">全部行</button></div>
+      <details id="sTracking" ${pattern ? 'open' : ''}><summary>横向跟踪</summary>
+        <div class="sInset">
+          <div class="sChecks">
+            <label>搜索半径 · 列${number('sRadius', '搜索半径', spec.tracking?.radius ?? 12, maxRadius)}</label>
+            <label>匹配度 ≥ %<input aria-label="最低匹配度" id="sScore" type="number" min="10" max="100" step="any" required value="${spec.tracking ? Number((100 * spec.tracking.minimum).toFixed(9)) : 90}"></label>
+          </div>
+          <div class="sActions"><button id="sLearn" type="button"></button><button id="sForget" type="button">停用</button></div>
+        </div>
+      </details>
     </div>
     <div class="sBlock">
       <div class="sGroup"><span>指标</span><select aria-label="判定指标" id="sMetric"></select></div>
@@ -97,6 +116,7 @@ export function seriesForm(
     ${actions.back ? '<button id="sBack" type="button">返回结果</button>' : ''}
     </form>`
   const form = $<HTMLFormElement>('seriesForm')
+  select('sPolarity').value = spec.edges?.polarity ?? (demo ? 'dark' : 'light')
   const channel = () => (compare ? (select('sChannel').value as Scalar) : spec.channel)
   const tool = () => select('sTool').value as SeriesTool
   const first = input('sFirst'),
@@ -115,6 +135,10 @@ export function seriesForm(
     select('sMetric').innerHTML = choices.map(m => option(m.id, metricText(m))).join('')
     select('sMetric').value = key ?? (tool() === 'difference' ? 'delta' : choices[0].id)
     const step = tool() === 'step'
+    const edge = tool() === 'edges'
+    $('sEdges').hidden = !edge
+    input('sLevel').disabled = input('sContrast').disabled = !edge
+    $('sTracking').hidden = edge || ds.cols <= 5
     $('sPlateau').hidden = !step
     $('sColTitle').textContent = step ? '平台 A' : '列'
     input('sp2').disabled = input('sp3').disabled = !step
@@ -126,6 +150,13 @@ export function seriesForm(
   const pins = () =>
     Array.from({ length: tool() === 'step' ? 4 : 2 }, (_, k) => input('sp' + k).valueAsNumber)
   const limit = (id: string) => (input(id).value === '' ? null : input(id).valueAsNumber)
+  const syncTracking = () => {
+    const on = !!pattern && tool() !== 'edges'
+    input('sRadius').disabled = input('sScore').disabled = !on
+    $('sLearn').textContent = on ? '重新记录轮廓' : '用当前剖面跟踪'
+    $('sForget').hidden = !on
+    $('sTracking').querySelector('summary')!.textContent = on ? '横向跟踪 · 已启用' : '横向跟踪'
+  }
   function read(): Selection {
     for (const el of all<HTMLInputElement>('input', form)) {
       if (el.disabled) continue
@@ -137,6 +168,19 @@ export function seriesForm(
       pins: pins(),
       start: first.valueAsNumber,
       end: last.valueAsNumber + 1,
+    }
+    if (spec.tool === 'edges') {
+      spec.edges = {
+        polarity: select('sPolarity').value === 'light' ? 'light' : 'dark',
+        level: limit('sLevel'),
+        contrast: input('sContrast').valueAsNumber,
+      }
+    } else if (pattern) {
+      spec.tracking = {
+        pattern,
+        radius: input('sRadius').valueAsNumber,
+        minimum: input('sScore').valueAsNumber / 100,
+      }
     }
     const rule: Rule = {
       metric: select('sMetric').value,
@@ -154,6 +198,7 @@ export function seriesForm(
     $('sError').textContent = s
   }
   function update() {
+    syncTracking()
     const n = last.valueAsNumber - first.valueAsNumber + 1
     const whole = n === lines && first.valueAsNumber === 0
     $('sWhole').hidden = whole
@@ -166,6 +211,26 @@ export function seriesForm(
       /* incomplete edits are checked again on submission */
     }
   }
+  const resetTracking = () => {
+    const enabled = !!pattern
+    pattern = undefined
+    update()
+    if (enabled) error('测点已变动，跟踪已停用')
+  }
+  $('sLearn').onclick = () => {
+    try {
+      check(Math.max(...pins()) - Math.min(...pins()) + 1 < ds.cols, '请为跟踪留出横向余量')
+      pattern = actions.teach(pins(), channel())
+      update()
+    } catch (e) {
+      error(message(e))
+    }
+  }
+  $('sForget').onclick = () => {
+    pattern = undefined
+    update()
+  }
+  select('sPolarity').onchange = update
   if (compare) {
     const c = select('sChannel')
     c.value = spec.channel
@@ -174,7 +239,7 @@ export function seriesForm(
       metrics()
       target = 0
       actions.source(channel())
-      update()
+      resetTracking()
     }
   }
   tools(spec.tool)
@@ -194,7 +259,7 @@ export function seriesForm(
     }
     metrics()
     target = 0
-    update()
+    resetTracking()
   }
   let target = 0
   for (let i = 0; i < 4; i++)
@@ -202,7 +267,10 @@ export function seriesForm(
       target = i
     }
   form.oninput = e => {
-    if (e.target instanceof HTMLInputElement) update()
+    if (e.target instanceof HTMLInputElement) {
+      if (/^sp[0-3]$/.test(e.target.id)) resetTracking()
+      else update()
+    }
   }
   form.onsubmit = e => {
     e.preventDefault()
@@ -226,7 +294,7 @@ export function seriesForm(
     pick: (i: number) => {
       input('sp' + target).value = String(i)
       target = (target + 1) % (tool() === 'step' ? 4 : 2)
-      update()
+      resetTracking()
     },
   }
 }

@@ -1,4 +1,9 @@
 #seriesOpen,
+#surfaceOpen,
+#surfaceScale,
+#dEdit,
+#dSave,
+#dDetails,
 #seriesScale,
 #sEdit,
 #sSave,
@@ -10,10 +15,13 @@
   font-size: 12px;
   padding: 0 7px;
 }
-#seriesOpen {
+#seriesOpen,
+#surfaceOpen {
   gap: 5px;
 }
 #seriesOpen svg,
+#surfaceOpen svg,
+#dEdit svg,
 #sEdit svg {
   width: 16px;
   height: 16px;
@@ -23,7 +31,7 @@
   --series-width: 322px;
   padding-right: var(--series-width);
 }
-#series {
+.analysisPane {
   position: absolute;
   inset: 0 0 0 auto;
   width: var(--series-width);
@@ -35,12 +43,14 @@
   min-height: 0;
   font-variant-numeric: tabular-nums;
 }
-#seriesBody {
+#seriesBody,
+#surfaceBody {
   min-height: 0;
   flex: 1;
   overflow: auto;
 }
-#seriesForm {
+#seriesForm,
+#surfaceForm {
   padding: 16px 18px;
 }
 .sBlock {
@@ -80,8 +90,8 @@
   color: var(--muted);
   text-align: center;
 }
-#seriesForm input,
-#seriesForm select {
+:is(#seriesForm, #surfaceForm) input:not([type='checkbox']),
+:is(#seriesForm, #surfaceForm) select {
   width: 100%;
   padding: 0 6px;
 }
@@ -101,7 +111,7 @@
   margin-top: 21px;
   padding-top: 17px;
 }
-.sButtons #sSave {
+.sButtons :is(#sSave, #dSave) {
   background: #edf5f3;
   font-size: 13px;
 }
@@ -114,6 +124,40 @@
 }
 #sError {
   margin-bottom: 0;
+}
+.sInset {
+  padding: 10px;
+  display: grid;
+  gap: 8px;
+  background: var(--paper);
+  border-radius: 8px;
+}
+#sTracking {
+  font-size: 12px;
+  color: var(--muted);
+}
+#sTracking summary {
+  cursor: pointer;
+  width: max-content;
+}
+#sTracking[open] summary {
+  margin-bottom: 8px;
+  color: var(--accent);
+}
+.sActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.sActions button {
+  color: var(--accent);
+  padding: 0 4px;
+  font-size: 12px;
+  min-height: 26px;
+}
+#sMatch {
+  grid-column: 1/-1;
+  white-space: pre-wrap;
 }
 #sExample,
 .sRange,
@@ -133,7 +177,8 @@
 .sPages,
 #sAt,
 .sStats,
-#sMore {
+#sMore,
+#dMore {
   font-size: 12px;
   color: var(--muted);
 }
@@ -157,7 +202,8 @@
   padding-left: 66px;
   margin-top: -10px;
 }
-#sReport {
+#sReport,
+#dReport {
   display: flex;
   flex-direction: column;
   min-height: 100%;
@@ -169,18 +215,21 @@
   gap: 10px;
   margin-bottom: 12px;
 }
-#sVerdict {
+#sVerdict,
+#dVerdict {
   font-size: 17px;
   font-weight: 600;
 }
-#sVerdict.over {
+:is(#sVerdict, #dVerdict).over {
   color: #ac462d;
 }
 #sVerdict.warn,
+#dVerdict.warn,
 .sBrief {
   color: #875d1d;
 }
-#sVerdict.ok {
+#sVerdict.ok,
+#dVerdict.ok {
   color: var(--accent);
 }
 .sHeadline {
@@ -271,13 +320,15 @@
   overflow-wrap: anywhere;
   white-space: normal;
 }
-#sList {
+#sList,
+#dList {
   overflow: auto;
   min-height: 84px;
   padding: 0 9px;
   flex: 1 1 125px;
 }
-#sList button[data-interval] {
+#sList button[data-interval],
+#dList button[data-spot] {
   width: 100%;
   display: flex;
   min-height: 40px;
@@ -285,15 +336,18 @@
   font-size: 12px;
   white-space: normal;
 }
-#sList button[data-interval] span {
+#sList button[data-interval] span,
+#dList button[data-spot] span {
   margin-right: auto;
   white-space: nowrap;
 }
-#sList small {
+#sList small,
+#dList small {
   font-size: 12px;
   color: var(--muted);
 }
-#sList b {
+#sList b,
+#dList b {
   min-width: 54px;
   text-align: right;
   font-weight: 600;
@@ -307,27 +361,118 @@
   margin-top: auto;
   border-top: 1px solid var(--line);
 }
-#sMore {
+#sMore,
+#dMore {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 8px;
   margin: 0 18px 16px;
 }
-#sMore dd {
+#sMore dd,
+#dMore dd {
   text-align: right;
   color: var(--ink);
   margin: 0;
 }
 @media (max-width: 950px) {
-  #seriesOpen span {
+  #seriesOpen span,
+  #surfaceOpen span {
     display: none;
   }
+}
+
+.sRange button,
+.dCoverage button {
+  font-size: 12px;
+  min-height: 26px;
+  padding: 0 6px;
+  color: var(--accent);
+}
+#surfaceForm .sChecks {
+  gap: 12px;
+}
+#surfaceForm .sGroup {
+  grid-template-columns: 66px minmax(0, 1fr);
+}
+#surfaceForm .sRange {
+  padding-left: 76px;
+}
+#surfaceForm input[type='checkbox'] {
+  width: auto;
+  margin-top: 0;
+}
+#dReference small,
+.dScale,
+.dMatch,
+.dCoverage {
+  font-size: 12px;
+  color: var(--muted);
+}
+#dReference select {
+  min-width: 0;
+}
+.dUnit,
+.dCoverage,
+.dMatch,
+.dScale {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.dUnit input {
+  min-width: 0;
+}
+.dUnit span {
+  flex: none;
+}
+.dMatch,
+.dCoverage {
+  margin-top: 8px;
+  justify-content: space-between;
+}
+.dWarning {
+  font-size: 12px;
+  color: #985118;
+  margin-bottom: 0;
+}
+.dScale {
+  padding: 5px 18px 9px;
+}
+.dScale i {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #2abaff, #e5e9e9, #ff6536);
+}
+#dList .negative {
+  color: #0c6f9e;
+}
+#dList .positive {
+  color: #af4321;
+}
+#dAt {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: space-between;
+  border-radius: 7px;
+  padding: 10px 12px;
+  margin: 10px 16px 13px;
+  gap: 5px 9px;
+  font-size: 12px;
+  background: var(--paper);
+  overflow-wrap: anywhere;
+}
+#dAt span:nth-child(even) {
+  text-align: right;
+}
+#dReport .sHeadline span {
+  overflow-wrap: anywhere;
 }
 @media (max-width: 840px) {
   #workspace.sweeping {
     padding-right: 0;
   }
-  #series {
+  .analysisPane {
     position: static;
     width: 100%;
     flex: none;
@@ -339,13 +484,15 @@
     height: min(24vh, 180px);
     min-height: 106px;
   }
-  #seriesForm {
+  #seriesForm,
+  #surfaceForm {
     padding: 12px 16px;
   }
   .sBlock {
     gap: 9px;
   }
-  #sReport {
+  #sReport,
+  #dReport {
     min-height: 0;
   }
   .sTop {
@@ -357,7 +504,8 @@
   .sSummary {
     margin-bottom: 3px;
   }
-  #sList {
+  #sList,
+  #dList {
     flex: none;
     max-height: 210px;
     min-height: 0;
@@ -367,7 +515,7 @@
   }
 }
 @media (max-height: 560px) and (max-width: 840px) {
-  #series {
+  .analysisPane {
     height: 43dvh;
   }
   #workspace.sweeping #graph {

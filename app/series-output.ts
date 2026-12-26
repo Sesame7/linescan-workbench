@@ -11,6 +11,7 @@ export async function seriesCSV(
   progress?: (done: number, total: number) => void,
 ) {
   const { channel, tool, pins, start } = series.spec
+  const { edges, tracking } = series.spec
   const { settings, scale } = job
   const { rule, field } = g
   const offset = channel === 'height' ? settings.offset : 0
@@ -30,6 +31,8 @@ export async function seriesCSV(
         'interval_first_line',
         'interval_last_line',
         'worst_scan_line',
+        ...(tracking ? ['shift_columns', 'match_score', 'search_radius', 'min_match'] : []),
+        ...(edges ? ['edge_a_column', 'edge_b_column', 'polarity', 'raw_level', 'min_contrast'] : []),
         'channel',
         'tool',
         'col_a',
@@ -79,7 +82,7 @@ export async function seriesCSV(
       scale.z,
       settings.step,
       settings.pitch,
-      ds.reference ? 'reference' : ds.presets || 'file',
+      ds.reference ? 'reference' : ds.strip ? 'strip' : ds.presets || 'file',
       1,
       version,
     ].join(',') +
@@ -111,6 +114,21 @@ export async function seriesCSV(
         if (!range || i >= range.end) range = interval(series, g, i)
         rowData.push(start + range.start, start + range.end - 1, invalid ? '' : start + range.worst)
       } else rowData.push('', '', '')
+      if (tracking)
+        rowData.push(
+          finite(series.offsets![i]),
+          finite(series.matches![i]),
+          tracking.radius,
+          tracking.minimum,
+        )
+      if (edges)
+        rowData.push(
+          finite(series.leftEdges![i]),
+          finite(series.rightEdges![i]),
+          edges.polarity,
+          edges.level ?? '',
+          edges.contrast,
+        )
       chunk.push(rowData.join(',') + suffix)
     }
     parts.push(new Blob([chunk.join('')]))

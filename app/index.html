@@ -185,6 +185,9 @@
         <div class="plotbar">
           <div id="plotTools"></div>
           <output id="plotStats"></output>
+          <button id="surfaceOpen" title="表面偏差 (D)" aria-label="表面偏差" hidden>
+            <i data-i="layers"></i><span>表面偏差</span>
+          </button>
           <button id="seriesOpen" title="沿扫描行连续测量 (B)" aria-label="连续测量" hidden>
             <i data-i="trend"></i><span>连续测量</span>
           </button>
@@ -198,7 +201,20 @@
         <canvas id="chart" tabindex="0" aria-label="截面曲线"></canvas>
         <div id="plotError" hidden></div>
       </section>
-      <aside id="series" aria-label="连续测量" hidden>
+      <aside id="surface" class="analysisPane" aria-label="表面偏差" hidden>
+        <div class="reviewHead">
+          <strong>表面偏差</strong>
+          <button id="surfaceScale" aria-label="表面偏差标定">标定</button>
+          <button id="surfaceExport" class="icon" title="导出偏差 CSV" aria-label="导出偏差 CSV" hidden>
+            <i data-i="save"></i>
+          </button>
+          <button id="surfaceClose" class="icon" title="结束表面检测 (Esc)" aria-label="结束表面检测">
+            <i data-i="close"></i>
+          </button>
+        </div>
+        <div id="surfaceBody"></div>
+      </aside>
+      <aside id="series" class="analysisPane" aria-label="连续测量" hidden>
         <div class="reviewHead">
           <strong>连续测量</strong>
           <button id="seriesScale" aria-label="连续测量标定">标定</button>
@@ -264,6 +280,7 @@
       <button data-open="demo" class="active-only"><i data-i="sample"></i>查看示例</button>
       <button data-open="reference"><i data-i="ruler"></i>模拟样件</button>
       <button data-open="gauge"><i data-i="cloud"></i>倾斜样件</button>
+      <button data-open="strip"><i data-i="trend"></i>带材样组</button>
       <hr class="active-only" />
       <button id="unload" class="active-only"><i data-i="close"></i>关闭数据</button>
     </div>

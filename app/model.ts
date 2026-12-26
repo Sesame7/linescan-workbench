@@ -100,6 +100,7 @@ export interface Options extends Limits {
 export interface Dataset extends Group {
   raw?: import('./raw.ts').Layout
   reference?: boolean
+  strip?: boolean
   gauge?: boolean
   streamLines?: number
   usedFiles?: number
@@ -192,6 +193,7 @@ export interface Cloud {
   sampled: number
 }
 export interface Methods {
+  surface: { args: import('./surface.ts').SurfaceJob; result: import('./surface.ts').Surface }
   refine: {
     args: import('./refinement.ts').RefineJob
     result: import('./refinement.ts').Refinement
@@ -213,7 +215,7 @@ export interface Methods {
     result: import('./inspection.ts').Report
   }
   index: {
-    args: { items: Input[]; demo?: boolean; reference?: boolean; gauge?: boolean }
+    args: { items: Input[]; demo?: boolean; reference?: boolean; gauge?: boolean; strip?: boolean }
     result: Index
   }
   open: {

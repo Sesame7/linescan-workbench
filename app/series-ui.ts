@@ -1,5 +1,6 @@
 import { $, all, btn, canvas, comma, download, fmt, icon, input, pressed, toast, esc } from './ui.ts'
-import { clamp, lineCount, message, recordAt, type Options } from './model.ts'
+import { check, clamp, lineCount, message, recordAt, type Options } from './model.ts'
+import { edgeGuides, teach, tracker } from './locate.ts'
 import { aborted } from './client.ts'
 import { closeDrawer, closeMenu, onDrawer } from './shell.ts'
 import { calibrate } from './calibrate.ts'
@@ -25,6 +26,7 @@ import {
 import { defaultRule, demoSelection, seriesForm, adjustButton, type Selection } from './series-form.ts'
 import { drawSeries, seriesOverlay, tone } from './series-plot.ts'
 import { seriesCSV } from './series-output.ts'
+import { stripWidth } from './strip.ts'
 
 function key(opts: Options, scale: Scale, spec: SweepSpec) {
   const { pitch, step, floor, ceiling, missing, offset } = opts
@@ -42,6 +44,8 @@ function key(opts: Options, scale: Scale, spec: SweepSpec) {
     pins,
     start,
     end,
+    spec.tracking,
+    spec.edges,
   ])
 }
 interface Completed {
@@ -174,9 +178,16 @@ export class SeriesPanel {
         end: visible ? bottom : lines,
       }
       choice =
-        this.demo && !box && !mark && channel === 'height'
-          ? demoSelection(false)
-          : { spec, rule: defaultRule(ds, spec, this.scale) }
+        ds.strip &&
+        !box &&
+        !mark &&
+        !measure.active &&
+        this.ws.mode !== 'height' &&
+        this.scale.column === 0.1
+          ? stripWidth()
+          : this.demo && !box && !mark && channel === 'height'
+            ? demoSelection(false)
+            : { spec, rule: defaultRule(ds, spec, this.scale) }
     }
     this.close()
     ruler.close()
@@ -253,6 +264,11 @@ export class SeriesPanel {
       },
       source: channel => this.measure.useSource(channel),
       save: () => $('savePlan').click(),
+      teach: (pins, channel) => {
+        const s = this.measure.sectionData
+        check(s && s.channel === channel && s.line === this.line, '请先定位到一条有效剖面')
+        return teach(s, pins)
+      },
       back: this.last
         ? () => {
             if (this.last && this.cached(this.last.job.spec)) this.show(this.last)
@@ -273,20 +289,33 @@ export class SeriesPanel {
     $('seriesBody').scrollTop = 0
   }
   private mark(spec: SweepSpec, g?: Grade) {
-    this.grid.overlays.paint = seriesOverlay(spec, g)
+    this.grid.overlays.paint = seriesOverlay(spec, g, g ? this.last?.series : undefined)
     this.grid.refresh()
     this.annotate()
   }
   annotate() {
     if (!this.active || !this.draft) return
     const s = this.measure.sectionData,
-      { tool, pins, channel } = this.draft.spec
+      { tool, pins: base, channel, edges, tracking } = this.draft.spec
     if (!s || s.channel !== channel) return
+    let pins = base
+    if (tracking) {
+      const left = Math.min(...base)
+      const match = tracker(tracking, Math.max(...base) - left + 1)(s, left)
+      if (match.issue) {
+        this.measure.chart.annotate(guidesFor(base))
+        return
+      }
+      pins = base.map(v => v + match.offset)
+    }
     let guides = guidesFor(pins)
     if (tool !== 'band') {
       const { numeric, name } = profileInfo(this.ws.ds, channel)
       try {
-        guides = sectionMeasure(tool, s, pins, this.scale, name, numeric, this.ws.settings.step).guides
+        guides =
+          tool === 'edges'
+            ? edgeGuides(s, pins, edges!)
+            : sectionMeasure(tool, s, pins, this.scale, name, numeric, this.ws.settings.step).guides
       } catch {
         /* Show the requested columns even on an unusable line. */
       }
@@ -343,7 +372,8 @@ export class SeriesPanel {
         v.scale,
         Math.min(2.4, v.across / Math.max(12, (high - low + 1) * 1.4), v.along / 120),
       )
-    this.grid.go(line, Math.floor((low + high) / 2), false)
+    const dx = !this.form && this.last?.series.offsets?.[line - this.last.series.spec.start]
+    this.grid.go(line, Math.floor((low + high) / 2) + (dx || 0), false)
   }
   position(line: number) {
     if (!this.active) return
@@ -369,6 +399,18 @@ export class SeriesPanel {
     $('sStatus').style.color = outside || !g.state[i] ? '' : tone(g.state[i])
     $('sLocation').textContent = where
     $('sValid').textContent = outside ? '' : '有效 ' + fmt(s.coverage[i], 1) + '%'
+    if ($('sMatch')) {
+      const dx = s.offsets?.[i],
+        score = s.matches?.[i]
+      $('sMatch').textContent =
+        outside || score === undefined || !Number.isFinite(score)
+          ? ''
+          : (Number.isFinite(dx) ? '偏移 ' + dx + ' 列   ·   ' : '') +
+            '匹配 ' +
+            fmt(100 * score, 1) +
+            '%'
+      $('sMatch').hidden = !$('sMatch').textContent
+    }
     input('sLine').value = String(line)
   }
   private show(done: Completed) {
@@ -414,6 +456,7 @@ export class SeriesPanel {
         <span>扫描行 <input type="number" min="0" max="${lineCount(this.ws.ds) - 1}" id="sLine" aria-label="定位扫描行"></span>
         <strong id="sCurrent"></strong><span id="sStatus"></span>
         <span id="sLocation"></span><span id="sValid"></span>
+        ${s.offsets ? '<span id="sMatch"></span>' : ''}
       </div>
       <div class="sStats">${[
         ['最小', g.min],

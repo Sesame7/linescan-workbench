@@ -6,18 +6,25 @@ import { checkCriteria, type Criteria } from './inspection.ts'
 import { checkParameters, type Parameters } from './processing.ts'
 import { checkRule, checkSpec, fieldsFor, type Rule, type SweepSpec } from './series.ts'
 import type { Plane, XYZ } from './geometry.ts'
+import { edgeOptions, trackingOptions } from './locate.ts'
+import { checkedBox } from './window.ts'
+import { checkedSurface, surfaceUnit, type SurfaceSpec } from './surface.ts'
 
 const schema = 'linescan-workbench/plan-1'
+const extended = 'linescan-workbench/plan-2'
+const formatFor = (a: PlanAction) =>
+  a.kind === 'surface' || (a.kind === 'series' && (a.spec.edges || a.spec.tracking)) ? extended : schema
 type Settings = Pick<
   Options,
   'reverse' | 'scan' | 'offset' | 'pitch' | 'step' | 'floor' | 'ceiling' | 'missing'
 >
 export type PlanAction =
+  | { kind: 'surface'; spec: SurfaceSpec }
   | { kind: 'series'; spec: SweepSpec; rule: Rule }
   | { kind: 'inspection'; criteria: Criteria }
   | { kind: 'processing'; params: Parameters; area: Bounds | null }
 export interface Plan {
-  schema: typeof schema
+  schema: typeof schema | typeof extended
   version: string
   input: ReturnType<typeof layout>
   settings: Settings
@@ -37,7 +44,7 @@ function layout(ds: Dataset) {
     axis: ds.axis,
     points: ds.kind === 'points' ? ds.format : null,
     ordinate: ds.ordinate ?? null,
-    preset: ds.reference ? 'reference' : ds.gauge ? 'gauge' : ds.presets,
+    preset: ds.reference ? 'reference' : ds.gauge ? 'gauge' : ds.strip ? 'strip' : ds.presets,
     raw: ds.raw ?? null,
   }
 }
@@ -55,7 +62,10 @@ function documentOf(text: string) {
   } catch {
     throw new Error('无法解析检测方案 JSON')
   }
-  check(object(data) && data.schema === schema, '无法识别此检测方案或版本不兼容')
+  check(
+    object(data) && (data.schema === schema || data.schema === extended),
+    '无法识别此检测方案或版本不兼容',
+  )
   check(object(data.input) && object(data.action) && object(data.settings) && object(data.scale), issue)
   return data as unknown as Plan
 }
@@ -145,7 +155,7 @@ function readAction(
     unit = ''
   if (action.kind === 'series') {
     check(ds.kind !== 'points' && lineCount(ds) > 1 && object(action.spec) && object(action.rule), issue)
-    const { start, end, channel, pins, tool } = action.spec
+    const { start, end, channel, pins, tool, edges, tracking } = action.spec
     if (allLines) check(start === 0 && Number.isSafeInteger(end) && end > 0, '方案的整段范围无效')
     check(typeof tool === 'string' && Array.isArray(pins) && pins.length <= 4, issue)
     const spec = {
@@ -154,6 +164,10 @@ function readAction(
       channel,
       tool,
       pins: pins.slice(),
+      ...(edges !== undefined ? { edges: edgeOptions(edges) } : {}),
+      ...(tracking !== undefined
+        ? { tracking: trackingOptions(tracking, Math.max(...pins) - Math.min(...pins) + 1) }
+        : {}),
     }
     checkSpec(ds, spec)
     const { metric, low, high, consecutive, minValid } = action.rule
@@ -161,6 +175,16 @@ function readAction(
     const fields = fieldsFor(ds, channel, tool, scale)
     unit = fields[checkRule(rule, fields)].unit
     checked = { kind: 'series', spec, rule }
+  } else if (action.kind === 'surface') {
+    check(object(action.spec) && object(action.spec.box), issue)
+    const box = { ...action.spec.box }
+    if (allLines) {
+      check(box.top === 0 && Number.isSafeInteger(box.bottom) && box.bottom > 0, '方案的整段范围无效')
+      box.bottom = lineCount(ds)
+    }
+    const spec = checkedSurface(ds, { ...action.spec, box })
+    checked = { kind: 'surface', spec }
+    unit = surfaceUnit(spec.channel, scale)
   } else if (action.kind === 'inspection') {
     check(ds.kind !== 'points' && ds.kind !== 'profile' && object(action.criteria), issue)
     const { white, exposure, detail, coverage, jump } = action.criteria
@@ -192,18 +216,7 @@ function readAction(
     let area: Bounds | null = null
     if (action.area !== null) {
       check(object(action.area) && ds.kind !== 'points', '点云选区无效')
-      const { left, right, top, bottom } = action.area
-      check(
-        [left, right, top, bottom].every(Number.isSafeInteger) &&
-          left >= 0 &&
-          top >= 0 &&
-          right > left &&
-          bottom > top &&
-          right <= ds.cols &&
-          bottom <= lineCount(ds),
-        '方案选区超出当前数据',
-      )
-      area = { left, right, top, bottom }
+      area = checkedBox(ds, action.area)
     }
     unit = cloudAxes(ds, { ...ds.defaults, ...settings }, scale).unit
     checked = { kind: 'processing', params, area }
@@ -217,17 +230,39 @@ export function makePlan(ds: Dataset, opts: Options, cal: Scale, action: PlanAct
   const settings = checkedSettings(opts, ds),
     scale = checkedScale(cal)
   const allLines =
-    action.kind === 'series' && action.spec.start === 0 && action.spec.end === lineCount(ds)
+    (action.kind === 'series' && action.spec.start === 0 && action.spec.end === lineCount(ds)) ||
+    (action.kind === 'surface' && action.spec.box.top === 0 && action.spec.box.bottom === lineCount(ds))
   const validated = readAction(ds, action, scale, settings, allLines)
-  return { schema, version, input: layout(ds), settings, scale, allLines, ...validated }
+  return {
+    schema: formatFor(validated.action),
+    version,
+    input: layout(ds),
+    settings,
+    scale,
+    allLines,
+    ...validated,
+  }
 }
 export function readPlan(text: string, ds: Dataset): Plan {
   const data = documentOf(text)
   compatible(data.input, ds)
-  check(typeof data.allLines === 'boolean' && (!data.allLines || data.action.kind === 'series'), issue)
+  check(
+    typeof data.allLines === 'boolean' &&
+      (!data.allLines || data.action.kind === 'series' || data.action.kind === 'surface'),
+    issue,
+  )
   const settings = checkedSettings(data.settings, ds),
     scale = checkedScale(data.scale)
   const result = readAction(ds, data.action, scale, settings, data.allLines)
   check(data.unit === result.unit, '方案单位与标定不符')
-  return { schema, version, input: layout(ds), settings, scale, allLines: data.allLines, ...result }
+  check(data.schema === formatFor(result.action), '检测方案格式与版本不符')
+  return {
+    schema: data.schema,
+    version,
+    input: layout(ds),
+    settings,
+    scale,
+    allLines: data.allLines,
+    ...result,
+  }
 }

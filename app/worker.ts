@@ -5,6 +5,7 @@ import { pixels } from './pixels.ts'
 import { getRegion } from './analysis.ts'
 import { inspectScan } from './inspection.ts'
 import { sweep } from './sweep.ts'
+import { inspectSurface } from './surface.ts'
 import { refine } from './refine.ts'
 import { planeInBox } from './plane.ts'
 import { processPoints } from './processing.ts'
@@ -19,61 +20,54 @@ let canceled = new Set<number>()
 async function handle(req: RequestMessage) {
   const { id } = req
   function send(value: unknown, transfer: Transferable[] = []) {
+    if (canceled.has(id)) return
     self.postMessage({ id, value }, { transfer })
   }
+  function progress(done: number, total: number) {
+    if (canceled.has(id)) throw new Error('已取消')
+    self.postMessage({ id, progress: [done, total] })
+  }
   switch (req.kind) {
+    case 'surface': {
+      const result = await inspectSurface(engine, req.args, progress)
+      return send(result, [result.delta.buffer, result.mask.buffer])
+    }
     case 'refine': {
-      const result = await refine(engine, req.args, (done, total) => {
-        if (canceled.has(id)) throw new Error('已取消')
-        self.postMessage({ id, progress: [done, total] })
-      })
-      if (!canceled.has(id)) send(result, result.mask ? [result.mask.buffer] : [])
-      return
+      const result = await refine(engine, req.args, progress)
+      return send(result, result.mask ? [result.mask.buffer] : [])
     }
     case 'sweep': {
-      const series = await sweep(engine, req.args, (done, total) => {
-        if (canceled.has(id)) throw new Error('已取消')
-        self.postMessage({ id, progress: [done, total] })
-      })
-      if (!canceled.has(id))
-        send(series, [
-          series.coverage.buffer,
-          series.failure.buffer,
-          ...series.values.map(v => v.buffer),
-        ])
-      return
+      const series = await sweep(engine, req.args, progress)
+      return send(series, [
+        series.coverage.buffer,
+        series.failure.buffer,
+        ...[series.offsets, series.matches, series.leftEdges, series.rightEdges].flatMap(a =>
+          a ? [a.buffer] : [],
+        ),
+        ...series.values.map(v => v.buffer),
+      ])
     }
     case 'process': {
-      const result = await processPoints(
-        req.args,
-        (done, total) => {
-          if (canceled.has(id)) throw new Error('已取消')
-          self.postMessage({ id, progress: [done, total] })
-        },
-        true,
-      )
-      if (!canceled.has(id)) send(result, [result.xyz.buffer, result.labels.buffer])
-      return
+      const result = await processPoints(req.args, progress, true)
+      return send(result, [result.xyz.buffer, result.labels.buffer])
     }
     case 'plane': {
-      const result = await planeInBox(engine, req.args, (done, total) => {
-        if (canceled.has(id)) throw new Error('已取消')
-        self.postMessage({ id, progress: [done, total] })
-      })
-      if (!canceled.has(id)) send(result)
-      return
+      return send(await planeInBox(engine, req.args, progress))
     }
     case 'inspect': {
       const { settings, criteria } = req.args
-      const report = await inspectScan(engine, settings, criteria, (done, total) => {
-        if (canceled.has(id)) throw new Error('已取消')
-        self.postMessage({ id, progress: [done, total] })
-      })
-      if (!canceled.has(id)) send(report)
-      return
+      return send(await inspectScan(engine, settings, criteria, progress))
     }
     case 'index':
-      return send(await engine.index(req.args.items, req.args.demo, req.args.reference, req.args.gauge))
+      return send(
+        await engine.index(
+          req.args.items,
+          req.args.demo,
+          req.args.reference,
+          req.args.gauge,
+          req.args.strip,
+        ),
+      )
     case 'open': {
       const next = await engine.select(req.args)
       if (canceled.has(id)) return
@@ -145,6 +139,7 @@ self.onmessage = ({ data }: { data: RequestMessage | { cancel: number } | { acce
   }
   // An inspection retains its own Engine reference and yields regularly. Do not queue
   // interaction or a new selection behind a long read of the previous recording.
-  if (['inspect', 'plane', 'process', 'sweep', 'refine'].includes(data.kind)) void pending.then(run)
+  if (['inspect', 'plane', 'process', 'sweep', 'refine', 'surface'].includes(data.kind))
+    void pending.then(run)
   else pending = pending.then(run)
 }

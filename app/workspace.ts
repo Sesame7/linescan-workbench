@@ -12,6 +12,7 @@ import { Review } from './review.ts'
 import { Ruler } from './ruler.ts'
 import { Processing } from './processing-ui.ts'
 import { SeriesPanel } from './series-ui.ts'
+import { SurfacePanel } from './surface-ui.ts'
 import { snapshot } from './capture.ts'
 
 export class Workspace {
@@ -27,6 +28,7 @@ export class Workspace {
   ruler: Ruler
   process: Processing
   series: SeriesPanel
+  surface: SurfacePanel
   cloudArea?: Bounds
   settings: Options
   mode: View
@@ -81,7 +83,12 @@ export class Workspace {
         section: line => this.measure?.section(line),
         pick: (at, channel) => this.ruler.pickGrid(at, channel),
         drawing: () => this.ruler.clear(),
-        region: box => (this.ruler.active ? this.ruler.box(box) : this.measure?.box(box)),
+        region: box =>
+          this.surface.active
+            ? this.surface.box(box)
+            : this.ruler.active
+              ? this.ruler.box(box)
+              : this.measure?.box(box),
         moved: () => {},
         fault: s => {
           this.faults.add(s)
@@ -94,6 +101,7 @@ export class Workspace {
     this.ruler = new Ruler(this)
     this.process = new Processing(this)
     this.series = new SeriesPanel(this)
+    this.surface = new SurfacePanel(this)
     this.setMode(this.mode, true)
     if (ds.gauge) this.process.open()
     this.updateIssues()
@@ -136,6 +144,7 @@ export class Workspace {
   setMode(mode: View, initial = false) {
     if (!initial && mode === this.mode) return
     this.series.close()
+    this.surface.close()
     this.process.clearTrace()
     if (mode !== 'cloud') {
       this.process.close()
@@ -199,7 +208,7 @@ export class Workspace {
           ? this.scene?.presentation?.result.axes.unit === '相对单位'
             ? '未完整标定 · 相对单位'
             : ''
-          : this.mode === 'cloud' && this.grid && !this.ds.reference
+          : this.mode === 'cloud' && this.grid && !this.ds.reference && !this.ds.strip
             ? this.settings.pitch === this.ds.defaults.pitch
               ? '点云按估计行距显示'
               : '点云按自定行距显示'
@@ -208,6 +217,7 @@ export class Workspace {
   apply(reset = true) {
     this.process.clearTrace()
     this.series.refresh()
+    this.surface.refresh()
     this.legend()
     this.grid?.changed(reset)
     this.scene?.update()
@@ -220,7 +230,12 @@ export class Workspace {
   }
   prepare(id: string) {
     if (id === 'saveMenu') {
-      $('savePlan').hidden = !(this.series.active || this.process.canSavePlan || this.review.active)
+      $('savePlan').hidden = !(
+        this.series.active ||
+        this.surface.active ||
+        this.process.canSavePlan ||
+        this.review.active
+      )
       $('saveCloud').hidden = this.mode !== 'cloud'
       btn('saveCloud').disabled = !this.scene?.loaded
       $('saveSection').hidden = !this.measure?.active
@@ -287,6 +302,8 @@ export class Workspace {
   }
   key(key: string) {
     if (this.series.active && key === 'escape') this.series.escape()
+    else if (this.surface.active && key === 'escape') this.surface.escape()
+    else if (key === 'd' && this.surface.available) this.surface.toggle()
     else if (key === 'b' && this.series.available) this.series.toggle()
     else if (this.process.tracing && (key === 'escape' || key === 't'))
       $(key === 't' ? 'traceReturn' : 'traceClose').click()

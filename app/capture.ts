@@ -48,7 +48,7 @@ export async function snapshot(ws: Workspace) {
     h = Math.round(bounds.height)
   const compact = w < 580
   const bar = compact ? 54 : 38
-  const caption = ws.ruler.caption || ws.process.caption
+  const caption = ws.ruler.caption || ws.process.caption || ws.surface.caption
   const report = ws.series.print
   const reportHeight = report ? (compact ? 274 : 188) : 0
   const height = h + (graph ? chart.clientHeight + bar : 0) + (caption ? 35 : 0) + reportHeight
@@ -163,7 +163,12 @@ export async function snapshot(ws: Workspace) {
     ctx.font = font
     ctx.fillStyle = '#415a64'
     const rows = [
-      '列 ' + spec.pins.join('、') + '    ·    扫描行 ' + spec.start + ' – ' + (spec.end - 1),
+      (spec.tracking ? '跟踪基准列 ' : '列 ') +
+        spec.pins.join('、') +
+        '    ·    扫描行 ' +
+        spec.start +
+        ' – ' +
+        (spec.end - 1),
       limits + '   ·   有效率 ≥ ' + rule.minValid + '%',
       '超限 ' +
         comma(g.over) +

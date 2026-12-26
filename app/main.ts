@@ -85,15 +85,16 @@ async function change(args: Choice) {
     if (loadToken === token) stopLoading()
   }
 }
-async function open(source: Input[] | 'demo' | 'reference' | 'gauge' | DataTransfer) {
+async function open(source: Input[] | 'demo' | 'reference' | 'gauge' | 'strip' | DataTransfer) {
   const token = beginLoading('整理文件')
   let client: Client | undefined
   try {
     const demo = source === 'demo'
     const reference = source === 'reference'
     const gauge = source === 'gauge'
+    const strip = source === 'strip'
     let items =
-      demo || reference || gauge
+      demo || reference || gauge || strip
         ? []
         : Array.isArray(source)
           ? source
@@ -112,10 +113,10 @@ async function open(source: Input[] | 'demo' | 'reference' | 'gauge' | DataTrans
       items = items.filter(i => i !== plans[0])
     }
     client = new Client(demo)
-    const index = await client.call('index', { items, demo, reference, gauge }, token.signal)
+    const index = await client.call('index', { items, demo, reference, gauge, strip }, token.signal)
     q('#loading span').textContent = '读取数据'
     let firstError = ''
-    for (const group of index.groups) {
+    for (const group of strip ? [index.groups[2]] : index.groups) {
       if (group.id >= 3)
         q('#loading span').textContent = '读取数据 · ' + (group.id + 1) + ' / ' + index.groups.length
       try {
@@ -153,6 +154,7 @@ for (const button of all('[data-open]'))
     if (button.dataset.open === 'demo') void open('demo')
     else if (button.dataset.open === 'reference') void open('reference')
     else if (button.dataset.open === 'gauge') void open('gauge')
+    else if (button.dataset.open === 'strip') void open('strip')
     else picker(button.dataset.open === 'folder' ? 'directoryDialog' : 'fileDialog')
   }
 for (const el of [input('fileDialog'), input('directoryDialog')])

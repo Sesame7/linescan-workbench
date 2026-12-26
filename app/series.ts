@@ -1,9 +1,11 @@
 import { check, lineCount, type Dataset, type Options, type Scalar } from './model.ts'
 import type { ProfileTool } from './profile-tools.ts'
 import type { Scale } from './scale.ts'
+import { trackingOptions, edgeOptions, type Tracking, type EdgePair } from './locate.ts'
 
 export const seriesTools = {
   band: '区间统计',
+  edges: '双边缘',
   difference: '两点差',
   step: '台阶',
   groove: '半高宽',
@@ -11,12 +13,14 @@ export const seriesTools = {
   profileLine: '拟合直线',
   arc: '拟合圆弧',
 }
-export type SeriesTool = ProfileTool | 'band'
+export type SeriesTool = ProfileTool | 'band' | 'edges'
 /** Source columns inclusive. Scan lines [start,end) in acquisition order, never display order. */
 export interface SweepSpec {
   tool: SeriesTool
   channel: Scalar
   pins: number[]
+  edges?: EdgePair
+  tracking?: Tracking
   start: number
   end: number
 }
@@ -45,6 +49,10 @@ export interface Series {
   /** Zero means the algorithm succeeded. Missing data are never replaced or interpolated. */
   failure: Uint8Array
   reasons: string[]
+  offsets?: Float64Array
+  matches?: Float64Array
+  leftEdges?: Float64Array
+  rightEdges?: Float64Array
 }
 export const MAX_LINES = 2_000_000
 export function profileInfo(ds: Dataset, channel: Scalar) {
@@ -71,6 +79,15 @@ export function fieldsFor(ds: Dataset, channel: Scalar, tool: SeriesTool, scale:
   const unit = xs && zs ? 'mm' : measured ? '原始单位' : '相对单位'
   const f = (id: string, title: string, u = zu) => ({ id, name: title, unit: u })
   switch (tool) {
+    case 'edges':
+      return [
+        f('width', '边缘间距', xu),
+        f('center', '中心位置', xu),
+        f('centroid', '加权中心', xu),
+        f('first', '第一边缘', xu),
+        f('last', '第二边缘', xu),
+        f('contrast', '对比度', zu),
+      ]
     case 'band':
       return [
         f('mean', '均值'),
@@ -121,6 +138,18 @@ export function checkSpec(ds: Dataset, spec: SweepSpec) {
     '测点列号超出范围',
   )
   const [a, b, c, d] = pins
+  if (tool === 'edges') {
+    check(Math.abs(a - b) >= 2, '双边缘至少需要三列')
+    check(spec.edges && !spec.tracking, '请设置边缘检测条件')
+    edgeOptions(spec.edges)
+  } else {
+    check(spec.edges === undefined, '此工具不使用边缘参数')
+    if (spec.tracking !== undefined) {
+      const width = Math.max(...pins) - Math.min(...pins) + 1
+      check(width < ds.cols, '跟踪区间需要留出横向余量')
+      trackingOptions(spec.tracking, width)
+    }
+  }
   check(tool === 'band' || a !== b, '请选两个不同位置')
   if (tool === 'step')
     check(

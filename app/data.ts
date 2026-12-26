@@ -36,6 +36,7 @@ import { scaleFor, rawPixel } from './palette.ts'
 import { example } from './sample.ts'
 import { referenceFiles } from './reference.ts'
 import { gaugeFile } from './gauge.ts'
+import { stripFiles } from './strip.ts'
 import { Registration, type Calibration } from './register.ts'
 import { RAW, rawRaster, streamSlots, type Layout } from './raw.ts'
 
@@ -102,6 +103,10 @@ export function readSection(
 }
 export class Engine {
   private reference = false
+  private strip = false
+  get groups() {
+    return this.entries.map(e => e.info)
+  }
   private gauge = false
   private entries: Entry[] = []
   private rasters = new LRU<Raster>(256 * 1024 * 1024)
@@ -127,12 +132,15 @@ export class Engine {
     next.entries = this.entries
     next.demo = this.demo
     next.reference = this.reference
+    next.strip = this.strip
     next.gauge = this.gauge
     await next.open(options)
     return next
   }
-  async index(items: Input[], demo?: boolean, reference = false, gauge = false) {
+  async index(items: Input[], demo?: boolean, reference = false, gauge = false, strip = false) {
     this.reference = reference
+    this.strip = strip
+    if (strip) items = stripFiles()
     this.gauge = gauge
     if (reference) items = referenceFiles()
     if (gauge) items = [gaugeFile()]
@@ -251,6 +259,7 @@ export class Engine {
       ...entry.info,
       raw,
       reference: this.reference,
+      strip: this.strip,
       gauge: this.gauge,
       issues,
       presets,
@@ -373,6 +382,7 @@ export class Engine {
       }
       base.height = scaleFor(height, 'height', !!presets, base.missing)
       if (this.reference) Object.assign(base.height, { low: 0, high: 110, min: 0, max: 110 })
+      if (this.strip) Object.assign(base.height, { low: 15, high: 92, min: 15, max: 92 })
       axis = !!height.axis
       if (paired) {
         const x = await firstUsable('x')

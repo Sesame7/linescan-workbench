@@ -2,6 +2,7 @@ import { readSection, type Engine } from './data.ts'
 import { sourceAt, message, type Raster, type Section } from './model.ts'
 import { measuredAxis, sectionMeasure } from './profile-tools.ts'
 import { checkSpec, fieldsFor, profileInfo, type Series, type SweepJob } from './series.ts'
+import { edgePair, tracker } from './locate.ts'
 
 /** Evaluate one source row at a time. Buffers are bounded by the width of the
  * measurement and the output length. No tiles, display pitches or cloud samples. */
@@ -19,6 +20,15 @@ export async function sweep(
   const left = Math.min(...spec.pins),
     width = Math.max(...spec.pins) - left + 1
   const pins = spec.pins.map(k => k - left)
+  const track = spec.tracking && tracker(spec.tracking, width)
+  const radius = spec.tracking?.radius ?? 0
+  const startCol = Math.max(0, left - radius)
+  const span = Math.min(ds.cols, left + width + radius) - startCol
+  const trace = () => new Float64Array(n).fill(NaN)
+  const offsets = track ? trace() : undefined,
+    matches = track ? trace() : undefined
+  const leftEdges = tool === 'edges' ? trace() : undefined,
+    rightEdges = tool === 'edges' ? trace() : undefined
   const section: Section = {
     line: start,
     channel,
@@ -26,6 +36,15 @@ export async function sweep(
     valid: new Uint8Array(width),
     x: measured ? new Float64Array(width) : undefined,
   }
+  const strip: Section = track
+    ? {
+        line: start,
+        channel,
+        values: new Float64Array(span),
+        valid: new Uint8Array(span),
+        x: measured ? new Float64Array(span) : undefined,
+      }
+    : section
   const coverage = new Float64Array(n),
     failure = new Uint8Array(n)
   const values = fields.map(() => new Float64Array(n).fill(NaN))
@@ -69,6 +88,19 @@ export async function sweep(
     values[4][i] = Math.sqrt(Math.max(0, m2 / count))
   }
   function evaluate(i: number) {
+    if (track) {
+      const { offset, score, issue } = track(strip, left - startCol)
+      matches![i] = score
+      if (issue) {
+        failure[i] = reason(issue)
+        return
+      }
+      offsets![i] = offset
+      const at = left - startCol + offset
+      section.values.set(strip.values.subarray(at, at + width))
+      valid.set(strip.valid.subarray(at, at + width))
+      if (section.x) section.x.set(strip.x!.subarray(at, at + width))
+    }
     if (tool === 'band') return band(i)
     coverage[i] =
       tool === 'step'
@@ -82,6 +114,19 @@ export async function sweep(
     }
     if (pins.some(k => !valid[k])) {
       failure[i] = reason('测点无效')
+      return
+    }
+    if (tool === 'edges') {
+      const pair = edgePair(section, a, b, spec.edges!, left)
+      const xf = (measured ? scale.x : scale.column) ?? 1
+      values[0][i] = pair.width * xf
+      values[1][i] = pair.center * xf
+      values[2][i] = pair.centroid * xf
+      values[3][i] = pair.first * xf
+      values[4][i] = pair.last * xf
+      values[5][i] = pair.contrast * factor
+      leftEdges![i] = left + pair.left
+      rightEdges![i] = left + pair.right
       return
     }
     // Never mix pixel widths with measured X, even if a single interactive
@@ -134,7 +179,7 @@ export async function sweep(
     } else {
       for (let k = row; line < stop; k++, line++) {
         section.line = line
-        readSection(ds, settings, r, x, k, left, section)
+        readSection(ds, settings, r, x, k, startCol, strip)
         const i = line - start
         try {
           evaluate(i)
@@ -147,5 +192,5 @@ export async function sweep(
     if (performance.now() - last > 36) await pause(line - start)
   }
   progress?.(n, n)
-  return { spec, fields, values, coverage, failure, reasons }
+  return { spec, fields, values, coverage, failure, reasons, offsets, matches, leftEdges, rightEdges }
 }

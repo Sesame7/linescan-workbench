@@ -1,6 +1,6 @@
 import { clamp, type Scalar } from './model.ts'
 import { setupCanvas, fmt } from './ui.ts'
-import { HIGH, LOW, INVALID, type Grade, type SweepSpec } from './series.ts'
+import { HIGH, LOW, INVALID, type Grade, type Series, type SweepSpec } from './series.ts'
 import type { Viewport } from './view.ts'
 
 const good = '#118073',
@@ -188,8 +188,10 @@ export function drawSeries(
 
 /** Map each range through the viewport, including reversed and transposed scans.
  * The compact screen mask is cached per zoom so pointer motion stays cheap. */
-export function seriesOverlay(spec: SweepSpec, g?: Grade) {
+export function seriesOverlay(spec: SweepSpec, g?: Grade, series?: Series) {
   const { pins, start, end } = spec
+  const dynamic = !!(series?.offsets || series?.leftEdges)
+  let columns: Uint32Array | undefined
   let key = '',
     flags: Uint8Array | undefined
   return (ctx: CanvasRenderingContext2D, v: Viewport, channel: Scalar) => {
@@ -207,15 +209,18 @@ export function seriesOverlay(spec: SweepSpec, g?: Grade) {
     if (g && hi > lo && id !== key) {
       key = id
       flags = new Uint8Array(hi - lo)
+      columns = dynamic ? new Uint32Array(hi - lo) : undefined
       for (let u = lo; u < hi; u++) {
         const a = (u - from) / (to - from),
           b = (u + 1 - from) / (to - from)
         const low = Math.max(0, Math.floor(Math.min(a, b) * g.count))
         const high = Math.min(g.count, Math.ceil(Math.max(a, b) * g.count))
+        if (columns) columns[u - lo] = (low + high - 1) >>> 1
         for (let j = low; j < high; j++) {
           const s = g.state[j]
           if (s === LOW || s === HIGH) {
             flags[u - lo] = 2
+            if (columns) columns[u - lo] = j
             break
           }
           if (s === INVALID) flags[u - lo] = 1
@@ -228,6 +233,45 @@ export function seriesOverlay(spec: SweepSpec, g?: Grade) {
       const c = v.to(0, l),
         across = v.scan ? c.y : c.x,
         thickness = Math.max(1.5, (h - l) * v.scale)
+      if (columns && flags && series && hi > lo) {
+        const edges = [new Path2D(), new Path2D()]
+        let drawing = false
+        for (let j = 0; j < columns.length; j++) {
+          const i = columns[j],
+            dx = series.offsets?.[i] ?? 0
+          const x0 = series.leftEdges ? series.leftEdges[i] + 0.5 : l + dx
+          const x1 = series.rightEdges ? series.rightEdges[i] + 0.5 : h + dx
+          const ok = Number.isFinite(x0) && Number.isFinite(x1)
+          const a = ok ? across + (x0 - l) * v.scale : across
+          const b = ok ? across + (x1 - l) * v.scale : across + thickness
+          if (flags[j]) {
+            ctx.fillStyle = flags[j] === 2 ? '#ff693a80' : '#8398ae77'
+            if (v.scan) ctx.fillRect(lo + j, a, 1, b - a)
+            else ctx.fillRect(a, lo + j, b - a, 1)
+          }
+          if (ok) {
+            const u = lo + j + 0.5
+            for (let n = 0; n < 2; n++) {
+              const t = n ? b : a,
+                x = v.scan ? u : t,
+                y = v.scan ? t : u
+              if (drawing) edges[n].lineTo(x, y)
+              else edges[n].moveTo(x, y)
+            }
+          }
+          drawing = ok
+        }
+        ctx.setLineDash([])
+        for (const path of edges) {
+          ctx.strokeStyle = '#12383bbb'
+          ctx.lineWidth = 2.8
+          ctx.stroke(path)
+          ctx.strokeStyle = '#76f9e3'
+          ctx.lineWidth = 1.25
+          ctx.stroke(path)
+        }
+        continue
+      }
       const rect = (s: number, n: number): [number, number, number, number] =>
         v.scan ? [s, across, n, thickness] : [across, s, thickness, n]
       ctx.setLineDash([5, 3])
