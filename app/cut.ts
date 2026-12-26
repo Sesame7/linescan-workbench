@@ -56,6 +56,8 @@ export async function cutEntry(name: string, path: string, files: Source[]): Pro
     throw new Error(issue)
   }
   check(data?.schema === 'linescan-workbench/cut-1' && data.box, issue)
+  check(data.clockUs === undefined || data.clockUs === true, issue)
+  const microseconds = data.clockUs === true
   const {
     first,
     rows,
@@ -140,6 +142,9 @@ export async function cutEntry(name: string, path: string, files: Source[]): Pro
             check(a instanceof Float64Array && a.length === w, issue)
             r.axis = a
           }
+        }
+        if (ch === (microseconds && image ? 'image' : 'height')) {
+          if (microseconds) r.clockUs = true
           const acq: NonNullable<Raster['acquisition']> = {}
           for (const k of clocks) {
             const f = member(k)

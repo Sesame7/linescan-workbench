@@ -38,7 +38,7 @@ export function description(p: Plan) {
   if (a.kind === 'timing')
     return [
       a.spec.interval
-        ? a.spec.interval + (a.spec.native ? ' 刻度' : ' µs')
+        ? a.spec.interval + (a.spec.native === true ? ' 刻度' : ' µs')
         : a.spec.native
           ? '内置时序'
           : '',

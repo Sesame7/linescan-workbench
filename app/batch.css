@@ -1,4 +1,5 @@
-#batchDialog {
+#batchDialog,
+#lineDialog {
   width: min(830px, calc(100vw - 26px));
   max-width: none;
   max-height: min(89dvh, 850px);
@@ -11,12 +12,14 @@
   font-variant-numeric: tabular-nums;
 }
 #batchDialog[open],
+#lineDialog[open],
 #batchMain {
   display: flex;
   flex-direction: column;
   min-height: 0;
 }
-#batchDialog::backdrop {
+#batchDialog::backdrop,
+#lineDialog::backdrop {
   background: #08172277;
 }
 .batchHead,

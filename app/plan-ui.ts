@@ -122,7 +122,7 @@ function summary(ws: Workspace, p: Plan) {
       [
         '标称周期',
         interval
-          ? interval + (a.spec.native ? ' 刻度' : ' µs')
+          ? interval + (a.spec.native === true ? ' 刻度' : ' µs')
           : a.spec.native
             ? '按内置时钟'
             : '按记录',

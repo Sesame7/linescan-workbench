@@ -44,7 +44,7 @@ const [app, worker] = await Promise.all([bundle('main'), bundle('worker')])
 const styles = await transform(
   (
     await Promise.all(
-      ['style', 'controls', 'tools', 'process', 'series', 'batch'].map(name =>
+      ['style', 'controls', 'tools', 'process', 'series', 'batch', 'line'].map(name =>
         read('app/' + name + '.css'),
       ),
     )

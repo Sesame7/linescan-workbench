@@ -1,0 +1,132 @@
+#lineDialog {
+  width: min(818px, calc(100vw - 22px));
+}
+#lineDialog .batchActions button {
+  padding: 0 10px;
+}
+#lineDialog .batchActions .icon {
+  padding: 0;
+}
+.lineBody {
+  padding: 18px 24px 12px;
+  overflow: auto;
+  min-height: 0;
+}
+#lineState {
+  color: var(--accent);
+  white-space: nowrap;
+}
+.lineLanes {
+  display: grid;
+  background: var(--stage);
+  border-radius: 9px;
+  overflow: hidden;
+  margin-top: 13px;
+  gap: 2px;
+}
+.lineLanes div {
+  position: relative;
+  border-bottom: 1px solid #ffffff22;
+}
+.lineLanes canvas {
+  display: block;
+  width: 100%;
+  height: clamp(85px, min(22dvh, 30vw), 212px);
+  image-rendering: pixelated;
+}
+.lineLanes span {
+  background: #101920dd;
+  border: 1px solid #ffffff33;
+  color: white;
+  border-radius: 6px;
+  position: absolute;
+  left: 10px;
+  top: 9px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+.lineAxis,
+#lineStats,
+#lineFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.lineAxis {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 6px 1px 18px;
+}
+#lineStats {
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  margin-bottom: 7px;
+  min-height: 45px;
+}
+#lineStats div {
+  display: grid;
+  gap: 4px;
+}
+#lineStats span {
+  font-size: 12px;
+  color: var(--muted);
+}
+#lineStats b {
+  font-size: 17px;
+  font-weight: 600;
+}
+#lineStats .warn {
+  color: #af5721;
+}
+#lineFoot {
+  padding: 10px 22px;
+  border-top: 1px solid var(--line);
+  gap: 10px;
+}
+#lineFoot button:not(.icon) {
+  padding: 0 14px;
+}
+#lineSpeed {
+  width: 76px;
+  background: var(--paper);
+  height: 32px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  padding: 0 6px;
+}
+#lineTitle {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  max-width: 72%;
+}
+@media (max-width: 570px) {
+  .lineBody {
+    padding: 10px 12px;
+  }
+  #lineDialog .batchHead,
+  #lineFoot {
+    padding: 8px 11px;
+  }
+  #lineDialog .batchActions {
+    gap: 2px;
+  }
+  #lineDialog .batchActions button {
+    padding: 0 6px;
+  }
+  #lineStats b {
+    font-size: 15px;
+  }
+  #lineStats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px 7px;
+  }
+  #lineFoot {
+    gap: 5px;
+  }
+  #lineFoot button:not(.icon) {
+    padding: 0 9px;
+  }
+}

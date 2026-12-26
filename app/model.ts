@@ -19,6 +19,7 @@ export type TextMode = 'auto' | 'matrix' | 'xz' | 'xyz'
 export type Kind = 'sequence' | 'image' | 'height' | 'points' | 'table' | 'profile'
 export const rejection = { absent: 1, invalid: 2, x: 4, missing: 8, range: 16 } as const
 export interface Raster {
+  clockUs?: boolean
   transect?: import('./transect.ts').SavedPath
   /** Vendor Profile CSV keeps a camera counter and a raw clock without guessing its units. */
   acquisition?: { counter?: Float64Array; clock?: Float64Array; encoder?: Float64Array }
@@ -118,7 +119,8 @@ export interface Dataset extends Group {
   pointOffset?: number
   pathScale?: import('./scale.ts').Scale
   cut?: import('./cut.ts').Cut
-  embedded?: { clock: boolean; encoder: boolean; counter: boolean }
+  embedded?: { clock: boolean; encoder: boolean; counter: boolean; us?: boolean }
+  recording?: { first: number; end: number; missing: number }
   raw?: import('./raw.ts').Layout
   reference?: boolean
   strip?: boolean

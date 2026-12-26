@@ -8,12 +8,13 @@ const width = 288,
   rows = 128
 /** A deterministic, paired scan at 0.1 mm per unit along all axes. The shifts
  * are applied before rasterization. All tests read real PGM/PFM buffers. */
-export function stripFiles() {
+export function stripFiles(only?: number) {
   const files: Input[] = []
   const include = (path: string, header: string, data: ArrayBuffer) => {
     files.push({ path, file: new File([header, data], path) })
   }
   for (const [id, label] of stripNames.entries()) {
+    if (only !== undefined && id !== only) continue
     for (let start = 0; start < lines; start += rows) {
       const prefix = label + '_' + String(start / rows + 1).padStart(3, '0')
       const gray = new Uint8Array(width * rows)

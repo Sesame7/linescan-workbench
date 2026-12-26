@@ -4,6 +4,8 @@ import { zipIndex, type Source } from './zip.ts'
 import { RAW } from './raw.ts'
 import { cutEntry, cutName, type Cut } from './cut.ts'
 import { lasPages } from './laz.ts'
+import { recordingEntry } from './recording.ts'
+import { streamSuffix } from './line-stream.ts'
 
 export const IMAGE = /^(bmp|tif|tiff|png|jpg|jpeg|webp|pgm|pfm|npy)$/i
 export const TEXT = /^(csv|tsv|txt|asc)$/i
@@ -25,6 +27,7 @@ export interface Slot {
   x?: RecordFile
 }
 export interface Entry {
+  recording?: () => Promise<{ slot: Slot; first: number; end: number; missing: number }>
   annotation?: RecordFile
   cut?: Cut
   timing?: RecordFile
@@ -306,13 +309,17 @@ function distinguishNames(groups: Group[]) {
 export async function catalog(items: Input[]): Promise<{ index: Index; entries: Entry[] }> {
   check(items.length <= 30000, '一次最多选择 30,000 个文件')
   const files: RecordFile[] = []
-  const cuts: Entry[] = []
+  const containers: Entry[] = []
   const notes: string[] = []
   let skipped = 0,
     total = 0
-  function put(source: Source) {
+  function put(source: Source, file?: Blob) {
     total++
     const path = clean(source.path)
+    if (streamSuffix.test(path) && source.size <= MAX_FILE) {
+      containers.push(recordingEntry(leaf(path), parent(path), source, file))
+      return
+    }
     if (!recognized({ ...source, path })) {
       if (source.size > MAX_FILE && notes.length < 5) notes.push(leaf(path) + ' 超过 256 MiB')
       skipped++
@@ -340,7 +347,7 @@ export async function catalog(items: Input[]): Promise<{ index: Index; entries: 
       } else if (suffix === 'zip' || suffix === 'npz') {
         const members = await zipIndex(file)
         if (members.some(m => m.path === cutName)) {
-          cuts.push(await cutEntry(leaf(path), parent(path), members))
+          containers.push(await cutEntry(leaf(path), parent(path), members))
           total++
         } else {
           // Public LR ZIPs share their internal root. Other archives keep their own namespace.
@@ -349,27 +356,30 @@ export async function catalog(items: Input[]): Promise<{ index: Index; entries: 
             put({ ...member, path: prefix ? prefix + '/' + member.path : member.path })
         }
       } else
-        put({
-          path,
-          size: file.size,
-          read: () => file.arrayBuffer(),
-          slice: (start, end) => file.slice(start, end).arrayBuffer(),
-        })
+        put(
+          {
+            path,
+            size: file.size,
+            read: () => file.arrayBuffer(),
+            slice: (start, end) => file.slice(start, end).arrayBuffer(),
+          },
+          file,
+        )
     } catch (error) {
       total++
       skipped++
       if (notes.length < 5) notes.push(leaf(path) + ' · ' + message(error))
     }
-    check(total <= 60000 && files.length <= 30000, '文件太多，请选择更小的目录')
+    check(total <= 60000 && files.length + containers.length <= 30000, '文件太多，请选择更小的目录')
   }
   // Only the explicit sidecar convention can attach a log. An ambiguous
   // name never borrows another group's timestamps.
   const sidecar = /\.timing\.(csv|tsv)$/i
   const logs = files.filter(f => sidecar.test(f.path))
   const entries = groupFiles(files.filter(f => !sidecar.test(f.path)))
-  for (const cut of cuts) {
-    cut.info.id = entries.length
-    entries.push(cut)
+  for (const item of containers) {
+    item.info.id = entries.length
+    entries.push(item)
   }
   if (logs.length) {
     const byName = new Map<string, Entry[]>()

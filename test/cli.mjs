@@ -6,9 +6,10 @@ import { unzipSync } from 'fflate'
 
 await mkdir('work', { recursive: true })
 const tmp = await mkdtemp('work/inspect-')
-const run = (args, expected = 0) => {
+const run = (args, expected = 0, input) => {
   const r = spawnSync(process.execPath, ['dist/LineScan-CLI.mjs', ...args], {
     encoding: 'utf8',
+    input,
     timeout: 20000,
   })
   assert.equal(r.status, expected, String(r.error ?? '') + r.stderr + r.stdout)
@@ -70,6 +71,26 @@ const out = JSON.parse(await readFile(join(check, 'run.json'), 'utf8'))
 assert.equal(out.groups[0].items[0].mean, -17)
 assert.equal(out.groups[1].items[0].max, -11)
 assert.equal(out.groups[1].items[1].mean, 57)
+const stream = join(tmp, 'stream')
+run(['--record', '--sample', 'strip', '--rate', '50000', '--out', stream])
+const name = 'capture.lsw.jsonl'
+const incoming = await readFile(join(stream, name))
+const copy = join(tmp, 'sensor')
+run(['--record', '--out', copy], 0, incoming)
+assert.deepEqual(await readFile(join(copy, name)), incoming)
+const incomplete = join(tmp, 'short')
+run(['--record', '--out', incomplete], 1, incoming.subarray(0, incoming.length - 6))
+assert.doesNotMatch(await readFile(join(incomplete, name), 'utf8'), /"end":/)
+run(['--record', '--out', stream], 1, incoming)
+const evaluated = join(tmp, 'result')
+run(['--strict', '--plan', 'docs/plans/recording.lsw.json', '--out', evaluated, join(copy, name)], 2)
+const result = JSON.parse(await readFile(join(evaluated, 'run.json'), 'utf8'))
+assert.deepEqual(
+  result.groups[0].items.map(row => row.status),
+  ['over', 'review', 'over'],
+)
+assert.equal(result.groups[0].items[0].mean, 6)
+assert.equal(result.groups[0].items[2].over, 40)
 console.log(
   'Standalone Node CLI, strict exits, legacy plan, frame mode, simulator and historical reports OK',
 )

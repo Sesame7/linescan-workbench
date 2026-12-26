@@ -11,7 +11,7 @@ import { checkedBox } from './window.ts'
 import { checkedSurface, surfaceUnit, type SurfaceSpec } from './surface.ts'
 import { checkedPartRule } from './part-rule.ts'
 import { checkAlignment, type AlignmentSpec } from './alignment.ts'
-import { checkTiming, type TimingSpec } from './timing.ts'
+import { checkTiming, embeddedTiming, type TimingSpec } from './timing.ts'
 import { checkPattern, type PatternSpec } from './pattern.ts'
 import { checkedFeature, type FeatureSpec } from './feature.ts'
 
@@ -175,7 +175,10 @@ function readAction(
     }
   } else if (action.kind === 'timing') {
     check(ds.kind !== 'points' && ds.kind !== 'profile' && lineCount(ds) >= 2, '需要连续扫描行')
-    check(!action.spec?.native || ds.embedded, '此方案需要 Profile 内置时序')
+    check(
+      !action.spec?.native || action.spec.native === embeddedTiming(ds),
+      '此方案需要同单位的内置时序',
+    )
     checked = { kind: 'timing', spec: checkTiming(action.spec) }
     unit = '行'
   } else if (action.kind === 'inspection') {

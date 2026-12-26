@@ -21,7 +21,7 @@
       id="fileDialog"
       type="file"
       multiple
-      accept=".bmp,.png,.jpg,.jpeg,.webp,.tif,.tiff,.npy,.npz,.pgm,.pfm,.raw,.bin,.r16,.f32,.csv,.tsv,.txt,.asc,.xyz,.xyzrgb,.pts,.ply,.pcd,.las,.laz,.obj,.stl,.zip,.json"
+      accept=".bmp,.png,.jpg,.jpeg,.webp,.tif,.tiff,.npy,.npz,.pgm,.pfm,.raw,.bin,.r16,.f32,.csv,.tsv,.txt,.asc,.xyz,.xyzrgb,.pts,.ply,.pcd,.las,.laz,.obj,.stl,.zip,.json,.jsonl"
     />
     <input hidden id="directoryDialog" type="file" webkitdirectory multiple />
     <input hidden id="planFile" type="file" accept=".json" />
@@ -306,6 +306,7 @@
     <div class="menu" id="openMenu" role="menu" hidden>
       <button data-open="folder"><i data-i="folders"></i>打开文件夹</button>
       <button data-open="file"><i data-i="file"></i>选择文件</button>
+      <button id="lineOpen"><i data-i="stream"></i>采集回放</button>
       <button id="loadPlan" class="active-only"><i data-i="inspect"></i>载入检测方案</button>
       <button id="notesOpen" class="active-only" title="标注与复核 (N)">
         <i data-i="tag"></i>标注与复核
@@ -344,6 +345,7 @@
     <dialog id="planDialog" aria-label="载入检测方案"></dialog>
     <dialog id="noteDialog" aria-label="标注"></dialog>
     <dialog id="batchDialog" aria-label="批量检测"></dialog>
+    <dialog id="lineDialog" aria-label="采集回放"></dialog>
     <div id="loading" hidden role="status">
       <div><i class="spinner"></i><span></span><button id="cancel">取消</button></div>
     </div>

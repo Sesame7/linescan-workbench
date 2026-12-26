@@ -236,14 +236,22 @@ export class Engine {
     raw,
     interpret,
   }: Methods['open']['args']): Promise<Dataset> {
-    const entry = this.entries[id]
+    let entry = this.entries[id]
     check(entry, '找不到该组文件')
+    let recording: Dataset['recording']
+    if (entry.recording) {
+      check(!raw && !interpret, '采集记录按声明的通道读取')
+      const { slot, first, end, missing } = await entry.recording()
+      recording = { first, end, missing }
+      entry = { ...entry, slots: [slot] }
+    }
     this.mode = mode
     this.raw = raw
     this.rasters.clear()
     this.other.clear()
     this.warp = undefined
     const issues = [...entry.info.issues]
+    if (recording?.missing) issues.push(`采集缺少 ${recording.missing} 行，保留空位`)
     const presets = await this.detect(entry.slots)
     const isLR = presets === 'out' || presets === 'in'
     const start = presets === 'in' ? 52 : 32,
@@ -282,7 +290,7 @@ export class Engine {
       slots = slots.map(s => ({ number: s.number, [asScalar]: s.image ?? s.height }))
     }
     const base: Options = {
-      scan: (!streamLines && slots.length > 1) || !!presets,
+      scan: (!streamLines && slots.length > 1) || !!presets || !!recording,
       reverse: presets === 'in',
       offset: 0,
       pitch: presets === 'demo' ? 1.25 : presets ? 0.25 : 1,
@@ -314,7 +322,8 @@ export class Engine {
       solo,
       textMode: mode,
       cropped: crop,
-      usedFiles: usedFiles + Number(!!entry.timing) + Number(!!entry.annotation),
+      recording,
+      usedFiles: (recording ? 1 : usedFiles) + Number(!!entry.timing) + Number(!!entry.annotation),
       streamLines,
     }
     this.points = undefined
@@ -467,6 +476,7 @@ export class Engine {
       return describe(row ?? s)
     })
     const canReinterpret =
+      !recording &&
       !entry.cut &&
       parsed.channels === 1 &&
       !presets &&
@@ -496,6 +506,7 @@ export class Engine {
               clock: !!parsed.acquisition.clock,
               encoder: !!parsed.acquisition.encoder,
               counter: !!parsed.acquisition.counter,
+              ...(parsed.clockUs ? { us: true } : {}),
             }
           : undefined,
       canReinterpret,

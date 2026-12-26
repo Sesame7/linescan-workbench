@@ -90,9 +90,10 @@ export function dataInfo(ws: Workspace, force = false) {
          (Object.keys(ds.cut.scale).length ? data('标定来源', '原值包') : '')
        : ''
    }
-   ${ds.timing || ds.embedded ? data('时序', ds.timing ? leaf(ds.timing) : ds.cut ? '原值包' : 'Profile 内置') : ''}
-   ${ws.latest?.sensor?.clock !== undefined ? data('原始时钟', String(ws.latest.sensor.clock)) : ''}
-   ${ws.latest?.sensor?.encoder !== undefined ? data('编码器', String(ws.latest.sensor.encoder)) : ''}
+   ${ds.timing || ds.embedded ? data('时序', ds.timing ? leaf(ds.timing) : ds.cut ? '原值包' : ds.recording ? '逐行记录' : 'Profile 内置') : ''}
+   ${ds.recording ? data('设备行号', ds.recording.first + ' – ' + ds.recording.end) : ''}
+   ${Number.isFinite(ws.latest?.sensor?.clock) ? data(ds.embedded?.us ? '时间戳 · µs' : '原始时钟', String(ws.latest?.sensor?.clock)) : ''}
+   ${Number.isFinite(ws.latest?.sensor?.encoder) ? data('编码器', String(ws.latest?.sensor?.encoder)) : ''}
    ${ds.usedFiles && ds.usedFiles !== ds.files ? data('当前范围', ds.usedFiles + ' 个文件') : ''}
    ${opts.offset ? data('高度通道偏移', opts.offset + ' 行') : ''}
    ${index.skipped ? data('已略过', index.skipped + ' 个非数据或不支持的文件') : ''}

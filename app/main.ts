@@ -10,6 +10,7 @@ import { previewPlan, savePlan, applyPlan } from './plan-ui.ts'
 import { openBatch } from './batch-ui.ts'
 import { openNotes } from './notes-ui.ts'
 import { readNotes } from './notes.ts'
+import { lineDialog } from './line-ui.ts'
 
 type Choice = Methods['open']['args']
 let current: Workspace | undefined
@@ -231,6 +232,7 @@ $('saveNative').onclick = async () => {
 $('batchOpen').onclick = () => {
   if (current) openBatch(current, follow)
 }
+$('lineOpen').onclick = () => lineDialog(file => void open([{ path: file.name, file }]))
 $('notesOpen').onclick = () => {
   if (current) openNotes(current, change)
 }

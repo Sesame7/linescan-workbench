@@ -1,0 +1,162 @@
+{
+  "schema": "linescan-workbench/suite-1",
+  "version": "0.16.0",
+  "name": "带材采集与复测",
+  "tasks": [
+    {
+      "name": "采集时序",
+      "plan": {
+        "schema": "linescan-workbench/plan-2",
+        "version": "0.16.0",
+        "input": {
+          "cols": 288,
+          "image": "LSW · 灰度 8",
+          "height": "LSW · Z",
+          "rgb": false,
+          "paired": false,
+          "axis": false,
+          "points": null,
+          "ordinate": null,
+          "preset": "",
+          "raw": null
+        },
+        "settings": {
+          "reverse": false,
+          "scan": true,
+          "offset": 0,
+          "pitch": 1,
+          "step": 1,
+          "floor": null,
+          "ceiling": null,
+          "missing": null
+        },
+        "scale": {
+          "column": 0.1,
+          "pitch": 0.1,
+          "z": 0.1
+        },
+        "allLines": false,
+        "action": {
+          "kind": "timing",
+          "spec": {
+            "interval": 5000,
+            "pulses": 4,
+            "scale": 0.025,
+            "tolerance": 15,
+            "direction": 1,
+            "require": "both",
+            "native": "us"
+          }
+        },
+        "unit": "行"
+      }
+    },
+    {
+      "name": "有效采样",
+      "plan": {
+        "schema": "linescan-workbench/plan-1",
+        "version": "0.16.0",
+        "input": {
+          "cols": 288,
+          "image": "LSW · 灰度 8",
+          "height": "LSW · Z",
+          "rgb": false,
+          "paired": false,
+          "axis": false,
+          "points": null,
+          "ordinate": null,
+          "preset": "",
+          "raw": null
+        },
+        "settings": {
+          "reverse": false,
+          "scan": true,
+          "offset": 0,
+          "pitch": 1,
+          "step": 1,
+          "floor": null,
+          "ceiling": null,
+          "missing": null
+        },
+        "scale": {
+          "column": 0.1,
+          "pitch": 0.1,
+          "z": 0.1
+        },
+        "allLines": false,
+        "action": {
+          "kind": "inspection",
+          "criteria": {
+            "white": null,
+            "exposure": 70,
+            "detail": 35,
+            "coverage": 10,
+            "jump": null
+          }
+        },
+        "unit": ""
+      }
+    },
+    {
+      "name": "带材宽度",
+      "plan": {
+        "schema": "linescan-workbench/plan-2",
+        "version": "0.16.0",
+        "input": {
+          "cols": 288,
+          "image": "LSW · 灰度 8",
+          "height": "LSW · Z",
+          "rgb": false,
+          "paired": false,
+          "axis": false,
+          "points": null,
+          "ordinate": null,
+          "preset": "",
+          "raw": null
+        },
+        "settings": {
+          "reverse": false,
+          "scan": true,
+          "offset": 0,
+          "pitch": 1,
+          "step": 1,
+          "floor": null,
+          "ceiling": null,
+          "missing": null
+        },
+        "scale": {
+          "column": 0.1,
+          "pitch": 0.1,
+          "z": 0.1
+        },
+        "allLines": true,
+        "action": {
+          "kind": "series",
+          "spec": {
+            "start": 0,
+            "end": 768,
+            "channel": "image",
+            "tool": "edges",
+            "pins": [
+              39,
+              248
+            ],
+            "edges": {
+              "polarity": "light",
+              "level": 110,
+              "contrast": 120
+            }
+          },
+          "rule": {
+            "metric": "width",
+            "low": 15.9,
+            "high": 16.1,
+            "consecutive": 4,
+            "minValid": 100
+          }
+        },
+        "unit": "mm"
+      }
+    }
+  ]
+}

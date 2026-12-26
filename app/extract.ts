@@ -95,6 +95,10 @@ export async function extract(engine: Engine, job: ExtractJob, progress?: Progre
     }
     const dest = i * w
     if (gray && picture && visible) {
+      for (const key of clocks) {
+        const field = gray.acquisition?.[key]
+        if (field) (sensor[key] ??= floats(h))[i] = field[a.row]
+      }
       const start = a.row * ds.cols + left
       picture.set(gray.data.subarray(start * channels, (start + w) * channels), dest * channels)
       for (let j = 0; j < w; j++) {
@@ -139,6 +143,7 @@ export async function extract(engine: Engine, job: ExtractJob, progress?: Progre
     alphaMax,
     rejection,
     sourceFormat: ds.format,
+    clockUs: ds.embedded?.us || !!ds.recording || undefined,
   }
   const files: [string, Blob][] = [[cutName, asNpy(new TextEncoder().encode(JSON.stringify(meta)))]]
   const save = (name: string, a?: Float64Array | Uint8Array, dims?: number[]) => {

@@ -276,7 +276,9 @@ export class GridView {
       const ds = this.ds
       const items = [
         ds.frames > 1 ? pair('帧', p.frame) : undefined,
-        p.sensor?.counter !== undefined ? pair('采集帧', p.sensor.counter) : undefined,
+        p.sensor?.counter !== undefined
+          ? pair(ds.recording || ds.embedded?.us ? '设备行' : '采集帧', p.sensor.counter)
+          : undefined,
         pair('行', p.row),
         pair('列', p.col),
         p.image

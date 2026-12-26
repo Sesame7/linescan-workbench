@@ -2,6 +2,7 @@ import { openAsBlob } from 'node:fs'
 import { mkdir, readdir, lstat, readFile, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { record } from './record.mjs'
 import { Engine } from '../app/data.ts'
 import { check, groupLabel, message, version } from '../app/model.ts'
 import {
@@ -23,6 +24,8 @@ const usage = `LineScan Workbench ${version}
   node LineScan-CLI.mjs --plan item.lsw.json --out <new directory> <input> [...]
   node LineScan-CLI.mjs --sample strip --plan strip.lsw.json --out run-01
   node LineScan-CLI.mjs --simulate [--lag 23] --out <new directory>
+  node LineScan-CLI.mjs --record --out <new directory>   (stdin, lines-1 JSONL)
+  node LineScan-CLI.mjs --record --sample strip [--rate 200] --out <new directory>
 
   --group N       One-based group number, repeatable
   --frames        Check each frame of a single selected group
@@ -68,6 +71,8 @@ async function readSmall(path, limit) {
 }
 const options = Object.fromEntries([
   ['simulate', { type: 'boolean' }],
+  ['record', { type: 'boolean' }],
+  ['rate', { type: 'string' }],
   ['lag', { type: 'string' }],
   ...['plan', 'sample', 'mode', 'interpret', 'out', 'history'].map(k => [k, { type: 'string' }]),
   ...['list', 'help', 'frames', 'full', 'compact', 'strict'].map(k => [k, { type: 'boolean' }]),
@@ -80,6 +85,14 @@ export async function cli({ signatures, alignment, ranges }, args = process.argv
       console.log(usage)
       return
     }
+    if (q.record) {
+      check(
+        !paths.length && Object.keys(q).every(k => ['record', 'out', 'sample', 'rate'].includes(k)),
+        '录制只接受 --out、--sample 和 --rate',
+      )
+      return await record(q)
+    }
+    check(q.rate === undefined, '--rate 仅适用于模拟录制')
     if (q.simulate) {
       check(
         q.out && !paths.length && Object.keys(q).every(k => ['simulate', 'lag', 'out'].includes(k)),
