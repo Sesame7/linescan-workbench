@@ -14,6 +14,9 @@ async function signature(source: Raster | Points) {
       : [source.data, source.axis, source.mask, source.absent]
   const chunks: unknown[] = [source.kind, source.format]
   if (source.kind === 'raster') chunks.push(source.width, source.height, source.channels, source.invalid)
+  return digestValues(chunks, values)
+}
+async function digestValues(chunks: unknown[], values: (Samples | undefined)[]) {
   for (const array of values) {
     if (!array) {
       chunks.push(null)
@@ -30,6 +33,72 @@ async function signature(source: Raster | Points) {
       )
   }
   return json(chunks)
+}
+// Notes hash their region's source frames. A project also checks every
+// channel in the selected scan, including missing slots and auxiliary data.
+const projects = new WeakMap<Engine, { source: Engine['active']; digest: string }>()
+export async function projectIdentity(engine: Engine, progress?: Progress) {
+  const ds = engine.active
+  const cached = projects.get(engine)
+  if (cached?.source === ds) return cached.digest
+  const tick = pace(progress)
+  await tick(0, true)
+  const parts: unknown[] = [
+    'scan-1',
+    ds.kind,
+    ds.first,
+    ds.last,
+    ds.cols,
+    ds.rows,
+    ds.streamLines,
+    ds.pointOffset,
+    ds.paired,
+    ds.axis,
+    ds.presets,
+    ds.ordinate,
+    ds.cut,
+    ds.recording,
+  ]
+  if (engine.points) parts.push(await stamp(engine.points))
+  else {
+    const channels: Channel[] = ['image', 'height', 'x']
+    for (const [i, item] of ds.listed.entries()) {
+      const frame: unknown[] = [item.number]
+      for (const channel of channels) {
+        const a = await engine.layer(item.number, channel)
+        if (!a) {
+          frame.push(null)
+          continue
+        }
+        const acq = a.acquisition,
+          flat = a.flat
+        const auxiliary =
+          acq || flat
+            ? await digestValues(
+                [],
+                [
+                  acq?.clock,
+                  acq?.counter,
+                  acq?.encoder,
+                  flat?.raw,
+                  flat?.rawFlags,
+                  flat?.bias,
+                  flat?.gain,
+                ],
+              )
+            : null
+        frame.push([await stamp(a), a.inverted, a.alphaMax, a.white, a.clockUs, a.record, auxiliary])
+      }
+      parts.push(frame)
+      await tick(((i + 1) / ds.listed.length) * 0.97)
+    }
+  }
+  for (const file of [engine.timing, engine.annotation])
+    parts.push(file ? await hash(await file.read()) : null)
+  const digest = await json(parts)
+  await tick(1, true)
+  if (engine.active === ds) projects.set(engine, { source: ds, digest })
+  return digest
 }
 function stamp(data: Raster | Points) {
   let task = cache.get(data)

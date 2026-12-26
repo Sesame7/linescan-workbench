@@ -30,7 +30,16 @@ import { paintFit, paintMarks } from './marks.ts'
 import { location } from './transect.ts'
 import { sourceColumn } from './section-path.ts'
 
-type Tool = GeometryTool | ProfileTool
+import {
+  cloudTools,
+  depthTools,
+  gridTools,
+  profileTools,
+  profiled,
+  type Tool,
+  type RulerState,
+  type Plot,
+} from './project-measure.ts'
 type Domain = 'grid' | 'cloud' | 'profile'
 const names: Record<Tool, string> = {
   distance: '两点距离',
@@ -48,8 +57,6 @@ const names: Record<Tool, string> = {
   profileLine: '截面直线拟合',
   arc: '圆弧拟合',
 }
-const profileTools: ProfileTool[] = ['difference', 'step', 'groove', 'extrema', 'profileLine', 'arc']
-const profiled = (key: Tool) => profileTools.includes(key as ProfileTool)
 const count = (key: Tool) =>
   key === 'step' ? 4 : ['angle', 'circle', 'area', 'plane'].includes(key) ? 3 : 2
 const number = (m: Reading) =>
@@ -71,6 +78,53 @@ export class Ruler {
   }
   get anchors() {
     return this.active ? this.marks : []
+  }
+  private pendingProfile?: { pins: number[]; plot: Extract<Plot, { kind: 'section' }> }
+  snapshot(): RulerState | undefined {
+    if (!this.active) return
+    const { domain, tool, marks } = this
+    if (domain === 'grid')
+      return {
+        domain,
+        tool,
+        pins: marks.map(m => ({ channel: m.channel as Scalar, line: m.line!, col: m.col! })),
+      }
+    if (domain === 'profile') return { domain, tool, pins: marks.map(m => m.index ?? m.col!) }
+    const scene = this.ws.scene!
+    check(scene.loaded && !scene.presentation, '请先切换到原始点云再保存测量')
+    return {
+      domain,
+      tool,
+      pins: marks.map(m => {
+        const index = m.index!
+        return m.line == null
+          ? { index, source: inputPoint(scene.source!, index) }
+          : { index, pixel: { line: m.line, col: m.col! } }
+      }),
+    }
+  }
+  restore(state: RulerState, plot?: Plot) {
+    this.choose(state.tool)
+    if (state.domain === 'profile' && plot?.kind === 'section') {
+      this.pendingProfile = { pins: state.pins, plot }
+    } else if (state.domain === 'grid') {
+      if (this.boxTool && state.pins.length === 2) this.box(boxFrom(state.pins[0], state.pins[1]))
+      else for (const p of state.pins) this.pickGrid(p, p.channel)
+    } else if (state.domain === 'cloud') {
+      const c = this.ws.scene!.source!
+      const matches = state.pins.every(
+        ({ index, pixel, source }) =>
+          index < c.xyz.length / 3 &&
+          (pixel
+            ? c.origin?.[index * 2] === pixel.col && c.origin[index * 2 + 1] === pixel.line
+            : inputPoint(c, index) === source),
+      )
+      if (!matches) {
+        toast('当前采样点与工程不一致，未恢复点云测量')
+        return
+      }
+      for (const p of state.pins) this.pickCloud(p.index, c)
+    }
   }
   setScale(scale: Scale) {
     if (JSON.stringify(scale) !== JSON.stringify(this.cal)) {
@@ -211,6 +265,7 @@ export class Ruler {
     )
   }
   close(switchingTool = false) {
+    this.pendingProfile = undefined
     if (!this.active) return
     this.task?.abort()
     this.task = undefined
@@ -249,9 +304,9 @@ export class Ruler {
     const grid = this.ws.ds.kind !== 'profile'
     const el = $<HTMLSelectElement>('rulerTool')
     el.innerHTML = this.cloud
-      ? group('点云', ['space', 'angle', 'deltaZ', 'plane'])
-      : (grid ? group('图像', ['distance', 'angle', 'area', 'line', 'circle']) : '') +
-        (grid && this.ws.settings.height ? group('高度', ['deltaZ', 'space', 'plane']) : '') +
+      ? group('点云', cloudTools)
+      : (grid ? group('图像', gridTools) : '') +
+        (grid && this.ws.settings.height ? group('高度', depthTools) : '') +
         group('剖面', this.numeric ? profileTools : profileTools.slice(0, 4))
     el.value = this.tool
   }
@@ -281,9 +336,27 @@ export class Ruler {
   }
   sectionReady() {
     if (!this.profile) return
+    const pending = this.pendingProfile
+    this.pendingProfile = undefined
     if (!this.numeric && (this.tool === 'arc' || this.tool === 'profileLine')) this.tool = 'difference'
     this.options()
     this.clear()
+    const s = this.section
+    if (!pending || !s) return
+    const { pins, plot } = pending
+    const same = (a: Location, b: Location) => a.col === b.col && a.line === b.line
+    if (
+      plot.channel !== s.channel ||
+      (plot.path
+        ? !s.path || !same(plot.path.a, s.path.a) || !same(plot.path.b, s.path.b)
+        : !!s.path || s.line !== plot.line)
+    )
+      return
+    if (pins.some(i => !s.valid[i] || !Number.isFinite(s.values[i]))) {
+      toast('剖面测量点无效，未恢复测量')
+      return
+    }
+    for (const i of pins) this.pickSection(i)
   }
   clear() {
     this.marks = []

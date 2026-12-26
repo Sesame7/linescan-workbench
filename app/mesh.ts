@@ -12,6 +12,17 @@ export interface MeshOptions {
 }
 export const defaultMesh = (): MeshOptions => ({ smooth: 'off', fill: false, jump: null })
 export const gridLimit = 4_200_000
+export function checkedMesh(recipe: MeshOptions) {
+  check(recipe && typeof recipe === 'object', '网格参数无效')
+  const { smooth, jump, fill } = recipe
+  check(
+    ['off', 'median', 'bilateral'].includes(smooth) &&
+      typeof fill === 'boolean' &&
+      (jump === null || (Number.isFinite(jump) && jump > 0)),
+    '网格参数无效',
+  )
+  return { smooth, jump, fill }
+}
 
 type Grid = {
   points: Cloud
@@ -290,13 +301,7 @@ export async function makeMesh(
     p.light = meshLight(p.xyz, p.mesh!.faces)
     return p
   }
-  const { smooth: method, jump, fill } = recipe
-  check(
-    ['off', 'median', 'bilateral'].includes(method) &&
-      typeof fill === 'boolean' &&
-      (jump === null || (Number.isFinite(jump) && jump > 0)),
-    '网格参数无效',
-  )
+  const { smooth: method, jump, fill } = checkedMesh(recipe)
   const ds = engine.active
   checkedBox(ds, box, gridLimit)
   const w = box.right - box.left,

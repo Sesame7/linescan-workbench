@@ -22,6 +22,7 @@ import { exerciseFeatures } from './feature-browser.mjs'
 import { exerciseLive, exerciseFileHandle } from './live-browser.mjs'
 import { exerciseStandard } from './standard-browser.mjs'
 import { exerciseFlat } from './flat-browser.mjs'
+import { exerciseProject } from './project-browser.mjs'
 import { exerciseProcessing, csvRows } from './process-browser.mjs'
 import { stack } from './tiff-fixture.mjs'
 
@@ -497,6 +498,18 @@ try {
   await exerciseFileHandle(browser, resolve('dist/LineScan-Workbench.html'))
   await exerciseStandard(page, { click, visible, waitText, size, save, photograph, settle })
   await exerciseFlat(page, { click, open, visible, waitText, size, save, photograph, settle })
+  await exerciseProject(page, {
+    click,
+    open,
+    visible,
+    content,
+    waitText,
+    size,
+    save,
+    photograph,
+    settle,
+    loaded,
+  })
   if (process.argv.includes('--sample')) {
     page.setDefaultTimeout(45000)
     const waitImage = async (full = false) => {

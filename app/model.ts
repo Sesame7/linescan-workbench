@@ -79,6 +79,8 @@ export interface Group {
   issues: string[]
 }
 export const groupLabel = (g: Group) => g.caption ?? g.name
+export const passAlias = (name: string) =>
+  /^(?:\d+_\d+_\d+_\d+-)?(in|out)$/i.exec(name)?.[1].toUpperCase()
 export interface Index {
   groups: Group[]
   skipped: number
@@ -240,6 +242,7 @@ export function inputPoint(c: Pick<Cloud, 'sourceIds' | 'pointOffset'>, index: n
   return (c.pointOffset ?? 0) + (c.sourceIds?.[index] ?? index)
 }
 export interface Methods {
+  identity: { args: Record<string, never>; result: string }
   flat: { args: import('./flat-field.ts').FlatJob; result: import('./flat-field.ts').FlatPreview }
   masks: { args: { all: boolean }; result: import('./masks.ts').Masks }
   evidence: { args: import('./notes.ts').Context; result: import('./notes.ts').Evidence }
@@ -290,6 +293,7 @@ export interface Methods {
       raw?: import('./raw.ts').Layout
       interpret?: Scalar
       verifyNote?: import('./notes.ts').Note
+      verifyProject?: string
     }
     result: Dataset
   }

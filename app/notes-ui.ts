@@ -7,6 +7,7 @@ import { position, describeFocus, locateNote } from './note-view.ts'
 import { maskPanel } from './mask-ui.ts'
 import {
   checkedContext,
+  checkedNotes,
   choiceFor,
   originOf,
   notesFile,
@@ -37,6 +38,46 @@ function replace(next: Note[], edited: boolean) {
   if (edited) window.addEventListener('beforeunload', preventLoss)
   else window.removeEventListener('beforeunload', preventLoss)
 }
+// Identical filenames and sizes can occur in different jobs. A note only
+// belongs to imports where it was created, explicitly loaded or verified.
+type Owner = Workspace['client']
+const attached = new WeakMap<Note, WeakSet<Owner>>()
+function attach(n: Note, owner: Owner) {
+  const jobs = attached.get(n) ?? new WeakSet<Owner>()
+  jobs.add(owner)
+  attached.set(n, jobs)
+}
+export function projectNotes(ws: Workspace) {
+  return list.filter(n => attached.get(n)?.has(ws.client))
+}
+export function mergedNotes(notes: Note[], owner: Owner) {
+  if (!notes.length) return
+  const keys = new Map(checkedNotes(list).map((n, i) => [JSON.stringify(n), list[i]]))
+  const next = list.slice()
+  const related = checkedNotes(notes).map(n => {
+    const key = JSON.stringify(n)
+    const found = keys.get(key)
+    if (found) return found
+    keys.set(key, n)
+    next.push(n)
+    return n
+  })
+  notesFile(next)
+  return () => {
+    for (const n of related) attach(n, owner)
+    replace(next, dirty)
+    filter = ''
+    undo = selected = undefined
+  }
+}
+export function markNotesSaved(notes: Note[]) {
+  if (
+    dirty &&
+    notes.length === list.length &&
+    JSON.stringify(notes) === JSON.stringify(checkedNotes(list))
+  )
+    replace(list, false)
+}
 const options = () =>
   Object.entries(decisions)
     .map(([k, v]) => `<option value="${k}">${v}</option>`)
@@ -55,6 +96,12 @@ export function openNotes(
   const owner = $('notesOpen')
   if (incoming) {
     if (dirty && !confirm('当前标注尚未保存，确定用载入的标注替换？')) return
+    for (const n of incoming) {
+      try {
+        choiceFor(n.source, ws.index.groups)
+        attach(n, ws.client)
+      } catch {}
+    }
     replace(incoming, false)
     selected = undo = undefined
     filter = ''
@@ -199,6 +246,7 @@ export function openNotes(
       try {
         const next = await change({ ...choiceFor(n.source, ws.index.groups), verifyNote: n })
         if (!next || next.signal.aborted) return
+        attach(n, next.client)
         selected = n
         locateNote(next, n)
         if (innerWidth >= 760) openNotes(next, change, undefined, true)
@@ -287,6 +335,8 @@ function edit(ws: Workspace, again: () => void, focus: Focus, item?: Note) {
       }
       const next = item ? list.map(t => (t === item ? n : t)) : [n, ...list]
       notesFile(next)
+      if (item) attached.set(n, attached.get(item) ?? new WeakSet())
+      else attach(n, ws.client)
       undo = undefined
       filter = ''
       selected = n

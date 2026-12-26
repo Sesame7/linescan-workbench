@@ -32,6 +32,13 @@ export class FlatView {
     this.active = true
     this.edit({ ...this.draft, box: flatArea(this.ws, area ?? this.draft?.box) })
   }
+  snapshot() {
+    if (this.active && this.result) return { box: this.result.box, file: this.result.profile.file }
+  }
+  restore(job: FlatJob) {
+    this.active = true
+    void this.run(job)
+  }
   box(b: Bounds) {
     this.form?.set(b)
   }

@@ -78,6 +78,13 @@ export class SyncPanel {
   get available() {
     return !!this.ws.grid && this.ws.ds.kind !== 'profile' && lineCount(this.ws.ds) > 1
   }
+  get flatJob() {
+    return this.flat.snapshot()
+  }
+  restoreFlat(job: import('./flat-field.ts').FlatJob) {
+    this.show('flat')
+    this.flat.restore(job)
+  }
   private get paired() {
     const { ds } = this.ws
     return !!(

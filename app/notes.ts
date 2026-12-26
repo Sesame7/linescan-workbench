@@ -1,5 +1,6 @@
 import {
   check,
+  passAlias,
   version,
   type Bounds,
   type Dataset,
@@ -28,7 +29,7 @@ export type FrameBox = {
   box: Bounds
 }
 export type Evidence = { digest: string; images: FrameBox[]; coordinates: number[] }
-type Choice = Omit<Methods['open']['args'], 'verifyNote'>
+type Choice = Omit<Methods['open']['args'], 'verifyNote' | 'verifyProject'>
 export type Origin = Omit<Choice, 'id'> & {
   name: string
   folder: string
@@ -62,7 +63,7 @@ export function originOf(ds: Dataset, choice: Choice): Origin {
     raw: ds.raw,
   }
 }
-function validateOrigin(source: Origin): Origin {
+export function validateOrigin(source: Origin): Origin {
   check(source && typeof source === 'object', invalid)
   const { name, folder, bytes, mode, solo, full, interpret, raw, rawBytes } = source
   check(
@@ -99,16 +100,18 @@ function validateOrigin(source: Origin): Origin {
     raw: raw ? checkedLayout(rawBytes ?? bytes, raw) : undefined,
   }
 }
-export function choiceFor(source: Origin, groups: Group[]): Choice {
-  const matches = groups.filter(g => g.name === source.name && g.size === source.bytes)
+export function choiceFor(source: Origin, groups: Group[], kind = '标注'): Choice {
+  const matches = groups.filter(
+    g => g.size === source.bytes && (g.name === source.name || passAlias(g.name) === source.name),
+  )
   const exact = matches.filter(g => folderOf(g.path) === source.folder)
   const found = exact.length ? exact : matches
   check(
     found.length === 1,
-    found.length ? '存在多个同名数据组，请单独打开对应数据' : '请打开标注对应的原始数据',
+    found.length ? '存在多个同名数据组，请单独打开对应数据' : '请打开' + kind + '对应的原始数据',
   )
   const { mode, solo, full, interpret, raw } = source
-  check((found[0].rawBytes != null) === !!raw, '标注的 RAW 布局不匹配')
+  check((found[0].rawBytes != null) === !!raw, kind + '的 RAW 布局不匹配')
   if (raw) checkedLayout(found[0].rawBytes!, raw)
   return { id: found[0].id, mode, solo, full, interpret, raw }
 }
@@ -220,12 +223,12 @@ function clean(n: Note): Note {
     coordinates,
   }
 }
-function checked(list: Note[]): Note[] {
+export function checkedNotes(list: Note[]): Note[] {
   check(Array.isArray(list) && list.length <= maxNotes, '单份文件最多 3,000 条标注')
   return list.map(clean)
 }
 export function notesFile(list: Note[]) {
-  const blob = new Blob([JSON.stringify({ schema, version, notes: checked(list) }) + '\n'], {
+  const blob = new Blob([JSON.stringify({ schema, version, notes: checkedNotes(list) }) + '\n'], {
     type: 'application/json',
   })
   check(blob.size <= maxBytes, '标注文件超过 8 MiB，请分批保存')
@@ -240,7 +243,7 @@ export async function readNotes(file: Blob) {
     throw Error('无法解析标注文件')
   }
   check(data?.schema === schema, '标注文件版本不兼容')
-  return checked(data.notes)
+  return checkedNotes(data.notes)
 }
 export function notesCSV(list: Note[]) {
   return csvBlob([

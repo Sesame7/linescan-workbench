@@ -1,6 +1,7 @@
 import type { Input, Methods, Task } from './model.ts'
 type Pending = {
   opening: boolean
+  validate?: (value: any) => void
   resolve: (value: any) => void
   reject: (reason: Error) => void
   progress?: (done: number, total: number) => void
@@ -34,7 +35,16 @@ export class Client {
       handler.cleanup?.()
       if (data.error) handler.reject(new Error(data.error))
       else {
-        if (handler.opening) this.worker.postMessage({ accept: data.id })
+        if (handler.opening) {
+          try {
+            handler.validate?.(data.value)
+          } catch (error) {
+            this.worker.postMessage({ cancel: data.id })
+            handler.reject(error as Error)
+            return
+          }
+          this.worker.postMessage({ accept: data.id })
+        }
         handler.resolve(data.value)
       }
     }
@@ -44,6 +54,7 @@ export class Client {
     args: Methods[K]['args'],
     signal?: AbortSignal,
     progress?: Pending['progress'],
+    validate?: (result: Methods[K]['result']) => void,
   ) {
     return new Promise<Methods[K]['result']>((resolve, reject) => {
       if (this.stopped || signal?.aborted) {
@@ -59,6 +70,7 @@ export class Client {
       signal?.addEventListener('abort', cancel, { once: true })
       this.pending.set(id, {
         opening: kind === 'open',
+        validate,
         resolve,
         reject,
         progress,

@@ -4,7 +4,9 @@ import { pinDots } from './tiles.ts'
 import { renderer } from './renderer.ts'
 import { gesture, clientPoint, type XY } from './view.ts'
 import type { Workspace } from './workspace.ts'
-import { clamp, message, recordAt, type Cloud, type Probe } from './model.ts'
+import { check, clamp, message, recordAt, type Cloud, type Probe } from './model.ts'
+import type { SceneView } from './project.ts'
+import type { RulerState } from './project-measure.ts'
 import { $, btn, all, canvas, fmt, comma, pressed, download, setupCanvas, toast } from './ui.ts'
 import { busy, readout, viewError, pair } from './grid.ts'
 import { aborted } from './client.ts'
@@ -43,6 +45,27 @@ export class Scene {
   rgb: boolean
   mesh = false
   recipe = defaultMesh()
+  private recovered?: { state: SceneView; ruler?: RulerState }
+  snapshot(): SceneView {
+    const camera = this.originalCamera ?? this.camera
+    check(this.loaded && camera, '请等待三维数据加载完成')
+    return {
+      area: this.ws.grid ? this.scope : undefined,
+      joint: !!this.ws.grid?.joint,
+      rgb: this.rgb,
+      mesh: this.mesh,
+      recipe: this.recipe,
+      size: this.size,
+      camera: camera.snapshot(),
+    }
+  }
+  prepare(state: SceneView, ruler?: RulerState) {
+    this.rgb = state.rgb
+    this.mesh = state.mesh
+    this.recipe = state.recipe
+    this.size = state.size
+    this.recovered = { state, ruler }
+  }
   get canMesh() {
     return this.ws.grid ? !!this.ws.settings.height : !!this.ws.ds.faces
   }
@@ -167,10 +190,14 @@ export class Scene {
       const geometry = layout(cloud, ws.ds, ws.settings)
       this.project = geometry.point
       this.camera = new Camera(geometry.vertices, cloud.mesh?.faces)
-      if (previous) this.camera.matchAngle(previous)
+      const resume = this.recovered
+      this.recovered = undefined
+      if (resume) this.camera.restore(resume.state.camera)
+      else if (previous) this.camera.matchAngle(previous)
       this.surface.style.visibility = 'visible'
       $('triad').hidden = false
       this.recolor()
+      if (resume?.ruler?.domain === 'cloud' && !ws.ruler.active) ws.ruler.restore(resume.ruler)
     } catch (err) {
       if (!aborted(err) && !token.signal.aborted) {
         if (mesh) {
@@ -313,6 +340,7 @@ export class Scene {
     else this.recalcTimer = window.setTimeout(() => void this.show(), 85)
   }
   hide() {
+    this.recovered = undefined
     this.active = false
     this.cursor = undefined
     $('scene').setAttribute('aria-busy', 'false')

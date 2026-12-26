@@ -12,6 +12,35 @@ export interface Pose {
   size: number
 }
 export type Preset = 'front' | 'top' | 'angle'
+export interface CameraView {
+  yaw: number
+  pitch: number
+  zoom: number
+  view: Preset | ''
+  centerX: number
+  centerY: number
+  fitW: number
+  fitH: number
+}
+export function checkedCamera(raw: CameraView): CameraView {
+  check(raw && typeof raw === 'object', '缺少三维视角')
+  const { yaw, pitch, zoom, view, centerX, centerY, fitW, fitH } = raw
+  check(
+    [yaw, pitch, zoom, centerX, centerY, fitW, fitH].every(
+      n => Number.isFinite(n) && Math.abs(n) < 1e9,
+    ) &&
+      Math.abs(pitch) <= Math.PI / 2 &&
+      zoom >= 0.07 &&
+      zoom <= 80 &&
+      fitW >= 0.04 &&
+      fitH >= 0.04 &&
+      fitW < 16 &&
+      fitH < 16 &&
+      ['', 'front', 'top', 'angle'].includes(view),
+    '三维视角无效',
+  )
+  return { yaw, pitch, zoom, view, centerX, centerY, fitW, fitH }
+}
 /** Keep world coordinates in doubles until after centering, including survey-scale XYZ. */
 export function positions(cloud: Cloud, ds: Dataset, opts: Options) {
   return layout(cloud, ds, opts).vertices
@@ -184,6 +213,15 @@ export class Camera {
   }
   private fitScale(w: number, h: number) {
     return Math.min((w * 0.91) / this.fitW, (h * 0.85) / this.fitH)
+  }
+  snapshot() {
+    const { yaw, pitch, zoom, view, centerX, centerY, fitW, fitH } = this
+    return { yaw, pitch, zoom, view, centerX, centerY, fitW, fitH }
+  }
+  restore(state: CameraView) {
+    this.pivot = undefined
+    Object.assign(this, checkedCamera(state))
+    this.rotate(0, 0, false)
   }
   // Keep the target in projected cloud units so resizing a panel preserves the point at center.
   pan(dx: number, dy: number, w: number, h: number) {

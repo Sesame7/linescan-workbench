@@ -16,8 +16,11 @@ import { readCalibration } from './standard-file.ts'
 import { openStandards } from './standard-ui.ts'
 import { previewPlan, savePlan, applyPlan } from './plan-ui.ts'
 import { openBatch } from './batch-ui.ts'
-import { openNotes } from './notes-ui.ts'
-import { readNotes } from './notes.ts'
+import { openNotes, mergedNotes } from './notes-ui.ts'
+import { readNotes, choiceFor } from './notes.ts'
+import { checkedProject, readProject, type Project } from './project.ts'
+import { saveProject, restoreProject } from './project-view.ts'
+import { projectDialog } from './project-dialog.ts'
 import { lineDialog } from './line-ui.ts'
 
 type Choice = Methods['open']['args']
@@ -48,12 +51,17 @@ function unload() {
   current = undefined
   title()
 }
+const verification = (token: AbortController) => (done: number, total: number) => {
+  if (loadToken === token)
+    q('#loading span').textContent = '核对数据 · ' + Math.round((done * 100) / total) + '%'
+}
 async function choose(
   client: Client,
   index: Index,
   args: Choice,
   token: AbortController,
   plan?: string,
+  project?: Project,
 ) {
   const group = index.groups[args.id]
   if (group.rawBytes && !args.raw) {
@@ -72,14 +80,37 @@ async function choose(
     args = { ...args, raw }
     $('loading').hidden = false
   }
-  const ds = await client.call('open', args, token.signal)
+  let merge: (() => void) | undefined
+  if (project) args = { ...args, verifyProject: project.digest }
+  const ds = await client.call(
+    'open',
+    args,
+    token.signal,
+    project ? verification(token) : undefined,
+    ds => {
+      if (!project) return
+      project = checkedProject(project, ds)
+      merge = mergedNotes(project.notes, client)
+    },
+  )
   if (token.signal.aborted) return
   if (current) {
     current.destroy()
     if (current.client !== client) current.client.close()
   }
   title(ds, index.groups.length)
-  current = new Workspace(client, index, ds, { ...args, verifyNote: undefined }, a => void change(a))
+  current = new Workspace(
+    client,
+    index,
+    ds,
+    { ...args, verifyNote: undefined, verifyProject: undefined },
+    a => void change(a),
+    project,
+  )
+  if (project) {
+    merge?.()
+    restoreProject(current, project)
+  }
   if (plan !== undefined) {
     try {
       loadRecipe(current, plan)
@@ -144,6 +175,45 @@ async function open(source: Input[] | 'demo' | 'reference' | 'gauge' | 'strip' |
         : Array.isArray(source)
           ? source
           : await readDrop(source as DataTransfer, token.signal)
+    const projects = items.filter(i => /\.lsw-project\.json$/i.test(i.path) && i.path === i.file.name)
+    if (projects.length) {
+      if (projects.length > 1) throw Error('请一次打开一份工程')
+      const project = await readProject(projects[0].file)
+      if (token.signal.aborted) return
+      items = items.filter(i => i !== projects[0])
+      if (items.some(i => /\.lsw(?:-[a-z]+)?\.json$/i.test(i.path) && i.path === i.file.name))
+        throw Error('请将工程与其他配置文件分开打开')
+      const sample = project.sample
+      if (sample && items.length) throw Error('内置样件的工程请单独打开')
+      let reuse: Workspace | undefined
+      if (current && !sample && !items.length) {
+        try {
+          choiceFor(project.source, current.index.groups, '工程')
+          reuse = current
+        } catch {}
+      }
+      const locate = !sample && !items.length && !reuse
+      const selected = await projectDialog(project, locate ? 'locate' : 'restore', token.signal)
+      if (token.signal.aborted) return
+      if (selected) items = selected
+      client = reuse?.client ?? new Client(sample === 'demo')
+      const index =
+        reuse?.index ??
+        (await client.call(
+          'index',
+          {
+            items,
+            demo: sample === 'demo',
+            strip: sample === 'strip',
+            reference: sample === 'reference',
+            gauge: sample === 'gauge',
+          },
+          token.signal,
+        ))
+      const args = choiceFor(project.source, index.groups, '工程')
+      await choose(client, index, args, token, undefined, project)
+      return
+    }
     const notes = items.filter(i => /\.lsw-notes\.json$/i.test(i.path) && i.path === i.file.name)
     if (notes.length > 1) throw Error('每次只能载入一份标注文件')
     const notebook = notes.length ? await readNotes(notes[0].file) : undefined
@@ -223,6 +293,18 @@ for (const el of [input('fileDialog'), input('directoryDialog')])
     if (files.length) void open(files)
   }
 $('unload').onclick = unload
+$('saveProject').onclick = async () => {
+  const ws = current
+  if (!ws) return
+  const token = beginLoading('核对数据')
+  try {
+    await saveProject(ws, token.signal, verification(token))
+  } catch (err) {
+    if (!aborted(err)) toast(message(err), 6000)
+  } finally {
+    if (loadToken === token) stopLoading()
+  }
+}
 $('saveNative').onclick = async () => {
   const ws = current
   const cut = ws?.extraction
@@ -309,6 +391,11 @@ document.addEventListener('keydown', e => {
     return
   }
   if (loadToken) return
+  if (current && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && !e.altKey && !e.shiftKey) {
+    e.preventDefault()
+    $('saveProject').click()
+    return
+  }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
     e.preventDefault()
     picker(e.shiftKey ? 'directoryDialog' : 'fileDialog')

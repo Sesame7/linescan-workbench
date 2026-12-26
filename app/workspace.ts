@@ -51,13 +51,14 @@ export class Workspace {
     ds: Dataset,
     args: Methods['open']['args'],
     choose: Workspace['choose'],
+    project?: import('./project.ts').Project,
   ) {
     this.ds = ds
     this.index = index
     this.client = client
     this.args = args
     this.choose = choose
-    this.settings = structuredClone(ds.defaults)
+    this.settings = structuredClone(project?.settings ?? ds.defaults)
     this.mode =
       ds.kind === 'points'
         ? 'cloud'
@@ -123,8 +124,18 @@ export class Workspace {
     this.surface = new SurfacePanel(this)
     this.sync = new SyncPanel(this)
     if (ds.kind === 'points') this.slice = new SliceView(this)
-    this.setMode(this.mode, true)
-    if (ds.gauge) this.process.open()
+    if (project) {
+      this.mode = project.mode
+      this.ruler.setScale(project.scale)
+      if (project.standards) Object.assign(this.ruler.standards, project.standards)
+      if (project.scene) {
+        this.scene = new Scene(this)
+        this.scene.prepare(project.scene, project.ruler)
+        if (!project.scene.joint) this.cloudArea = project.scene.area
+      }
+    }
+    this.setMode(this.mode, true, project?.scene?.mesh, project?.scene?.joint)
+    if (ds.gauge && !project) this.process.open()
     this.updateIssues()
   }
   destroy() {

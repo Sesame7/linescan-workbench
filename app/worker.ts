@@ -1,7 +1,7 @@
 import { Engine, type Signatures } from './data.ts'
 import { inspectMasks } from './masks.ts'
 import { inspectFlat } from './flat-field.ts'
-import { evidence, verifyNote } from './evidence.ts'
+import { evidence, verifyNote, projectIdentity } from './evidence.ts'
 import { makeCloud } from './cloud.ts'
 import { extract } from './extract.ts'
 import { originals } from './ply-output.ts'
@@ -40,6 +40,8 @@ async function handle(req: RequestMessage) {
     self.postMessage({ id, progress: [done, total] })
   }
   switch (req.kind) {
+    case 'identity':
+      return send(await projectIdentity(engine, progress))
     case 'flat': {
       const r = await inspectFlat(engine, req.args, progress)
       return send(r, [r.data.buffer])
@@ -121,6 +123,12 @@ async function handle(req: RequestMessage) {
     case 'open': {
       const next = await engine.select(req.args)
       if (req.args.verifyNote) await verifyNote(next, req.args.verifyNote, progress)
+      if (req.args.verifyProject !== undefined) {
+        check(
+          (await projectIdentity(next, progress)) === req.args.verifyProject,
+          '工程与当前数据内容不一致',
+        )
+      }
       if (canceled.has(id)) return
       // Keep the previous source until the UI acknowledges this exact, uncanceled selection.
       prepared.set(id, next)

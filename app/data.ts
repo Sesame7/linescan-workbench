@@ -1,6 +1,7 @@
 import { sha256 } from './digest.ts'
 import {
   LRU,
+  passAlias,
   check,
   rejection,
   lineCount,
@@ -547,8 +548,7 @@ export class Engine {
       canReinterpret,
       ordinate: parsed.ordinate,
       record: parsed.record,
-      name:
-        isLR && /^(\d+_\d+_\d+_\d+-)?(in|out)$/i.test(common.name) ? presets.toUpperCase() : common.name,
+      name: isLR && passAlias(common.name) ? presets.toUpperCase() : common.name,
     })
   }
   async layer(frame: number, channel: Channel): Promise<Raster | undefined> {

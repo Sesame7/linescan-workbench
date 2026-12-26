@@ -4,6 +4,7 @@ import { $, input, btn, esc, all, icon, download, toast } from './ui.ts'
 import { aborted, canceled, type Client } from './client.ts'
 import { closeMenu, closeDrawer } from './shell.ts'
 import { currentPlan } from './plan-ui.ts'
+import { layout } from './source-layout.ts'
 import { select } from './box-fields.ts'
 import { hasGrilles, grilleSuite } from './grille-suite.ts'
 import {
@@ -35,6 +36,19 @@ interface State {
   editingItem?: Item
 }
 const sessions = new WeakMap<Client, Map<string, State>>()
+function session(ws: Workspace) {
+  let map = sessions.get(ws.client)
+  if (!map) sessions.set(ws.client, (map = new Map()))
+  const key = JSON.stringify(layout(ws.ds))
+  return { get: () => map.get(key), set: (state: State) => map.set(key, state) }
+}
+export function projectSuite(ws: Workspace) {
+  const state = session(ws).get()
+  if (state?.tasks.length) return suiteOf(state.name, state.tasks)
+}
+export function restoreSuite(ws: Workspace, suite: Suite) {
+  session(ws).set(initial(ws, suite))
+}
 const taskOf = (ws: Workspace) => {
   const plan = currentPlan(ws)
   return { name: titleOf(plan), plan }
@@ -153,11 +167,9 @@ export function openBatch(ws: Workspace, open: Follow, text?: string) {
   closeDrawer()
   let state: State
   try {
-    const byDirection = sessions.get(ws.client) ?? new Map<string, State>()
-    const key = ws.ds.presets
-    state = text ? initial(ws, unpack(text, ws.ds)) : (byDirection.get(key) ?? initial(ws))
-    byDirection.set(key, state)
-    sessions.set(ws.client, byDirection)
+    const saved = session(ws)
+    state = text ? initial(ws, unpack(text, ws.ds)) : (saved.get() ?? initial(ws))
+    saved.set(state)
   } catch (e) {
     toast(message(e))
     return
