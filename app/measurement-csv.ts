@@ -6,6 +6,7 @@ import type { Preview } from './process-view.ts'
 import { frameFields, frameValues, unitKey } from './process-output.ts'
 
 export interface Mark {
+  record?: { frame: number; row: number }
   raw: XYZ
   channel: Scalar | 'points'
   col?: number
@@ -79,9 +80,10 @@ export function measurementCSV(
         ...(processed ? Array(5) : []),
       ].join(','),
     )
-  marks.forEach(({ raw, channel, col, line, index }, i) => {
+  marks.forEach(({ raw, channel, col, line, index, record }, i) => {
     const pos =
-      line != null ? (ds.record ?? recordAt(ds, line, channel === 'height' ? offset : 0)) : undefined
+      record ??
+      (line != null ? (ds.record ?? recordAt(ds, line, channel === 'height' ? offset : 0)) : undefined)
     const provenance: number[] = []
     if (processed) {
       const { view, source } = processed

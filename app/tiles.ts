@@ -20,6 +20,8 @@ interface Demand {
   priority: number
 }
 export interface Overlays {
+  path?: import('./transect.ts').Segment
+  pending?: import('./transect.ts').Segment
   paint?: (ctx: CanvasRenderingContext2D, view: Viewport, channel: Scalar) => void
   review?: { items: Finding[]; selected?: Finding; pick: (line: number, slack: number) => boolean }
   line?: number
@@ -349,6 +351,30 @@ function drawOverlay(ctx: CanvasRenderingContext2D, v: Viewport, o: Overlays, ch
   if (o.line != null) {
     lineAt(o.line, '#13231ca1', 3)
     lineAt(o.line, '#72f2c4', 1.6)
+  }
+  const path = o.pending ?? o.path
+  if (path) {
+    const a = v.to(path.a.line + 0.5, path.a.col + 0.5)
+    const b = v.to(path.b.line + 0.5, path.b.col + 0.5)
+    ctx.save()
+    const accent = o.pending ? '#ffd171' : '#72f2c4'
+    ctx.beginPath()
+    ctx.moveTo(a.x, a.y)
+    ctx.lineTo(b.x, b.y)
+    ctx.strokeStyle = '#102626cb'
+    ctx.lineWidth = 4
+    ctx.stroke()
+    ctx.strokeStyle = accent
+    ctx.lineWidth = 1.7
+    ctx.stroke()
+    for (const p of [a, b]) {
+      ctx.beginPath()
+      ctx.arc(p.x, p.y, 4, 0, 2 * Math.PI)
+      ctx.fillStyle = p === a ? accent : '#102626'
+      ctx.fill()
+      ctx.stroke()
+    }
+    ctx.restore()
   }
   if (o.box) {
     const box = o.box,

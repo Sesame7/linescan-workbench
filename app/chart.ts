@@ -5,6 +5,7 @@ import type { Peaks } from './analysis.ts'
 import type { Guides } from './profile-tools.ts'
 
 export type Curve = {
+  scatter?: 'points' | 'segments'
   values: Float64Array
   mask: Uint8Array | Uint32Array
   axis?: Float64Array
@@ -56,20 +57,20 @@ export class Chart {
       cancelAnimationFrame(this.frame)
     })
     gesture(this.element, signal, {
-      hover: p => this.trace(p.x),
+      hover: p => this.trace(p.x, p.y),
       leave: () => this.select(-1),
       start: p => {
         this.drag = false
-        this.trace(p.x)
+        this.trace(p.x, p.y)
       },
       drag: (p, prev) => {
         if (this.hi - this.lo < this.xMax - this.xMin) {
           this.slide(((prev.x - p.x) / this.width) * (this.hi - this.lo))
           this.drag = true
-        } else this.trace(p.x)
+        } else this.trace(p.x, p.y)
       },
       finish: (p, moved, e) => {
-        if (!this.drag) this.trace(p.x)
+        if (!this.drag) this.trace(p.x, p.y)
         if (
           !moved &&
           !this.drag &&
@@ -122,7 +123,10 @@ export class Chart {
     this.element.addEventListener(
       'pointerenter',
       e => {
-        if (!e.buttons) this.trace(clientPoint(e, this.element).x)
+        if (!e.buttons) {
+          const p = clientPoint(e, this.element)
+          this.trace(p.x, p.y)
+        }
       },
       { signal },
     )
@@ -159,6 +163,18 @@ export class Chart {
       this.monotone = axisOrder(axis)
       this.xMin = this.monotone ? Math.min(axis![0], axis!.at(-1)!) : 0
       this.xMax = this.monotone ? Math.max(axis![0], axis!.at(-1)!) : Math.max(1, values.length - 1)
+      if (curve.scatter && axis) {
+        let lo = Infinity,
+          hi = -Infinity
+        for (const v of axis) {
+          lo = Math.min(lo, v)
+          hi = Math.max(hi, v)
+        }
+        this.monotone = 1
+        const pad = (hi - lo) * 0.015 || 1
+        this.xMin = lo - pad
+        this.xMax = hi + pad
+      }
       this.lo = this.xMin
       this.hi = this.xMax
     }
@@ -170,8 +186,24 @@ export class Chart {
   private relative(x: number) {
     return clamp((x - this.left) / this.width, 0, 1)
   }
-  private trace(x: number) {
+  private trace(x: number, y = this.element.clientHeight / 2) {
     if (!this.curve) return
+    if (this.curve.scatter && this.curve.axis) {
+      let best = -1,
+        d2 = Infinity
+      const h = this.element.clientHeight - 35
+      for (let i = 0; i < this.curve.axis.length; i++) {
+        const dx = this.left + (this.width * (this.curve.axis[i] - this.lo)) / (this.hi - this.lo) - x
+        if (dx * dx > d2) continue
+        const dy = 9 + (h * (this.yMax - this.curve.values[i])) / (this.yMax - this.yMin) - y
+        if (dx * dx + dy * dy < d2) {
+          best = i
+          d2 = dx * dx + dy * dy
+        }
+      }
+      this.select(best)
+      return
+    }
     const at = this.lo + this.relative(x) * (this.hi - this.lo)
     if (!this.monotone) {
       this.select(clamp(Math.round(at), 0, this.curve.values.length - 1))
@@ -186,10 +218,10 @@ export class Chart {
     }
     this.select(Math.abs(at - this.coord(lo)) < Math.abs(at - this.coord(hi)) ? lo : hi)
   }
-  select(k: number) {
+  select(k: number, linked = false) {
     if (this.hover === k) return
     this.hover = k
-    this.change(k)
+    if (!linked) this.change(k)
     this.refresh()
   }
   private slide(delta: number) {
@@ -304,6 +336,12 @@ export class Chart {
       }
       const u = x(this.coord(i)),
         v = y(values[i])
+      if (c.scatter) {
+        if (c.scatter === 'points') ctx.fillRect(u - 1.25, v - 1.25, 2.5, 2.5)
+        else if (i % 2) ctx.lineTo(u, v)
+        else ctx.moveTo(u, v)
+        continue
+      }
       if (pen) ctx.lineTo(u, v)
       else ctx.moveTo(u, v)
       if (values.length <= 70 || (!pen && !mask[i + 1])) ctx.fillRect(u - 1.4, v - 1.4, 2.8, 2.8)

@@ -1,6 +1,8 @@
 import { check, shape, mono, MAX_SAMPLES, type Decoded, type TextMode, type Raster } from './model.ts'
 import { PointWriter } from './points.ts'
 import { Faces } from './faces.ts'
+import { along, sampleCount, pathScale, type SavedPath } from './transect.ts'
+import { checkedScale, type Scale } from './scale.ts'
 
 export function arrayAsTable(r: Raster, mode: TextMode): Decoded {
   const { width, height, data } = r
@@ -135,9 +137,71 @@ function profileTable(lines: string[], at: number) {
     acquisition: counter || clock || encoder ? { counter, clock, encoder } : undefined,
   }
 }
+function savedPath(lines: string[], sep: string, ordinate: Raster['ordinate']): Raster {
+  const n = lines.length
+  shape(n, 1)
+  const why = '剖线坐标或标定不一致'
+  const site = (r: string[]) => ({ line: num(r[4]), col: num(r[3]) })
+  const a = site(fields(lines[0], sep)),
+    b = site(fields(lines[n - 1], sep))
+  check(
+    n >= 2 &&
+      [a, b].every(
+        p => Number.isSafeInteger(p.col) && p.col >= 0 && Number.isSafeInteger(p.line) && p.line >= 0,
+      ) &&
+      sampleCount({ a, b }) === n,
+    why,
+  )
+  const v = new Float64Array(n),
+    mask = new Uint8Array(n),
+    axis = new Float64Array(n),
+    sourceX = new Float64Array(n)
+  const path: SavedPath = { a, b, frame: new Float64Array(n), row: new Float64Array(n), scale: {} }
+  const length = Math.hypot(b.col - a.col, b.line - a.line)
+  let first = '',
+    factor: number | undefined
+  for (let i = 0; i < n; i++) {
+    const r = fields(lines[i], sep)
+    const point = along(path, i, n)
+    check(r.length === 13 && num(r[0]) === i && num(r[3]) === point.col && num(r[4]) === point.line, why)
+    const tail = r.slice(-3).join(',')
+    if (!i) {
+      first = tail
+      const s: Scale = {}
+      if (r[10]) s.column = num(r[10])
+      if (r[11]) s.pitch = num(r[11])
+      if (r[12]) s.z = num(r[12])
+      path.scale = checkedScale(s)
+      factor = pathScale(path, s)
+    }
+    path.frame[i] = num(r[1])
+    path.row[i] = num(r[2])
+    axis[i] = num(r[5])
+    sourceX[i] = num(r[7])
+    v[i] = num(r[8])
+    const flag = num(r[9])
+    check(
+      first === tail &&
+        Number.isSafeInteger(path.frame[i]) &&
+        Number.isSafeInteger(path.row[i]) &&
+        path.row[i] >= 0 &&
+        Math.abs(axis[i] - (i * length) / (n - 1)) < 1e-7 &&
+        (factor ? Math.abs(num(r[6]) - axis[i] * factor) < 1e-7 * Math.max(1, factor) : !r[6]) &&
+        (flag === 0 || (flag === 1 && Number.isFinite(v[i]))),
+      why,
+    )
+    mask[i] = flag
+  }
+  if (sourceX.some(Number.isFinite)) path.sourceX = sourceX
+  return { ...mono(v, n, 1, '剖线 CSV'), mask, axis, ordinate, transect: path }
+}
 /** Recognize our exact analysis schemas. Numeric values excluded by the filter remain inspectable. */
 function exportedCurve(lines: string[], sep: string, header: string[]): Raster | undefined {
   const names = header.join(',')
+  const path = names.match(
+    /^sample,frame,row,column,scan_line,projected_px,projected_mm,x,(gray|range|z),valid,column_mm,line_mm,z_mm$/,
+  )
+  if (path) return savedPath(lines, sep, path[1] as Raster['ordinate'])
   const section = names.match(/^frame,row,column,(?:x,)?(gray|range|z|coverage|mean),valid,scan_line$/)
   const region = names.startsWith(
     'position,frame,row,column,value,valid_count,peak,first_column,last_column,first_scan_line,last_scan_line',

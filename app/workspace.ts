@@ -15,6 +15,7 @@ import { SeriesPanel } from './series-ui.ts'
 import { SurfacePanel } from './surface-ui.ts'
 import { SyncPanel } from './sync-ui.ts'
 import { snapshot } from './capture.ts'
+import { SliceView } from './slice-view.ts'
 
 export class Workspace {
   ds: Dataset
@@ -25,6 +26,7 @@ export class Workspace {
   grid?: GridView
   scene?: Scene
   measure?: Measure
+  slice?: SliceView
   review: Review
   ruler: Ruler
   process: Processing
@@ -65,6 +67,7 @@ export class Workspace {
             : 'image'
           : 'height'
     $('graph').hidden = true
+    $('stage').classList.remove('linked')
     $('frameButton').hidden = true
     $('panels').hidden = true
     $('scene').hidden = true
@@ -81,7 +84,16 @@ export class Workspace {
     this.bind()
     if (ds.kind !== 'points') {
       this.grid = new GridView(client, ds, this.settings, {
-        probe: p => (this.latest = p),
+        leave: () => {
+          this.measure?.track()
+          if (this.grid?.joint) this.scene?.indicate()
+        },
+        probe: p => {
+          this.latest = p
+          this.measure?.track(p)
+          if (this.grid?.joint) this.scene?.indicate(p)
+        },
+        path: (a, b, preview) => this.measure?.path.draw(a, b, preview),
         section: line => this.measure?.section(line),
         pick: (at, channel) => this.ruler.pickGrid(at, channel),
         drawing: () => this.ruler.clear(),
@@ -93,7 +105,9 @@ export class Workspace {
               : this.ruler.active
                 ? this.ruler.box(box)
                 : this.measure?.box(box),
-        moved: () => {},
+        moved: () => {
+          if (this.grid?.joint) this.scene?.follow()
+        },
         fault: s => {
           this.faults.add(s)
           this.updateIssues()
@@ -107,6 +121,7 @@ export class Workspace {
     this.series = new SeriesPanel(this)
     this.surface = new SurfacePanel(this)
     this.sync = new SyncPanel(this)
+    if (ds.kind === 'points') this.slice = new SliceView(this)
     this.setMode(this.mode, true)
     if (ds.gauge) this.process.open()
     this.updateIssues()
@@ -146,8 +161,57 @@ export class Workspace {
     document.body.classList.toggle('has-modes', modes.length > 1)
     for (const el of all('[data-view]')) el.onclick = () => this.setMode(el.dataset.view as View)
   }
-  setMode(mode: View, initial = false, mesh = false) {
-    if (!initial && mode === this.mode) return
+  get linkable() {
+    return !!this.grid && !!this.settings.height && this.ds.kind !== 'profile' && this.mode !== 'passes'
+  }
+  toggleLink() {
+    if (!this.linkable) return
+    const grid = this.grid!,
+      measure = this.measure!
+    if (grid.joint) {
+      this.unlink()
+      return
+    }
+    const target = grid.overlays.cursor
+    const area = this.cloudArea ?? (measure.tool === 'region' ? grid.overlays.box : undefined)
+    this.ruler.close()
+    this.process.close()
+    if (measure.tool !== 'section') measure.show('section')
+    this.cloudArea = undefined
+    this.setMode('cloud', false, this.mode === 'cloud' && !!this.scene?.mesh, true)
+    const view = grid.view
+    if (area) {
+      view.line = (area.top + area.bottom) / 2
+      view.col = (area.left + area.right) / 2
+      view.zoomTo(
+        Math.min(view.along / (area.bottom - area.top), view.across / (area.right - area.left)) * 0.9,
+      )
+      if (!measure.path.segment) grid.select(Math.floor((area.top + area.bottom) / 2))
+    } else if (!measure.path.segment) {
+      const line = target?.line ?? grid.overlays.line ?? Math.floor(view.line)
+      const col = target?.col ?? Math.floor(view.col)
+      if ((view.along * view.across) / view.scale ** 2 > 4_200_000) {
+        view.zoomTo(Math.sqrt((view.along * view.across) / 850000))
+        view.line = line + 0.5
+        view.col = col + 0.5
+        view.constrain()
+      }
+      grid.select(line)
+    }
+    grid.refresh()
+    void this.scene!.show()
+  }
+  unlink() {
+    if (!this.grid?.joint) return
+    this.grid.joint = false
+    this.grid.hide()
+    $('stage').classList.remove('linked')
+    $('frameButton').hidden = true
+    if ($('link3d')) pressed(btn('link3d'), false)
+  }
+  setMode(mode: View, initial = false, mesh = false, linked = false) {
+    if (!initial && mode === this.mode && !linked && !this.grid?.joint) return
+    this.unlink()
     this.series.close()
     this.surface.close()
     this.sync.close()
@@ -176,10 +240,14 @@ export class Workspace {
       this.scene?.hide()
       this.grid!.show(mode, initial)
     } else {
-      this.grid?.hide()
+      if (linked && this.grid) {
+        this.grid.joint = true
+        $('stage').classList.add('linked')
+        this.grid.show(this.ds.defaults.image ? 'image' : 'height')
+      } else this.grid?.hide()
       this.scene ??= new Scene(this)
       if (this.grid) this.scene.mesh = mesh
-      void this.scene.show()
+      if (!linked) void this.scene.show()
     }
     this.measure?.mode()
     this.review.mode()
@@ -229,6 +297,7 @@ export class Workspace {
     this.legend()
     this.grid?.changed(reset)
     this.scene?.update()
+    this.slice?.refresh()
     this.measure?.refresh()
     this.review.refresh()
     this.ruler.refresh()
@@ -237,7 +306,7 @@ export class Workspace {
     dataInfo(this, force)
   }
   get extraction() {
-    if (!this.grid) return
+    if (!this.grid || this.ds.pathScale) return
     const area =
       this.mode === 'cloud'
         ? this.cloudArea
@@ -280,10 +349,15 @@ export class Workspace {
       $('saveCloud').innerHTML =
         icon('cloud') + (this.scene?.mesh ? '导出三角网 PLY' : '导出当前点云 PLY')
       btn('saveCloud').disabled = !this.scene?.loaded
-      $('saveSection').hidden = !this.measure?.active
-      btn('saveSection').disabled = !this.measure?.ready
+      $('saveSection').hidden = !this.measure?.active && !this.slice?.active
+      btn('saveSection').disabled = !this.measure?.ready && !this.slice?.ready
       $('saveSection').innerHTML =
-        icon('wave') + (this.measure?.tool === 'region' ? '导出选区 CSV' : '导出截面 CSV')
+        icon('wave') +
+        (this.measure?.tool === 'region'
+          ? '导出选区 CSV'
+          : this.measure?.path.segment
+            ? '导出剖线 CSV'
+            : '导出截面 CSV')
     } else if (id === 'jump' && this.grid) {
       const grid = this.grid,
         ds = this.ds
@@ -343,9 +417,11 @@ export class Workspace {
     else this.grid?.zoom(factor)
   }
   key(key: string) {
-    if (this.series.active && key === 'escape') this.series.escape()
+    if (this.slice?.active && key === 'escape') this.slice.close()
+    else if (this.series.active && key === 'escape') this.series.escape()
     else if (this.surface.active && key === 'escape') this.surface.escape()
     else if (this.sync.active && key === 'escape') this.sync.escape()
+    else if (key === 'l' && this.linkable) this.toggleLink()
     else if (key === 'c' && this.sync.available) this.sync.active ? this.sync.close() : this.sync.open()
     else if (key === 'd' && this.surface.available) this.surface.toggle()
     else if (key === 'b' && this.series.available) this.series.toggle()

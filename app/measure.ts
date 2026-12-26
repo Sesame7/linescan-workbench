@@ -26,6 +26,9 @@ import { $, btn, input, fmt, comma, icon, pressed, download, toast } from './ui.
 import { aborted } from './client.ts'
 import { pair, readout } from './grid.ts'
 import { closeMenu } from './shell.ts'
+import { location, nearest, pathCsv } from './transect.ts'
+import { SectionPath, sourceColumn } from './section-path.ts'
+import type { Location } from './model.ts'
 
 export type Tool = 'section' | 'region' | 'none'
 const ordinates = { gray: '灰度', range: 'R', z: 'Z', coverage: '有效率 (%)', mean: '均值' }
@@ -61,6 +64,7 @@ export { regionCSV } from './region-output.ts'
 export class Measure {
   private ws: Workspace
   readonly chart: Chart
+  readonly path: SectionPath
   get sectionData() {
     return this.content
   }
@@ -139,6 +143,11 @@ export class Measure {
     this.ws = ws
     const signal = ws.signal
     this.chart = new Chart(i => this.onChart(i), signal)
+    this.path = new SectionPath(ws, () => {
+      this.controls()
+      this.refresh()
+      this.grid.refresh()
+    })
     $('togglePlot').addEventListener('click', () => this.toggle('section'), { signal })
     $('analyze').addEventListener('click', () => this.toggle('region'), { signal })
     $('plotClose').addEventListener('click', () => this.show('none'), { signal })
@@ -151,6 +160,7 @@ export class Measure {
     window.clearTimeout(this.timer)
     this.chart.set()
     this.content = undefined
+    if (this.ws.mode === 'cloud') this.ws.scene?.drawMeasures()
     this.region = undefined
     this.peaks = undefined
     this.pattern = undefined
@@ -166,9 +176,14 @@ export class Measure {
   }
   mode() {
     const open = this.ws.mode !== 'cloud' && this.ws.mode !== 'passes'
-    $('togglePlot').hidden = $('analyze').hidden = !open || this.single
+    $('togglePlot').hidden = this.ws.mode === 'passes' || this.single
+    $('analyze').hidden = !open || this.single
     if (this.single) this.show('section')
-    else if (!open) this.show('none')
+    else if (this.ws.mode === 'cloud' && this.tool === 'section') {
+      this.channel = 'height'
+      this.controls()
+      this.refresh()
+    } else if (!open) this.show('none')
     else if (this.active) {
       if (this.ws.mode === 'height') {
         this.side = 'free'
@@ -185,6 +200,8 @@ export class Measure {
     if (!this.single) this.show(tool === this.tool ? 'none' : tool)
   }
   show(tool: Tool) {
+    if (tool !== 'section') this.ws.unlink()
+    if (this.ws.mode === 'cloud' && tool === 'section' && this.ws.process.active) this.ws.process.close()
     this.ws.surface?.close()
     this.ws.sync?.close()
     this.ws.series?.close()
@@ -194,13 +211,14 @@ export class Measure {
     const grid = this.grid
     this.stop()
     this.tool = tool
+    this.path.reset()
     this.rule = undefined
     this.needJump = false
     this.side = 'free'
     this.showPeaks = false
     this.byLine = false
     grid.setTool(tool)
-    this.channel = this.single ? 'height' : grid.channel
+    this.channel = this.single || this.ws.mode === 'cloud' ? 'height' : grid.channel
     $('graph').classList.toggle('full', this.single)
     $('graph').hidden = tool === 'none'
     $('plotClose').hidden = this.single
@@ -208,7 +226,12 @@ export class Measure {
     pressed(btn('analyze'), tool === 'region')
     if (tool === 'none') return
     this.controls()
-    if (tool === 'section') grid.select(this.single ? 0 : grid.view.line)
+    if (tool === 'section') {
+      const { top, bottom } = this.path.box
+      grid.select(
+        this.single ? 0 : this.ws.mode === 'cloud' ? Math.floor((top + bottom) / 2) : grid.view.line,
+      )
+    }
     if (tool === 'region') {
       const { top, bottom, left, right } = grid.view.area
       const dx = Math.floor((right - left) * 0.33),
@@ -222,7 +245,12 @@ export class Measure {
   }
   private controls() {
     const { ds } = this.ws
-    $('seriesOpen').hidden = this.single || lineCount(ds) < 2 || this.ws.series?.active
+    $('seriesOpen').hidden =
+      this.single ||
+      lineCount(ds) < 2 ||
+      this.ws.series?.active ||
+      this.ws.mode === 'cloud' ||
+      this.path.direction !== 'row'
     const section = this.tool === 'section'
     $('surfaceOpen').hidden = section || this.byLine || this.single
     const hasPreset = !this.byLine && this.ws.mode !== 'height' && hasGrilles(ds)
@@ -235,13 +263,18 @@ export class Measure {
     const toolbar = $('plotTools')
     toolbar.innerHTML = this.single
       ? ds.ordinate
-        ? this.yName + (ds.record ? ' · 帧 ' + ds.record.frame + ' 行 ' + ds.record.row : '')
+        ? this.yName +
+          (ds.pathScale
+            ? ' · 剖线'
+            : ds.record
+              ? ' · 帧 ' + ds.record.frame + ' 行 ' + ds.record.row
+              : '')
         : ds.axis
           ? 'XZ 截面'
           : '一维轮廓'
       : channel +
         (section
-          ? `<span class="optional" id="fromFrame"></span><span>行</span><div class="join"><button id="rowLess" aria-label="前一行">${icon('prev')}</button><input type="number" min="0" id="rowNumber" aria-label="帧内行"><button id="rowMore" aria-label="后一行">${icon('next')}</button></div>`
+          ? this.path.controls
           : `${hasPreset ? '<select id="preset" aria-label="分析范围"><option value="free">自由选区</option><option value="left">左格栅</option><option value="right">右格栅</option></select>' : ''}
       ${this.side !== 'free' ? '<select id="band" aria-label="采样带">' + BANDS.map((c, i) => '<option value="' + i + '">列 ' + c + '</option>').join('') + '</select>' : ''}
       ${this.byLine ? `<label class="pair">低于<input type="number" id="coverageMin" min="0" max="100" step="0.1" aria-label="有效率阈值" value="${this.threshold}">%</label><button id="toLow" title="定位最长连续低有效率区间" aria-label="定位最长连续低有效率区间" hidden>定位</button>` : ''}
@@ -301,6 +334,19 @@ export class Measure {
       }
     }
     if (section && !this.single) {
+      this.path.bind()
+      if (this.ws.linkable && !this.ws.series?.active) {
+        toolbar.insertAdjacentHTML(
+          'beforeend',
+          '<button id="link3d" title="三维联动 (L)" aria-label="三维联动">' +
+            icon('cloud') +
+            '</button>',
+        )
+        pressed(btn('link3d'), this.grid.joint)
+        $('link3d').onclick = () => this.ws.toggleLink()
+      }
+    }
+    if (section && !this.single && this.path.direction === 'row') {
       const row = input('rowNumber')
       row.max = String((ds.streamLines ?? ds.rows) - 1)
       row.onchange = () => {
@@ -373,6 +419,14 @@ export class Measure {
   private jump(line: number) {
     const grid = this.grid
     const next = clamp(line, 0, grid.view.lines - 1)
+    if (
+      this.ws.mode === 'cloud' &&
+      !this.grid.joint &&
+      (next < this.path.box.top || next >= this.path.box.bottom)
+    ) {
+      this.section(grid.overlays.line ?? 0)
+      return
+    }
     if (next < grid.view.area.top || next >= grid.view.area.bottom) grid.view.jump(next)
     grid.select(next)
   }
@@ -407,24 +461,37 @@ export class Measure {
   }
   section(line: number) {
     if (this.tool !== 'section') return
+    const segment = this.path.segment
     if (this.ws.ruler.profile) this.ws.ruler.clear()
     const { ds } = this.ws
-    if (!this.single) {
+    if (segment) this.path.rowInfo()
+    else if (!this.single) {
       const loc = recordAt(ds, line, this.offset)
       input('rowNumber').value = String(loc.row)
       $('fromFrame').textContent = ds.frames > 1 ? '帧 ' + loc.frame : ''
-      btn('rowLess').disabled = line === 0
-      btn('rowMore').disabled = line >= lineCount(ds) - 1
+      const local = this.ws.mode === 'cloud' && !this.grid.joint
+      btn('rowLess').disabled = line <= (local ? this.path.box.top : 0)
+      btn('rowMore').disabled = line >= (local ? this.path.box.bottom : lineCount(ds)) - 1
     }
     const signal = this.load()
     this.ws.series?.position(line)
     this.timer = window.setTimeout(async () => {
       try {
-        const s = await this.ws.client.call(
-          'section',
-          { line, channel: this.channel, settings: this.ws.settings },
-          signal,
-        )
+        const s = segment
+          ? await this.ws.client.call(
+              'transect',
+              { ...segment, channel: this.channel, settings: this.ws.settings },
+              signal,
+              (d, n) => {
+                if (!signal.aborted)
+                  $('plotStats').textContent = '读取中 ' + Math.round((d * 100) / n) + '%'
+              },
+            )
+          : await this.ws.client.call(
+              'section',
+              { line, channel: this.channel, settings: this.ws.settings },
+              signal,
+            )
         if (signal.aborted) return
         this.content = s
         this.ws.ruler.sectionReady()
@@ -435,11 +502,12 @@ export class Measure {
             values: s.values,
             mask: s.valid,
             axis,
-            xName: axis ? 'X' : '列',
+            xName: s.path ? '投影 px' : axis ? 'X' : '列',
             yName: this.yName,
           })
           $('plotStats').textContent = '有效 ' + comma(count) + ' / ' + comma(s.values.length)
           this.ws.series?.annotate()
+          if (this.ws.mode === 'cloud') this.ws.scene?.drawMeasures()
         } else this.error('这条扫描线没有有效值')
         btn('plotExport').disabled = false
       } catch (e) {
@@ -558,17 +626,35 @@ export class Measure {
       }
     }, 30)
   }
+  track(p?: Location) {
+    const s = this.content
+    if (!s || this.single || this.ws.ruler.profile || this.ws.series.active) return
+    if (!p) {
+      this.chart.select(-1, true)
+      return
+    }
+    const k = nearest(s, p),
+      target = location(s, k)
+    const slack =
+      this.ws.mode === 'cloud'
+        ? Math.max(1, this.ws.scene?.range?.step ?? 1)
+        : Math.max(1, 6 / this.grid.view.scale)
+    this.chart.select(Math.hypot(p.line - target.line, p.col - target.col) <= slack ? k : -1, true)
+  }
   private onChart(k: number) {
     const o = this.grid.overlays
     delete o.marker
     if (k >= 0) {
       if (this.content) {
         const s = this.content
-        o.marker = { line: s.line, col: k }
-        if (this.single)
+        o.marker = location(s, k)
+        if (this.single || s.path || this.ws.mode === 'cloud')
           readout([
-            pair('列', k),
-            s.x ? pair('X', fmt(s.x[k], 5)) : undefined,
+            !this.single ? pair('扫描行', o.marker.line) : undefined,
+            pair('列', o.marker.col),
+            (s.path ? s.path.sourceX : s.x)
+              ? pair('X', fmt(sourceColumn(s, k, o.marker.col), 5))
+              : undefined,
             pair(this.yName, fmt(s.values[k], 5), !!s.valid[k]),
           ])
       } else if (this.region) {
@@ -582,7 +668,8 @@ export class Measure {
           col: along ? Math.floor((box.left + box.right) / 2) : box.left + k,
         }
       }
-    } else if (this.single) readout([])
+    } else if (this.single || this.path.segment || this.ws.mode === 'cloud') readout([])
+    if (this.ws.mode === 'cloud') this.ws.scene?.drawMeasures()
     this.grid.refresh()
   }
   private save() {
@@ -593,7 +680,9 @@ export class Measure {
     }
     const { ds, baseName } = this.ws
     const csv = this.content
-      ? sectionCSV(this.content, ds, this.offset)
+      ? this.content.path
+        ? pathCsv(this.content, ds, this.offset, this.ws.ruler.scaleValues)
+        : sectionCSV(this.content, ds, this.offset)
       : regionCSV(
           this.region!,
           this.peaks,
@@ -605,7 +694,13 @@ export class Measure {
           this.side !== 'free',
           this.ws.ruler.scaleValues,
         )
-    const suffix = this.content ? 'line-' + this.content.line : this.quality ? 'coverage' : 'region'
+    const suffix = this.content?.path
+      ? 'path'
+      : this.content
+        ? 'line-' + this.content.line
+        : this.quality
+          ? 'coverage'
+          : 'region'
     download(
       new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }),
       baseName + '-' + suffix + '.csv',

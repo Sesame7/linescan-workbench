@@ -1,8 +1,9 @@
-import { Camera, paintCloud, positions, type Preset } from './camera.ts'
+import { Camera, paintCloud, layout, type Preset } from './camera.ts'
+import { drawSection3D } from './section-path.ts'
 import { renderer } from './renderer.ts'
 import { gesture, clientPoint, type XY } from './view.ts'
 import type { Workspace } from './workspace.ts'
-import { clamp, message, recordAt, type Cloud } from './model.ts'
+import { clamp, message, recordAt, type Cloud, type Probe } from './model.ts'
 import { $, btn, all, canvas, fmt, comma, pressed, download, setupCanvas, toast } from './ui.ts'
 import { busy, readout, viewError, pair } from './grid.ts'
 import { aborted } from './client.ts'
@@ -23,6 +24,7 @@ export class Scene {
   private cloud?: Cloud
   private colors?: Uint8Array
   private camera?: Camera
+  private project?: ReturnType<typeof layout>['point']
   private preview?: Preview
   private originalCamera?: Camera
   private loader?: AbortController
@@ -33,6 +35,8 @@ export class Scene {
   private recalcTimer = 0
   private active = false
   private positionKey = ''
+  private requestKey = ''
+  private cursor?: Probe
   private lastPose?: ReturnType<Camera['pose']>
   rgb: boolean
   mesh = false
@@ -41,7 +45,7 @@ export class Scene {
     return this.ws.grid ? !!this.ws.settings.height : !!this.ws.ds.faces
   }
   get canSwitch() {
-    return this.canMesh && !this.ws.process.active && !this.ws.ruler.active
+    return this.canMesh && !this.ws.process.active && !this.ws.ruler.active && !this.ws.slice?.active
   }
   selectMesh(value: boolean) {
     if (value && (!this.canSwitch || !this.active)) return
@@ -123,6 +127,7 @@ export class Scene {
     const label = mesh ? '生成三角网' : '生成点云'
     const previous = this.camera
     const { area, key } = this.changed()
+    this.requestKey = key
     if (this.cloud && this.positionKey === key) {
       this.recolor()
       return
@@ -131,6 +136,7 @@ export class Scene {
     const token = new AbortController()
     this.loader = token
     this.ws.process.loading()
+    if (!this.ws.grid?.joint || !this.cursor) readout([])
     this.preview = undefined
     this.originalCamera = undefined
     this.cloud = undefined
@@ -156,7 +162,9 @@ export class Scene {
       this.renderer ??= renderer(this.surface)
       this.cloud = cloud
       this.positionKey = key
-      this.camera = new Camera(positions(cloud, ws.ds, ws.settings), cloud.mesh?.faces)
+      const geometry = layout(cloud, ws.ds, ws.settings)
+      this.project = geometry.point
+      this.camera = new Camera(geometry.vertices, cloud.mesh?.faces)
       if (previous) this.camera.matchAngle(previous)
       this.surface.style.visibility = 'visible'
       $('triad').hidden = false
@@ -164,6 +172,7 @@ export class Scene {
     } catch (err) {
       if (!aborted(err) && !token.signal.aborted) {
         if (mesh) {
+          this.ws.slice?.close()
           this.mesh = false
           toast(message(err))
           if (onDrawer(btn('display'))) displayOptions(ws, true)
@@ -279,6 +288,22 @@ export class Scene {
     stats.disabled = !this.canSwitch
     stats.title = !this.canSwitch ? '' : this.mesh ? '显示原始点云 (G)' : '显示三角网 (G)'
   }
+  follow() {
+    if (!this.active) return
+    window.clearTimeout(this.recalcTimer)
+    if (this.changed().key !== this.requestKey)
+      this.recalcTimer = window.setTimeout(() => void this.show(), 135)
+  }
+  indicate(p?: Probe) {
+    this.cursor = p
+    this.drawMeasures()
+  }
+  private pointMarker(at?: { line: number; col: number }) {
+    const g = this.ws.grid
+    if (!g?.joint) return
+    g.overlays.marker = at
+    g.refresh()
+  }
   update() {
     if (!this.active) return
     window.clearTimeout(this.recalcTimer)
@@ -287,6 +312,7 @@ export class Scene {
   }
   hide() {
     this.active = false
+    this.cursor = undefined
     $('scene').setAttribute('aria-busy', 'false')
     this.loader?.abort()
     this.loader = undefined
@@ -342,15 +368,24 @@ export class Scene {
           !moved &&
           e.button === 0 &&
           !pan &&
-          (this.ws.ruler.active || this.ws.process.active) &&
+          (this.ws.ruler.active ||
+            this.ws.process.active ||
+            this.ws.measure?.tool === 'section' ||
+            this.ws.slice?.active) &&
           this.loaded &&
           this.camera &&
           this.lastPose &&
           this.cloud
         ) {
           const k = this.camera.pick(p, this.lastPose)
-          if (!this.ws.ruler.active) this.ws.process.pick(k)
-          else if (k >= 0) this.ws.ruler.pickCloud(k, this.range!)
+          if (this.ws.slice?.active) this.ws.slice.pick(k)
+          else if (this.ws.measure?.tool === 'section' && this.cloud.origin && k >= 0) {
+            this.ws.measure.path.pick({
+              line: this.cloud.origin[k * 2 + 1],
+              col: this.cloud.origin[k * 2],
+            })
+          } else if (!this.ws.ruler.active && this.ws.process.active) this.ws.process.pick(k)
+          else if (k >= 0 && this.ws.ruler.active) this.ws.ruler.pickCloud(k, this.range!)
           else toast('未选中点云中的点')
         }
         if (!moved) this.requestPick(p)
@@ -358,6 +393,8 @@ export class Scene {
       leave: () => {
         cancelAnimationFrame(this.pickId)
         this.pickId = 0
+        this.ws.measure?.track()
+        this.pointMarker()
         readout([])
       },
     })
@@ -411,6 +448,8 @@ export class Scene {
       if (!this.active || !this.lastPose || !this.cloud || !this.camera) return
       const k = this.camera.pick(p, this.lastPose)
       if (k < 0) {
+        this.pointMarker()
+        this.ws.measure?.track()
         readout([])
         return
       }
@@ -422,6 +461,10 @@ export class Scene {
         col = origin?.[k * 2]
       const ds = this.ws.ds
       const src = line != null ? recordAt(ds, line, this.ws.settings.offset) : undefined
+      if (line != null && col != null) {
+        this.ws.measure?.track({ line, col })
+        this.pointMarker({ line, col })
+      }
       if (line != null && col != null && src)
         this.ws.latest = {
           line,
@@ -451,13 +494,39 @@ export class Scene {
     const surface = canvas('sceneMeasure')
     const camera = this.camera,
       pose = this.lastPose
+    const section = !this.ws.process.active ? this.ws.measure?.sectionData : undefined
     surface.hidden =
-      !(this.ws.ruler.active || this.ws.process.hasOverlay) || !this.active || !camera || !pose
+      !(
+        this.ws.ruler.active ||
+        this.ws.process.hasOverlay ||
+        section ||
+        this.ws.slice?.active ||
+        this.cursor?.valid
+      ) ||
+      !this.active ||
+      !camera ||
+      !pose
     if (surface.hidden || !camera || !pose) return
     const { ctx, w, h } = setupCanvas(surface)
     ctx.clearRect(0, 0, w, h)
     if (this.ws.ruler.active) this.ws.ruler.paintCloud(ctx, i => camera.project(i, pose))
+    else if (this.ws.slice?.active && this.project) this.ws.slice.draw(ctx, this.project, camera, pose)
+    else if (section && this.project) drawSection3D(ctx, this.ws, section, this.project, camera, pose)
     else this.ws.process.draw(ctx, camera, pose)
+    const p = this.cursor
+    if (this.ws.grid?.joint && p?.valid && p.value !== undefined && this.project) {
+      const q = camera.projectPoint(
+        this.project(p.x ?? p.col * this.ws.settings.step, p.line * this.ws.settings.pitch, p.value),
+        pose,
+      )
+      ctx.beginPath()
+      ctx.arc(q.x, q.y, 5.5, 0, 2 * Math.PI)
+      ctx.fillStyle = '#ffb347'
+      ctx.fill()
+      ctx.strokeStyle = 'white'
+      ctx.lineWidth = 2
+      ctx.stroke()
+    }
   }
   private refresh() {
     if (this.refreshId || !this.active) return

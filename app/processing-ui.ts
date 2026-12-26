@@ -206,6 +206,8 @@ export class Processing {
     g.refresh()
   }
   open(area?: Bounds) {
+    this.ws.slice?.close()
+    if (this.ws.mode === 'cloud' && this.ws.measure?.active) this.ws.measure.show('none')
     closeDrawer()
     closeMenu()
     this.ws.ruler.close()

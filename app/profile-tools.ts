@@ -2,6 +2,7 @@ import { check, type Section } from './model.ts'
 import { fitLine, fitCircle } from './geometry.ts'
 import { metric, residuals, type Result } from './dimensions.ts'
 import type { Scale } from './scale.ts'
+import { pathScale } from './transect.ts'
 import type { XY } from './view.ts'
 
 export type ProfileTool = 'difference' | 'step' | 'groove' | 'extrema' | 'profileLine' | 'arc'
@@ -68,9 +69,9 @@ export function sectionMeasure(
   const [lo, hi] = guides.bands[0]
   check(hi > lo, '请选两个不同位置')
   const measured = measuredAxis(tool, s, pins)
-  const xs = measured ? cal.x : cal.column
+  const xs = s.path ? pathScale(s.path, cal) : measured ? cal.x : cal.column
   const zs = numeric ? cal.z : undefined
-  const xu = xs ? 'mm' : measured ? '原始单位' : 'px',
+  const xu = xs ? 'mm' : measured && !s.path ? '原始单位' : 'px',
     zu = zs
       ? 'mm'
       : numeric
@@ -91,7 +92,7 @@ export function sectionMeasure(
     return {
       guides,
       readings: [
-        metric(measured ? 'ΔX' : '横向差', dx, xu),
+        metric(s.path ? '投影差' : measured ? 'ΔX' : '横向差', dx, xu),
         metric('Δ' + name, dz, zu),
         ...(numeric && xu === zu ? [metric('距离', Math.hypot(dx, dz), xu)] : []),
       ],
@@ -143,8 +144,8 @@ export function sectionMeasure(
         metric('间距', Math.abs(xv(peak) - xv(valley)), xu),
         metric('峰值', zv(peak), zu, true),
         metric('谷值', zv(valley), zu, true),
-        metric('峰位置', peak, '列', true),
-        metric('谷位置', valley, '列', true),
+        metric('峰位置', peak, s.path ? '采样序号' : '列', true),
+        metric('谷位置', valley, s.path ? '采样序号' : '列', true),
         metric('有效点', n, '点', true),
       ],
     }
@@ -190,7 +191,7 @@ export function sectionMeasure(
         metric('Δ' + name, depth * (zs ?? 1), zu),
         metric('第一交点', from, xu, true),
         metric('第二交点', to, xu, true),
-        metric('极值位置', center, '列', true),
+        metric('极值位置', center, s.path ? '采样序号' : '列', true),
       ],
     }
   }
@@ -198,7 +199,7 @@ export function sectionMeasure(
   const calibrated = !!xs && !!zs
   const sx = calibrated ? xs : measured ? 1 : step,
     sz = calibrated ? zs : 1
-  const unit = calibrated ? 'mm' : measured ? '原始单位' : '相对单位'
+  const unit = calibrated ? 'mm' : measured && !s.path ? '原始单位' : '相对单位'
   const ids: number[] = [],
     pts: XY[] = []
   for (let i = lo; i <= hi; i++)

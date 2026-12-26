@@ -34,6 +34,8 @@ export function viewError(value = '') {
   $('viewError').textContent = value
 }
 type Callbacks = {
+  leave: () => void
+  path: (a: Location, b: Location, preview: boolean) => void
   pick: (at: Location, channel: Scalar) => void
   drawing: () => void
   section: (line: number) => void
@@ -57,16 +59,17 @@ export class GridView {
   private probing = false
   private queued?: Location
   private hoverRevision = 0
-  private dragging?: 'section' | 'box' | 'pan'
+  private dragging?: 'section' | 'box' | 'pan' | 'path'
   private origin?: Location
   private busySince = 0
   private workingTimer = 0
   private stripDelta = 0
-  private lastFrame = 0
+  joint = false
+  private lastView = ''
   view: Viewport
   settings: Options
   overlays: Overlays = {}
-  tool: 'section' | 'region' | 'none' | 'ruler' | 'plane' = 'none'
+  tool: 'section' | 'region' | 'none' | 'ruler' | 'plane' | 'path' = 'none'
 
   constructor(client: Client, ds: Dataset, options: Options, callbacks: Callbacks) {
     this.view = new Viewport(ds, options)
@@ -174,10 +177,12 @@ export class GridView {
       this.arrange()
       this.tiles.draw(this.panels, this.settings, this.overlays, !$('overview').hidden)
       $('panels').setAttribute('aria-busy', String(this.tiles.remaining > 0))
-      const zoom = this.view.scale * 100
-      $('actual').textContent = fmt(zoom, zoom < 10 ? 1 : 0) + '%'
-      btn('zoomIn').disabled = this.view.scale >= this.view.maximum
-      btn('zoomOut').disabled = this.view.scale <= this.view.minimum * 1.00001
+      if (!this.joint) {
+        const zoom = this.view.scale * 100
+        $('actual').textContent = fmt(zoom, zoom < 10 ? 1 : 0) + '%'
+        btn('zoomIn').disabled = this.view.scale >= this.view.maximum
+        btn('zoomOut').disabled = this.view.scale <= this.view.minimum * 1.00001
+      }
       const fb = btn('frameButton')
       fb.hidden = !this.ds.streamLines && (this.ds.frames < 2 || this.ds.solo != null)
       if (!fb.hidden)
@@ -185,9 +190,9 @@ export class GridView {
           (this.ds.streamLines ? '行 ' : '帧 ') +
           readableRange(this.view, this.layer === 'height' ? 'height' : 'image', this.settings) +
           '  ⌄'
-      const frame = this.view.centerFrame.frame
-      if (frame !== this.lastFrame) {
-        this.lastFrame = frame
+      const key = this.joint ? JSON.stringify(this.view.area) : ''
+      if (key !== this.lastView) {
+        this.lastView = key
         this.handlers.moved()
       }
       if (this.tiles.failure) this.handlers.fault(this.tiles.failure)
@@ -246,6 +251,7 @@ export class GridView {
   zoom(factor: number, anchor?: XY) {
     this.view.zoomTo(this.view.scale * factor, anchor)
     this.clearHover()
+    if (anchor) this.hover(this.view.pixel(anchor))
     this.refresh()
   }
   pan(dx: number, dy: number) {
@@ -314,6 +320,7 @@ export class GridView {
     this.refresh()
   }
   clearHover() {
+    this.handlers.leave()
     this.hoverRevision++
     this.queued = undefined
     if (this.overlays.cursor) {
@@ -341,11 +348,13 @@ export class GridView {
           this.dragging =
             e.button !== 0 || e.altKey
               ? 'pan'
-              : (this.tool === 'region' || this.tool === 'plane') && at
-                ? 'box'
-                : this.tool === 'section' && dist < 11
-                  ? 'section'
-                  : 'pan'
+              : this.tool === 'path' && at
+                ? 'path'
+                : (this.tool === 'region' || this.tool === 'plane') && at
+                  ? 'box'
+                  : this.tool === 'section' && dist < 11
+                    ? 'section'
+                    : 'pan'
           this.clearHover()
         },
         drag: (p, prev) => {
@@ -363,13 +372,16 @@ export class GridView {
             this.overlays.indications = undefined
             this.overlays.ranges = undefined
             this.refresh()
-          } else if (this.dragging === 'section') this.select(at.line)
+          } else if (this.dragging === 'path' && this.origin) this.handlers.path(this.origin, at, true)
+          else if (this.dragging === 'section') this.select(at.line)
           else this.pan(p.x - prev.x, p.y - prev.y)
         },
         hover: pt => this.hover(this.view.pixel(pt)),
         finish: (pt, moved, e) => {
           const at = this.view.pixel(pt)
-          if (this.dragging === 'box' && this.origin && moved) {
+          if (this.dragging === 'path' && this.origin) {
+            this.handlers.path(this.origin, moved ? this.view.pixel(pt, true)! : this.origin, false)
+          } else if (this.dragging === 'box' && this.origin && moved) {
             this.overlays.box = boxFrom(this.origin, this.view.pixel(pt, true)!)
             this.handlers.region(this.overlays.box)
             this.refresh()

@@ -11,6 +11,8 @@ import { gridAxes, spatialAxes, type Axes, type Scale } from './scale.ts'
 import { calibrate } from './calibrate.ts'
 import { measurementCSV, type Mark } from './measurement-csv.ts'
 import { paintFit, paintMarks } from './marks.ts'
+import { location } from './transect.ts'
+import { sourceColumn } from './section-path.ts'
 
 type Tool = GeometryTool | ProfileTool
 type Domain = 'grid' | 'cloud' | 'profile'
@@ -58,7 +60,7 @@ export class Ruler {
     this.cal = { ...scale }
   }
   get profileSelection() {
-    if (!this.profile || this.marks.length !== this.target) return
+    if (!this.profile || this.section?.path || this.marks.length !== this.target) return
     return { tool: this.tool as ProfileTool, pins: this.marks.map(m => m.col!) }
   }
   calibrateCloud(owner: HTMLButtonElement, onChange: () => void) {
@@ -137,6 +139,7 @@ export class Ruler {
     if (ws.ds.reference || ws.ds.strip) this.cal = { column: 0.1, pitch: 0.1, z: 0.1 }
     if (ws.ds.gauge) this.cal = { xyz: 1 }
     if (ws.ds.cut) this.cal = { ...ws.ds.cut.scale }
+    if (ws.ds.pathScale) this.cal = { ...ws.ds.pathScale }
     const { signal } = ws
     const click = (id: string, f: () => void) => $(id).addEventListener('click', f, { signal })
     click('ruler', () => (this.active ? this.close() : this.open()))
@@ -170,6 +173,8 @@ export class Ruler {
     this.key = this.signature()
   }
   private open() {
+    this.ws.slice?.close()
+    if (this.ws.mode === 'cloud' && this.ws.measure?.active) this.ws.measure.show('none')
     closeDrawer()
     closeMenu()
     this.ws.series.close()
@@ -294,10 +299,13 @@ export class Ruler {
       toast('此处没有有效值')
       return
     }
+    const { line, col } = location(s, i)
     this.add({
-      raw: { x: s.x?.[i] ?? i, y: s.line, z: s.values[i] },
-      col: i,
-      line: s.line,
+      raw: { x: sourceColumn(s, i, col), y: line, z: s.values[i] },
+      col,
+      line,
+      index: s.path ? i : undefined,
+      record: s.path?.frame && s.path.row ? { frame: s.path.frame[i], row: s.path.row[i] } : undefined,
       channel: s.channel,
     })
   }
@@ -353,6 +361,14 @@ export class Ruler {
     if (this.tool === 'deltaZ') return ['z']
     if (this.profile) {
       const s = this.section
+      if (s?.path) {
+        if (this.tool === 'step') return this.numeric ? ['z'] : []
+        const keys: (keyof Scale)[] = []
+        if (s.path.a.col !== s.path.b.col) keys.push('column')
+        if (s.path.a.line !== s.path.b.line) keys.push('pitch')
+        if (this.numeric) keys.push('z')
+        return keys
+      }
       const k: keyof Scale =
         s &&
         measuredAxis(
@@ -385,7 +401,7 @@ export class Ruler {
     this.result = undefined
     this.hint = ''
     if (!this.active) return
-    if (this.profile) this.ws.measure!.chart.annotate(guidesFor(this.marks.map(p => p.col!)))
+    if (this.profile) this.ws.measure!.chart.annotate(guidesFor(this.marks.map(p => p.index ?? p.col!)))
     if (this.marks.length < this.target) {
       this.render()
       return
@@ -400,7 +416,7 @@ export class Ruler {
         const result = sectionMeasure(
           this.tool as ProfileTool,
           this.section,
-          this.marks.map(p => p.col!),
+          this.marks.map(p => p.index ?? p.col!),
           this.cal,
           this.ws.measure!.yName,
           this.numeric,

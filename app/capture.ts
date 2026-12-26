@@ -6,12 +6,19 @@ import type { Workspace } from './workspace.ts'
 
 function chartCaption() {
   const labels: string[] = []
-  for (const id of ['source', 'preset', 'band']) {
+  for (const id of ['source', 'preset', 'band', 'axisChoice', 'sliceAxis']) {
     const select = $<HTMLSelectElement>(id)
     if (select) labels.push(select.selectedOptions[0].text)
   }
   if ($('coverageMin')) labels.push('低于 ' + input('coverageMin').value + '%')
-  if ($('rowNumber')) labels.push($('fromFrame').textContent + ' 行 ' + input('rowNumber').value)
+  if ($('rowNumber'))
+    labels.push(
+      ($('fromFrame').textContent ?? '') +
+        ($<HTMLSelectElement>('axisChoice')?.value === 'column' ? ' 列 ' : ' 行 ') +
+        input('rowNumber').value,
+    )
+  if ($('sliceCenter')) labels.push($('normalName').textContent + ' ' + input('sliceCenter').value)
+  if ($('sliceWidth')) labels.push('厚度 ' + input('sliceWidth').value)
   if (!labels.length) labels.push($('plotTools').textContent || '选区')
   return labels.join(' · ').trim()
 }
@@ -21,7 +28,10 @@ export async function snapshot(ws: Workspace) {
   const { mode } = ws
   const ready = () =>
     mode === 'cloud'
-      ? ws.scene?.loaded
+      ? ws.scene?.loaded &&
+        (!ws.grid?.joint || ws.grid.ready) &&
+        (!ws.slice?.active || ws.slice.ready || !$('plotError').hidden) &&
+        (!ws.measure?.active || ws.measure.ready || !$('plotError').hidden)
       : (ws.ds.kind === 'profile' || ws.grid?.ready) &&
         (!ws.measure?.active || ws.measure.ready || !$('plotError').hidden)
   const start = performance.now()
@@ -43,7 +53,7 @@ export async function snapshot(ws: Workspace) {
   const chart = canvas('chart'),
     stage = $('stage'),
     bounds = stage.getBoundingClientRect()
-  const graph = !!ws.measure?.active && chart.clientHeight > 0
+  const graph = !!(ws.measure?.active || ws.slice?.active) && chart.clientHeight > 0
   const w = Math.round(bounds.width || chart.clientWidth),
     h = Math.round(bounds.height)
   const compact = w < 580

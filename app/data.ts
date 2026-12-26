@@ -214,6 +214,7 @@ export class Engine {
           (result.axis?.byteLength || 0) +
           (result.mask?.byteLength ?? 0) +
           (result.absent?.byteLength ?? 0) +
+          (result.transect ? result.width * 24 : 0) +
           Object.values(result.acquisition ?? {}).reduce((n, a) => n + (a?.byteLength ?? 0), 0),
       )
     return result
@@ -467,6 +468,7 @@ export class Engine {
     return (this.active = {
       ...common,
       cut: entry.cut,
+      pathScale: parsed.transect?.scale,
       cols,
       rows,
       first,
@@ -610,6 +612,13 @@ export class Engine {
       x: x || r.axis ? new Float64Array(ds.cols) : undefined,
     }
     readSection(ds, settings, r, x, row, 0, section)
+    if (r.transect) {
+      const { a, b, frame, row, sourceX } = r.transect
+      return {
+        ...section,
+        path: { a, b, frame: frame.slice(), row: row.slice(), sourceX: sourceX?.slice() },
+      }
+    }
     return section
   }
 }

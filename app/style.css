@@ -487,6 +487,51 @@ body.active #actions {
   position: absolute;
   background: radial-gradient(ellipse at 48% 40%, #1b2a34 0%, #10191f 85%);
 }
+#stage.linked #panels {
+  width: calc(50% - 1px);
+}
+#stage.linked #scene {
+  left: 50%;
+  width: 50%;
+}
+@media (max-width: 850px) {
+  #stage.linked #panels {
+    width: 100%;
+    height: calc(50% - 1px);
+  }
+  #stage.linked #scene {
+    left: 0;
+    top: 50%;
+    width: 100%;
+    height: 50%;
+  }
+  #stage.linked #warning {
+    bottom: auto;
+    top: 8px;
+    left: 8px;
+  }
+  #stage.linked #legend {
+    top: 8px;
+  }
+  #stage.linked #scene #triad {
+    width: 50px;
+    height: 50px;
+    left: 5px;
+    bottom: 3px;
+  }
+}
+#plotTools #link3d {
+  padding: 0 7px;
+  min-width: 28px;
+}
+#plotTools #link3d[aria-pressed='true'] {
+  background: #ddf3ed;
+  color: #096457;
+}
+#plotTools #link3d svg {
+  width: 16px;
+  height: 16px;
+}
 #scene #triad {
   inset: auto auto 37px 10px;
   width: 82px;
@@ -782,6 +827,35 @@ canvas {
 }
 #plotTools .join {
   gap: 2px;
+}
+#plotTools #sliceSlider {
+  width: clamp(52px, 12vw, 180px);
+}
+#plotTools #sliceCenter,
+#plotTools #sliceWidth {
+  width: 90px;
+}
+@media (max-width: 600px) {
+  #plotTools #sliceCenter::-webkit-inner-spin-button,
+  #plotTools #sliceWidth::-webkit-inner-spin-button {
+    appearance: none;
+  }
+  #plotTools #sliceCenter,
+  #plotTools #sliceWidth {
+    width: 66px;
+    appearance: textfield;
+    padding: 0 3px;
+    font-variant-numeric: tabular-nums;
+  }
+  #plotTools #sliceSlider {
+    flex-shrink: 1;
+    min-width: 30px;
+  }
+}
+@media (max-width: 359px) {
+  #plotTools #sliceSlider {
+    display: none;
+  }
 }
 #plotTools .join button {
   padding: 0 4px;

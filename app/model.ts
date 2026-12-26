@@ -19,6 +19,7 @@ export type TextMode = 'auto' | 'matrix' | 'xz' | 'xyz'
 export type Kind = 'sequence' | 'image' | 'height' | 'points' | 'table' | 'profile'
 export const rejection = { absent: 1, invalid: 2, x: 4, missing: 8, range: 16 } as const
 export interface Raster {
+  transect?: import('./transect.ts').SavedPath
   /** Vendor Profile CSV keeps a camera counter and a raw clock without guessing its units. */
   acquisition?: { counter?: Float64Array; clock?: Float64Array; encoder?: Float64Array }
   kind: 'raster'
@@ -109,6 +110,7 @@ export interface Options extends Limits {
   height?: Stretch
 }
 export interface Dataset extends Group {
+  pathScale?: import('./scale.ts').Scale
   cut?: import('./cut.ts').Cut
   embedded?: { clock: boolean; encoder: boolean; counter: boolean }
   raw?: import('./raw.ts').Layout
@@ -165,6 +167,7 @@ export interface Probe extends Location {
   other?: { frame: number; row: number; col: number; value?: number }
 }
 export interface Section {
+  path?: import('./transect.ts').Transect
   line: number
   channel: Scalar
   values: Float64Array
@@ -216,6 +219,8 @@ export interface Cloud {
   sampled: number
 }
 export interface Methods {
+  slice: { args: import('./slice.ts').SliceJob; result: import('./slice.ts').Slice }
+  transect: { args: import('./transect.ts').TransectJob; result: Section }
   originals: { args: Record<string, never>; result: Blob }
   extract: { args: import('./extract.ts').ExtractJob; result: Blob }
   timing: { args: import('./timing.ts').TimingJob; result: import('./timing.ts').Timing }

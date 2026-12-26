@@ -3,6 +3,8 @@ import { makeCloud } from './cloud.ts'
 import { extract } from './extract.ts'
 import { originals } from './ply-output.ts'
 import { makeMesh } from './mesh.ts'
+import { transect } from './transect.ts'
+import { slice } from './slice.ts'
 import { check, message, type RequestMessage } from './model.ts'
 import { pixels } from './pixels.ts'
 import { getRegion } from './analysis.ts'
@@ -34,6 +36,11 @@ async function handle(req: RequestMessage) {
     self.postMessage({ id, progress: [done, total] })
   }
   switch (req.kind) {
+    case 'slice': {
+      check(engine.points, '剖切需要独立三维文件')
+      const s = await slice(engine.points, req.args, progress)
+      return send(s, [s.xyz.buffer, s.ids.buffer])
+    }
     case 'originals':
       check(engine.points, '没有原始点云')
       return send(originals(engine.points))
@@ -104,9 +111,19 @@ async function handle(req: RequestMessage) {
       const img = await createImageBitmap(new ImageData(p.data, p.width, p.height))
       return send(img, [img])
     }
+    case 'transect':
     case 'section': {
-      const out = await engine.section(req.args.line, req.args.channel, req.args.settings)
-      return send(out, [out.values.buffer, out.valid.buffer, ...(out.x ? [out.x.buffer] : [])])
+      const out =
+        req.kind === 'transect'
+          ? await transect(engine, req.args, progress)
+          : await engine.section(req.args.line, req.args.channel, req.args.settings)
+      return send(out, [
+        out.values.buffer,
+        out.valid.buffer,
+        ...[out.x, out.path?.sourceX, out.path?.frame, out.path?.row].flatMap(a =>
+          a ? [a.buffer] : [],
+        ),
+      ])
     }
     case 'region': {
       const result = await getRegion(engine, req.args)
