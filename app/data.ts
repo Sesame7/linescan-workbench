@@ -41,7 +41,7 @@ import { referenceFiles } from './reference.ts'
 import { gaugeFile } from './gauge.ts'
 import { stripFiles } from './strip.ts'
 import { Registration, type Calibration } from './register.ts'
-import { RAW, rawRaster, streamSlots, type Layout } from './raw.ts'
+import { RAW, previewRaw, rawRaster, streamSlots, type Layout } from './raw.ts'
 
 export type Signatures = Record<string, [string, string]>
 async function decode(file: RecordFile, mode: TextMode, raw?: Layout): Promise<Decoded> {
@@ -170,6 +170,11 @@ export class Engine {
     next.gauge = this.gauge
     await next.open(options)
     return next
+  }
+  async previewRaw(id: number, layout: Layout) {
+    const slot = this.entries[id]?.slots[0]
+    const file = slot?.image ?? slot?.height ?? slot?.x
+    if (file && RAW.test(ext(file.path))) return previewRaw(file, layout)
   }
   async index(items: Input[], demo?: boolean, reference = false, gauge = false, strip = false) {
     this.reference = reference

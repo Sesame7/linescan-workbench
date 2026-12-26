@@ -374,6 +374,30 @@ try {
   await page.keyboard.press('Escape')
   await page.locator('#rawDialog').waitFor({ state: 'hidden' })
   console.log('RAW cancellation, byte order, stride, section and original row numbers OK')
+  await page.setInputFiles('#fileDialog', {
+    name: 'camera12.raw',
+    mimeType: raw.mimeType,
+    buffer: Buffer.from([0xbc, 0x3a, 0x12, 0xbc, 0x3a, 0x12]),
+  })
+  await page.fill('#rawWidth', '2')
+  await page.selectOption('#rawType', 'y10')
+  await waitText('#rawResult', '倍数')
+  assert.ok(await page.isDisabled('#rawAccept'))
+  await page.selectOption('#rawType', 'p12')
+  await page.selectOption('#rawMode', 'height')
+  await waitText('#rawSample', '291 – 2748')
+  assert.ok(await visible('#rawPreview'))
+  await click('#rawDialog summary')
+  assert.equal(await visible('#rawEndian'), false)
+  await click('#rawAccept')
+  await waitText('#fileTitle', 'camera12.raw')
+  await click('#togglePlot')
+  await waitText('#plotStats', '2 / 2')
+  const packedCSV = await readFile(await save('#plotExport', 'mono12p.csv'), 'utf8')
+  assert.match(packedCSV, /,0,2748,1,/)
+  assert.match(packedCSV, /,1,291,1,/)
+  await click('#plotClose')
+  console.log('Packed monochrome RAW preview, bit grouping and native CSV OK')
   const zip = zipSync({
     'p/<a>.csv': new TextEncoder().encode('x,y,z\n10,11,12\n13,14,15'),
     'extra.cfg': new Uint8Array([1, 2]),

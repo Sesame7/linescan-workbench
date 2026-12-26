@@ -271,6 +271,10 @@ export interface Methods {
     args: { items: Input[]; demo?: boolean; reference?: boolean; gauge?: boolean; strip?: boolean }
     result: Index
   }
+  rawPreview: {
+    args: { id: number; layout: import('./raw.ts').Layout }
+    result: import('./raw.ts').RawPreview | undefined
+  }
   open: {
     args: {
       id: number

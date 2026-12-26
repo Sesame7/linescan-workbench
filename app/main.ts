@@ -64,6 +64,7 @@ async function choose(
         : await rawDialog(
             group,
             token.signal,
+            layout => client.call('rawPreview', { id: group.id, layout }, token.signal),
             current?.client === client && current.ds.id === args.id ? current.args.raw : undefined,
             text => (plan = text),
           )

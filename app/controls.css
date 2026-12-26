@@ -185,6 +185,20 @@
 .rawOptions output.error {
   color: #ab4c2b;
 }
+#rawThumb {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+#rawPreview {
+  display: block;
+  width: 100%;
+  border-radius: 6px;
+  margin-bottom: 5px;
+  background: #1e3a47;
+  image-rendering: pixelated;
+}
 .rawOptions .pair {
   display: flex;
   justify-content: flex-end;

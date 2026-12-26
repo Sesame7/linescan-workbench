@@ -1,11 +1,12 @@
 import { check, mono, shape, MAX_FILE, type Scalar, type Raster } from './model.ts'
 import { numeric } from './numeric.ts'
 import type { RecordFile, Slot } from './catalog.ts'
+import { packed, isPacked, packedWidth, unpackLines, type Packing } from './packing.ts'
 
 export const RAW = /^(raw|bin|r16|f32)$/i
 export interface Layout {
   cols: number
-  format: 'u1' | 'u2' | 'i2' | 'u4' | 'f4' | 'f8'
+  format: 'u1' | 'i1' | 'u2' | 'i2' | 'u4' | 'i4' | 'f4' | 'f8' | Packing
   little: boolean
   skip: number
   stride: number
@@ -21,9 +22,14 @@ export function checkedLayout(size: number, raw: Layout) {
 }
 export function dimensions(size: number, layout: Layout) {
   const { cols, format, skip, stride } = layout
-  check(['u1', 'u2', 'u4', 'i2', 'f4', 'f8'].includes(format), '请选择数值类型')
+  check(
+    typeof format === 'string' &&
+      (isPacked(format) || ['u1', 'i1', 'u2', 'u4', 'i2', 'i4', 'f4', 'f8'].includes(format)),
+    '请选择数值类型',
+  )
+  check(!isPacked(format) || layout.little === true, '打包数据按格式定义读取，请取消字节交换')
   check(Number.isSafeInteger(cols) && cols > 0 && cols <= 1_000_000, '列数应在 1 到 100 万之间')
-  const lineBytes = cols * Number(format[1]),
+  const lineBytes = isPacked(format) ? packedWidth(cols, format) : cols * Number(format[1]),
     step = stride || lineBytes
   check(
     Number.isSafeInteger(stride) && step >= lineBytes && step <= 16 * 1024 * 1024,
@@ -40,6 +46,10 @@ export function rawRaster(bytes: ArrayBuffer, layout: Layout): Raster {
   const { cols, rows, lineBytes, step } = dimensions(bytes.byteLength, layout)
   shape(cols, rows)
   const { format, skip, little, mode } = layout
+  if (isPacked(format)) {
+    const decoded = unpackLines(new Uint8Array(bytes), format, cols, rows, skip, step)
+    return mono(decoded, cols, rows, 'RAW · ' + packed[format], mode)
+  }
   let src = bytes,
     at = skip
   if (step !== lineBytes) {
@@ -77,4 +87,36 @@ export function streamSlots(
     slots.push({ number: i + 1, image: part })
   }
   return { slots, lines: rows, layout: { ...layout, skip: 0 } }
+}
+
+export interface RawPreview {
+  width: number
+  height: number
+  values: Float64Array
+  start: number
+}
+const previewLimit = 4 * 1024 * 1024
+export function previewRows(rows: number, cols: number, step: number) {
+  return Math.min(96, rows, Math.max(1, Math.floor(previewLimit / Math.max(step, cols * 2))))
+}
+
+// Read complete central lines so the preview and final import share exactly the
+// same decoder. A compressed archive entry may not support independent slices.
+export async function previewRaw(file: RecordFile, layout: Layout): Promise<RawPreview | undefined> {
+  const { cols, rows, step } = dimensions(file.size, layout)
+  if (!file.slice && file.size > previewLimit) return
+  const height = previewRows(rows, cols, step)
+  const start = Math.floor((rows - height) / 2),
+    from = layout.skip + start * step,
+    to = from + height * step
+  const data = file.slice ? await file.slice(from, to) : (await file.read()).slice(from, to)
+  check(data.byteLength === height * step, '预览读取不完整')
+  const r = rawRaster(data, { ...layout, skip: 0 })
+  const width = Math.min(512, cols),
+    values = new Float64Array(width * height)
+  for (let y = 0, i = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      values[i++] = r.data[y * cols + Math.floor(((x + 0.5) * cols) / width)]
+    }
+  return { width, height, values, start }
 }

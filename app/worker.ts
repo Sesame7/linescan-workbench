@@ -109,6 +109,10 @@ async function handle(req: RequestMessage) {
           req.args.strip,
         ),
       )
+    case 'rawPreview': {
+      const preview = await engine.previewRaw(req.args.id, req.args.layout)
+      return send(preview, preview ? [preview.values.buffer] : [])
+    }
     case 'open': {
       const next = await engine.select(req.args)
       if (req.args.verifyNote) await verifyNote(next, req.args.verifyNote, progress)
