@@ -4,6 +4,7 @@ import type { Workspace } from './workspace.ts'
 import { closeDrawer, onDrawer, showDrawer } from './shell.ts'
 import { aborted } from './client.ts'
 import { position, describeFocus, locateNote } from './note-view.ts'
+import { maskPanel } from './mask-ui.ts'
 import {
   checkedContext,
   choiceFor,
@@ -44,7 +45,13 @@ const sourceName = (n: Note) => [n.source.folder, n.source.name].filter(Boolean)
 const editIcon = (i: number) =>
   `<button class="icon" data-edit-note="${i}" aria-label="编辑标注" title="编辑标注">${icon('edit')}</button>`
 
-export function openNotes(ws: Workspace, change: Change, incoming?: Note[], force = false) {
+export function openNotes(
+  ws: Workspace,
+  change: Change,
+  incoming?: Note[],
+  force = false,
+  showMask = false,
+) {
   const owner = $('notesOpen')
   if (incoming) {
     if (dirty && !confirm('当前标注尚未保存，确定用载入的标注替换？')) return
@@ -97,6 +104,7 @@ export function openNotes(ws: Workspace, change: Change, incoming?: Note[], forc
     <input type="file" id="noteFile" hidden accept=".json"/>
     ${count || dirty ? `<button class="icon" id="noteSave" aria-label="保存标注 JSON" title="保存标注 JSON">${icon('save')}</button>` : ''}
   </div>
+  ${ws.ds.annotation ? '<div id="maskPanel"></div>' : ''}
   ${undo ? `<button id="noteUndo">${icon('undo')}撤销删除</button>` : ''}
   ${
     count
@@ -109,6 +117,7 @@ export function openNotes(ws: Workspace, change: Change, incoming?: Note[], forc
     true,
   )
   const file = input('noteFile')
+  void maskPanel(ws, change, target => openNotes(target, change, undefined, true, true), showMask)
   $('noteLoad').onclick = () => file.click()
   file.onchange = async () => {
     const item = file.files?.[0]

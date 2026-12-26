@@ -55,9 +55,12 @@ const styles = await transform(
   },
 )
 const licenses = await Promise.all(
-  ['tiff', 'fast-png', 'iobuffer', 'fflate', '@qgustavor/las-reader'].map(
+  ['tiff', 'fast-png', 'iobuffer', 'fflate', '@qgustavor/las-reader', 'jpeg-js'].map(
     async pkg => pkg + '\n' + (await read('node_modules/' + pkg + '/LICENSE')),
   ),
+)
+licenses.push(
+  'jpeg-js decoder · Copyright 2011 notmasteryet · Apache License 2.0 · bundled and minified',
 )
 licenses.push(
   'laz-perf · https://github.com/hobuinc/laz-perf · JavaScript bundled and minified\n' +

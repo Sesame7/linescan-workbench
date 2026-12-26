@@ -37,7 +37,9 @@ node dist/LineScan-CLI.mjs --list data/20240301/out
 node dist/LineScan-CLI.mjs --plan docs/plans/out-grille.lsw.json --out work/out-01 data/20240301/out
 ```
 
-输入支持多个文件、文件夹或 ZIP。`--group 1` 按 `--list` 的编号选择，可重复。`--frames` 逐帧。`--full` 包含未裁切的记录。文本或单通道解释使用 `--mode matrix|xz|xyz` 和 `--interpret image|height`。RAW 按首项方案中的布局读入。依赖浏览器原生解码的 JPEG、WebP、特殊 PNG 或彩色 BMP 请在网页中使用。`--compact` 省略明细与 ZIP，保留汇总、HTML 与历史记录。
+输入支持多个文件、文件夹或 ZIP。`--group 1` 按 `--list` 的编号选择，可重复。`--frames` 逐帧。`--full` 包含未裁切的记录。文本或单通道解释使用 `--mode matrix|xz|xyz` 和 `--interpret image|height`。RAW 按首项方案中的布局读入。JPEG、非隔行 PNG 和无压缩灰度调色板 BMP 可直接读取，WebP、隔行 PNG 或彩色 BMP 请在网页中使用。`--compact` 省略明细与 ZIP，保留汇总、HTML 与历史记录。
+
+检测时如有[参考掩膜](masks.md)，表面检测明细 CSV 会另列像素级的核对结果。缺失或不可读的掩膜不代表良品。
 
 无效输入、未完成项、输出目录冲突返回 1。默认成功完成计算返回 0。额外传入 `--strict` 时，超限返回 2，需复核、未设限或无可判定项返回 3。退出码适合本地测试流程，不能替代采集完整性检查或安全联锁。
 

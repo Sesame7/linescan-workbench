@@ -854,3 +854,32 @@ input[aria-invalid='true'] {
 .noteReading {
   font-size: 13px;
 }
+
+#maskPanel:not(:empty) {
+  margin: 14px 0;
+  border-block: 1px solid var(--line);
+  padding: 12px 0;
+}
+.maskHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 5px;
+}
+.maskHeader span,
+#maskPanel .flex {
+  color: var(--muted);
+  font-size: 12px;
+}
+#maskPanel .noteTools {
+  justify-content: space-between;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+#maskPanel button {
+  font-size: 12px;
+  padding-inline: 8px;
+}
+#maskPanel .noteTools + .noteTools {
+  margin-top: 8px;
+}

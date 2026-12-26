@@ -163,6 +163,8 @@ export async function evaluate(
       note: combined([
         s.count + (limited ? ' 处超限' : ' 处候选'),
         s.valid < s.total && s.total - s.valid + ' px 未比较',
+        s.overlap && `命中 ${s.overlap.hit} / 误报 ${s.overlap.extra} / 漏检 ${s.overlap.missed} px`,
+        s.maskIssue,
         s.match && '偏移 ' + s.match.dx + ' 列 ' + s.match.dy + ' 行',
       ]),
       csv: details ? surfaceCSV(ds, job, s) : undefined,

@@ -590,6 +590,27 @@
 .dScale {
   padding: 5px 18px 9px;
 }
+#overlapReport {
+  padding: 0 14px 8px;
+}
+#scoreKey {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  justify-content: space-between;
+  margin-top: 6px;
+}
+#scoreKey button {
+  font-size: 12px;
+  padding: 3px 1px;
+  min-height: 25px;
+  gap: 5px;
+}
+#scoreKey i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
 .dScale i {
   flex: 1;
   height: 4px;

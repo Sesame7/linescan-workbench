@@ -60,6 +60,7 @@ export function measuredZ(p: Points, i: number) {
 }
 export type Input = { path: string; file: File }
 export interface Group {
+  annotation?: string
   timing?: string
   rawBytes?: number
   id: number
@@ -227,6 +228,7 @@ export function inputPoint(c: Pick<Cloud, 'sourceIds' | 'pointOffset'>, index: n
   return (c.pointOffset ?? 0) + (c.sourceIds?.[index] ?? index)
 }
 export interface Methods {
+  masks: { args: { all: boolean }; result: import('./masks.ts').Masks }
   evidence: { args: import('./notes.ts').Context; result: import('./notes.ts').Evidence }
   slice: { args: import('./slice.ts').SliceJob; result: import('./slice.ts').Slice }
   transect: { args: import('./transect.ts').TransectJob; result: Section }

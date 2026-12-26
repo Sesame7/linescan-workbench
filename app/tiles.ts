@@ -20,6 +20,7 @@ interface Demand {
   priority: number
 }
 export interface Overlays {
+  reference?: (ctx: CanvasRenderingContext2D, v: Viewport) => void
   pins?: Location[]
   path?: import('./transect.ts').Segment
   pending?: import('./transect.ts').Segment
@@ -222,6 +223,7 @@ export class Tiles {
       }
     }
     ctx.restore()
+    overlays.reference?.(ctx, v)
     drawOverlay(ctx, v, overlays, channel)
     overlays.paint?.(ctx, v, channel)
   }

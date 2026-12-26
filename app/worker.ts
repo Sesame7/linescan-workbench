@@ -1,4 +1,5 @@
 import { Engine, type Signatures } from './data.ts'
+import { inspectMasks } from './masks.ts'
 import { evidence, verifyNote } from './evidence.ts'
 import { makeCloud } from './cloud.ts'
 import { extract } from './extract.ts'
@@ -37,6 +38,10 @@ async function handle(req: RequestMessage) {
     self.postMessage({ id, progress: [done, total] })
   }
   switch (req.kind) {
+    case 'masks': {
+      const masks = await inspectMasks(engine, req.args.all, progress)
+      return send(masks, masks.current ? [masks.current.buffer] : [])
+    }
     case 'evidence':
       return send(await evidence(engine, req.args, progress))
     case 'slice': {
@@ -57,7 +62,11 @@ async function handle(req: RequestMessage) {
       return send(await runGroup(engine, req.args, progress))
     case 'surface': {
       const result = await inspectSurface(engine, req.args, progress)
-      return send(result, [result.delta.buffer, result.mask.buffer])
+      return send(result, [
+        result.delta.buffer,
+        result.mask.buffer,
+        ...(result.overlap ? [result.overlap.map.buffer] : []),
+      ])
     }
     case 'refine': {
       const result = await refine(engine, req.args, progress)

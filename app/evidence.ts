@@ -3,11 +3,8 @@ import { checkedContext, type Context, type Evidence, type Note } from './notes.
 import { pace, type Progress } from './window.ts'
 import { leaf, type Channel } from './catalog.ts'
 import type { Engine } from './data.ts'
+import { sha256 as hash } from './digest.ts'
 
-async function hash(bytes: Uint8Array) {
-  const sum = await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>)
-  return Array.from(new Uint8Array(sum), b => b.toString(16).padStart(2, '0')).join('')
-}
 const json = (data: unknown) => hash(new TextEncoder().encode(JSON.stringify(data)))
 const cache = new WeakMap<Raster | Points, Promise<string>>()
 async function signature(source: Raster | Points) {

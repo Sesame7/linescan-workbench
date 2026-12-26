@@ -1,5 +1,6 @@
 import { decode as decodeTiff } from 'tiff'
-import { decode as decodePng } from 'fast-png'
+import { convertIndexedToRgb, decode as decodePng } from 'fast-png'
+import decodeJPEG from 'jpeg-js/lib/decoder.js'
 import type { Raster, Samples } from './model.ts'
 import { check, shape, mono } from './model.ts'
 import { numeric, npy, portable } from './numeric.ts'
@@ -89,6 +90,11 @@ function tiff(data: ArrayBuffer): Raster {
     note: v.getUint32(end, le) ? '多页 TIFF 仅显示第一页' : undefined,
   }
 }
+// Both PNG and BMP pack the leftmost pixel into the most significant bits.
+function packed(data: ArrayLike<number>, row: number, x: number, bits: number) {
+  const offset = bits * x
+  return (data[row + (offset >>> 3)] >>> (8 - bits - (offset & 7))) & ((1 << bits) - 1)
+}
 function grayBmp(data: ArrayBuffer) {
   const view = new DataView(data)
   check(data.byteLength >= 26 && view.getUint16(0) === 0x424d, 'BMP 文件头无效')
@@ -97,23 +103,54 @@ function grayBmp(data: ArrayBuffer) {
     rows = view.getInt32(22, true),
     h = Math.abs(rows)
   shape(w, h)
-  if (view.getUint16(28, true) !== 8 || view.getUint32(30, true) !== 0) return
+  const bits = view.getUint16(28, true)
+  if (![1, 4, 8].includes(bits) || view.getUint32(30, true) !== 0) return
   const off = view.getUint32(10, true),
     start = 14 + view.getUint32(14, true),
-    stride = Math.ceil(w / 4) * 4
+    stride = Math.ceil((w * bits) / 32) * 4
   check(off + stride * h <= data.byteLength, 'BMP 像素不完整')
-  if (off < start + 1024) return
+  const n = view.getUint32(46, true) || 1 << bits
+  if (n > 1 << bits || off < start + 4 * n) return
   const src = new Uint8Array(data)
-  for (let i = 0; i < 256; i++) {
+  const palette = new Uint8Array(n)
+  let direct = n === 256
+  for (let i = 0; i < n; i++) {
     const j = start + 4 * i
-    if (src[j] !== i || src[j + 1] !== i || src[j + 2] !== i) return
+    if (src[j] !== src[j + 1] || src[j + 1] !== src[j + 2]) return
+    palette[i] = src[j]
+    if (src[j] !== i) direct = false
   }
   const values = new Uint8Array(w * h)
   for (let y = 0; y < h; y++) {
     const pos = off + (rows < 0 ? y : h - 1 - y) * stride
-    values.set(src.subarray(pos, pos + w), y * w)
+    if (direct) values.set(src.subarray(pos, pos + w), y * w)
+    else
+      for (let x = 0; x < w; x++) {
+        const index = packed(src, pos, x, bits)
+        check(index < n, 'BMP 调色板索引超出范围')
+        values[y * w + x] = palette[index]
+      }
   }
-  return mono(values, w, h, 'BMP · 8', 'image')
+  return mono(values, w, h, 'BMP · ' + bits, 'image')
+}
+// Decode in stored orientation on both the command line and the worker.
+// Camera masks and pixel coordinates refer to the stored raster.
+function jpeg(bytes: ArrayBuffer): Raster {
+  const { width, height, data } = decodeJPEG(new Uint8Array(bytes), {
+    useTArray: true,
+    formatAsRGBA: false,
+    tolerantDecoding: false,
+    maxResolutionInMP: 22,
+    maxMemoryUsageInMB: 256,
+  })
+  shape(width, height, 3)
+  check(data.length === width * height * 3, 'JPEG 像素数有误')
+  for (let i = 0; i < data.length; i += 3)
+    if (data[i] !== data[i + 1] || data[i + 1] !== data[i + 2])
+      return { kind: 'raster', width, height, data, channels: 3, mode: 'image', format: 'JPEG · RGB' }
+  const values = new Uint8Array(width * height)
+  for (let k = 0; k < values.length; k++) values[k] = data[3 * k]
+  return mono(values, width, height, 'JPEG · 8', 'image')
 }
 async function browserDecode(data: ArrayBuffer, format: string): Promise<Raster> {
   check(
@@ -140,6 +177,7 @@ async function browserDecode(data: ArrayBuffer, format: string): Promise<Raster>
   }
 }
 export async function decodeImage(data: ArrayBuffer, suffix: string): Promise<Raster> {
+  if (suffix === 'jpg' || suffix === 'jpeg') return jpeg(data)
   if (suffix === 'npy') return npy(data)
   if (suffix === 'pfm' || suffix === 'pgm') return portable(data)
   if (suffix === 'tiff' || suffix === 'tif') return tiff(data)
@@ -151,16 +189,56 @@ export async function decodeImage(data: ArrayBuffer, suffix: string): Promise<Ra
     const h = new DataView(data)
     check(h.byteLength >= 33 && h.getUint32(0) === 0x89504e47, 'PNG 文件头无效')
     shape(h.getUint32(16), h.getUint32(20), h.getUint8(25) === 0 ? 1 : 4)
-    if (h.getUint8(24) >= 8 && h.getUint8(25) !== 3 && h.getUint8(28) === 0) {
-      const {
-        width,
-        height,
-        data: values,
-        channels,
-        depth,
-        transparency,
-      } = decodePng(data, { checkCrc: true })
+    if (h.getUint8(28) === 0) {
+      const png = decodePng(data, { checkCrc: true })
+      const { width, height, data: values, channels, depth, transparency } = png
+      if (png.palette) {
+        const data = convertIndexedToRgb(png)
+        return {
+          kind: 'raster',
+          width,
+          height,
+          data,
+          channels: png.palette[0].length,
+          mode: 'image',
+          format: 'PNG · 调色板',
+        }
+      }
+      if (depth < 8) {
+        const stride = Math.ceil((width * depth) / 8)
+        check(channels === 1 && values.length === stride * height, 'PNG 灰度数据长度异常')
+        const pixels = new Uint8Array(width * height)
+        for (let y = 0; y < height; y++)
+          for (let x = 0; x < width; x++) pixels[y * width + x] = packed(values, y * stride, x, depth)
+        return { ...mono(pixels, width, height, 'PNG · ' + depth, 'image'), invalid: transparency?.[0] }
+      }
       check(values.length === width * height * channels, 'PNG 数据长度异常')
+      if (channels === 3 && transparency?.length === 3) {
+        shape(width, height, 4)
+        const rgba =
+          depth === 16 ? new Uint16Array(width * height * 4) : new Uint8Array(width * height * 4)
+        for (let i = 0, j = 0; i < values.length; i += 3, j += 4) {
+          const red = values[i],
+            green = values[i + 1],
+            blue = values[i + 2]
+          rgba[j] = red
+          rgba[j + 1] = green
+          rgba[j + 2] = blue
+          rgba[j + 3] =
+            red === transparency[0] && green === transparency[1] && blue === transparency[2]
+              ? 0
+              : (1 << depth) - 1
+        }
+        return {
+          kind: 'raster',
+          width,
+          height,
+          data: rgba,
+          channels: 4,
+          mode: 'image',
+          format: 'PNG · ' + depth,
+        }
+      }
       return {
         kind: 'raster',
         width,

@@ -8,6 +8,7 @@ export function surfaceCSV(ds: Dataset, job: SurfaceJob, s: Surface) {
     { scale, settings: t } = job
   const lag = q.channel === 'height' ? t.offset : 0
   const { title, incomplete } = surfaceStatus(s)
+  const o = s.overlap
   const out = [
     row([
       'rank',
@@ -68,6 +69,21 @@ export function surfaceCSV(ds: Dataset, job: SurfaceJob, s: Surface) {
       'overlap_samples',
       'total_samples',
       'workbench_version',
+      ...(o || s.maskIssue
+        ? [
+            'reference_mask',
+            'hit_pixels',
+            'false_positive_pixels',
+            'false_negative_pixels',
+            'true_negative_pixels',
+            'unknown_pixels',
+            'unknown_foreground',
+            'precision',
+            'recall',
+            'iou',
+            'mask_error',
+          ]
+        : []),
     ]),
   ]
   const shared = [
@@ -112,6 +128,21 @@ export function surfaceCSV(ds: Dataset, job: SurfaceJob, s: Surface) {
     m?.pairs,
     m?.total,
     version,
+    ...(o || s.maskIssue
+      ? [
+          ds.annotation,
+          o?.hit,
+          o?.extra,
+          o?.missed,
+          o?.clear,
+          o?.unknown,
+          o?.unknownTarget,
+          o?.precision,
+          o?.recall,
+          o?.iou,
+          s.maskIssue,
+        ]
+      : []),
   ]
   for (const [i, p] of s.spots.entries()) {
     const { col, line, box: b } = p

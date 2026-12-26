@@ -21,6 +21,26 @@ import type { Workspace } from './workspace.ts'
 
 const signed = (n: number) => (n > 0 ? '+' : '') + fmt(n, 4)
 const where = (p: Location) => '行 ' + p.line + ' · 列 ' + p.col
+const percentage = (v?: number) => (v == null ? '—' : fmt(100 * v, 1) + '%')
+const reviewColors = [
+  [0, 0, 0],
+  [34, 199, 153],
+  [255, 159, 28],
+  [220, 73, 151],
+  [144, 152, 162],
+]
+function reviewLayer(s: Surface) {
+  const map = s.overlap!.map
+  return rasterLayer(s.spec.box, (rgba, k, i) => {
+    const code = map[i]
+    if (!code) return
+    const color = reviewColors[code]
+    rgba[k] = color[0]
+    rgba[k + 1] = color[1]
+    rgba[k + 2] = color[2]
+    rgba[k + 3] = code === 4 ? 110 : 230
+  })
+}
 const size = 24
 function surfaceLayer(s: Surface, heat: boolean) {
   const peak = Math.max(Math.abs(s.min), Math.abs(s.max)) || 1
@@ -266,7 +286,7 @@ export class SurfacePanel {
   private report(job: SurfaceJob, s: Surface) {
     this.stop()
     this.done = { job, s }
-    const { spec: q, match: m, spots } = s,
+    const { spec: q, match: m, spots, overlap: o } = s,
       { title, rejected, incomplete, limited } = surfaceStatus(s)
     const style = rejected ? 'over' : incomplete || !limited ? 'warn' : 'ok'
     const body = $('surfaceBody')
@@ -277,6 +297,7 @@ export class SurfacePanel {
       : ''
     const limit = (limited ? '限值 ' : '筛查 ') + fmt(s.threshold, 4) + ' ' + s.unit
     const warnings = [
+      s.maskIssue && esc(s.maskIssue),
       incomplete ? '有效数据不足' : null,
       s.count > spots.length ? '仅列出峰值前 ' + spots.length + ' 处' : null,
     ].filter(Boolean)
@@ -289,7 +310,21 @@ export class SurfacePanel {
      <div class="dCoverage">有效 ${fmt((100 * s.valid) / s.total, 2)}% ${s.firstMissing ? `<button id="dGap" title="${where(s.firstMissing)}">定位缺测</button>` : ''}</div>
      ${warnings.length ? `<p class="dWarning">${warnings.join(' · ')}</p>` : ''}
     </div>
-    <div class="sTabs"><button data-layer="spots">标记</button><button data-layer="heat">偏差图</button><button data-layer="off">原图</button></div>
+    <div class="sTabs"><button data-layer="spots">标记</button><button data-layer="heat">偏差图</button>${o ? '<button data-layer="compare" title="对照参考掩膜">核对</button>' : ''}<button data-layer="off">原图</button></div>
+    ${
+      o
+        ? `<div id="overlapReport" hidden><div class="sStats">
+      <div>精确率<b>${percentage(o.precision)}</b></div><div>召回率<b>${percentage(o.recall)}</b></div><div>交并比<b>${percentage(o.iou)}</b></div>
+      </div><div id="scoreKey">${['命中', '误报', '漏检']
+        .map((name, i) => {
+          const count = [o.hit, o.extra, o.missed][i]
+          return `<button data-match="${i + 1}" ${count ? '' : 'disabled'} title="${name}像素 · ${comma(count)}"><i style="background:rgb(${reviewColors[i + 1].join(',')})"></i>${name} ${comma(count)}</button>`
+        })
+        .join(
+          '',
+        )}</div>${o.unknown ? `<div class="dCoverage">未比较 ${comma(o.unknown)} px · 其中参考前景 ${comma(o.unknownTarget)} px</div>` : ''}</div>`
+        : ''
+    }
     <div class="dScale"><span>负偏差</span><i></i><span>正偏差</span></div>
     <div id="dList"></div>
     <div id="dAt" hidden></div>
@@ -322,14 +357,35 @@ export class SurfacePanel {
         ['剔除小区', comma(s.small) + ' px'],
         ['可比较', comma(s.valid) + ' / ' + comma(s.total)],
         ['最低有效率', q.minValid + '%'],
+        ...(o
+          ? [
+              ['参考掩膜', this.ws.ds.annotation!],
+              ['核对范围', '选区内可比较像素'],
+              ['正确背景', comma(o.clear) + ' px'],
+            ]
+          : []),
         ...(m?.score != null ? [['匹配采样', m.pairs + ' / ' + m.total]] : []),
       ]
       dl.innerHTML = details.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')
       dl.scrollIntoView({ block: 'nearest' })
     }
     const layers = all('[data-layer]', body)
+    for (const b of all('[data-match]', body))
+      b.onclick = () => {
+        const i = o!.map.indexOf(Number(b.dataset.match))
+        const width = q.box.right - q.box.left
+        if (i >= 0) {
+          this.selected = -1
+          this.jump({ line: q.box.top + Math.floor(i / width), col: q.box.left + (i % width) })
+          this.at(s)
+        }
+      }
     const draw = (mode: string) => {
-      const paint = mode === 'off' ? undefined : surfaceLayer(s, mode === 'heat')
+      const compare = mode === 'compare'
+      const paint =
+        mode === 'off' ? undefined : compare ? reviewLayer(s) : surfaceLayer(s, mode === 'heat')
+      if (o) $('overlapReport').hidden = !compare
+      body.querySelector<HTMLElement>('.dScale')!.hidden = compare || mode === 'off'
       for (const el of layers) pressed(el, el.dataset.layer === mode)
       this.grid.overlays.paint = paint
         ? (ctx, v, channel) => {

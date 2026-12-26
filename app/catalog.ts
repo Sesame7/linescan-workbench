@@ -25,6 +25,7 @@ export interface Slot {
   x?: RecordFile
 }
 export interface Entry {
+  annotation?: RecordFile
   cut?: Cut
   timing?: RecordFile
   info: Group
@@ -127,6 +128,36 @@ function inferKind(file: RecordFile): Kind {
         ? 'height'
         : 'image'
 }
+/** A mask is never a negative example just because its companion is missing.
+ * Consume only unambiguous one-to-one pairs with an explicit naming convention. */
+function matchMasks(files: RecordFile[]) {
+  const groups = new Map<string, { images: RecordFile[]; masks: RecordFile[] }>()
+  for (const file of files) {
+    if (!/^(bmp|png|pgm|tiff?|jpe?g|webp)$/.test(ext(file.path))) continue
+    const path = file.path.toLowerCase(),
+      dir = parent(path)
+    const base = leaf(path).slice(0, -ext(path).length - 1)
+    const suffix = /_(?:mask|label)$/
+    const maskDir = /^(?:masks|labels)$/.test(leaf(dir))
+    const ground = /^(?:(.*)\/)?ground_truth\/([^/]+)$/.exec(dir)
+    const mask = maskDir || ground || suffix.test(base)
+    if (mask && /^(jpe?g|webp)$/.test(ext(path))) continue
+    const folder = ground
+      ? [ground[1], 'test', ground[2]].filter(Boolean).join('/')
+      : maskDir
+        ? [parent(dir), 'images'].filter(Boolean).join('/')
+        : dir
+    const key = folder + '/' + base.replace(suffix, '')
+    const found = groups.get(key) ?? { images: [], masks: [] }
+    if (mask) found.masks.push(file)
+    else found.images.push(file)
+    groups.set(key, found)
+  }
+  const pairs = new Map<RecordFile, RecordFile>()
+  for (const { images, masks } of groups.values())
+    if (images.length === 1 && masks.length === 1) pairs.set(images[0], masks[0])
+  return pairs
+}
 export function groupFiles(files: RecordFile[]) {
   const pending = new Map<
     string,
@@ -152,7 +183,21 @@ export function groupFiles(files: RecordFile[]) {
   const pairKeys = new Map<string, string>()
   for (const { meta } of parsed)
     if (meta.base && meta.channel === 'height') pairKeys.set(meta.base, meta.key)
+  const masks = matchMasks(files)
+  for (const { file, meta } of parsed)
+    if (meta.channel !== 'image' || (meta.base && pairKeys.has(meta.base))) masks.delete(file)
+  const attached = new Set(masks.values())
   for (const { file, meta } of parsed) {
+    if (attached.has(file)) continue
+    if (masks.has(file)) {
+      pending.set('annotated:' + file.key, {
+        label: leaf(file.path),
+        path: parent(file.path),
+        explicit: false,
+        map: new Map([[1, { number: 1, image: file }]]),
+      })
+      continue
+    }
     const { label, path, id, channel, explicit } = meta
     // A plain numbered intensity image may accompany matching 001_R / 001_X files.
     const key = (meta.base && pairKeys.get(meta.base)) || meta.key
@@ -195,7 +240,13 @@ export function groupFiles(files: RecordFile[]) {
     }
     if (RAW.test(ext(all[0].path))) info.rawBytes = all[0].size
     if (all.length === 1 && ext(all[0].path) === 'npy') info.array = true
-    entries.push({ info, slots, explicit })
+    const annotation = masks.get(all[0])
+    if (annotation) {
+      info.annotation = leaf(annotation.path)
+      info.files++
+      info.size += annotation.size
+    }
+    entries.push({ info, slots, explicit, annotation })
   }
   for (const { label, path, explicit, map } of pending.values()) {
     const slots = Array.from(map.values()).sort((a, b) => a.number - b.number)

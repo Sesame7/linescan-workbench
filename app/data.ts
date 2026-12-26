@@ -1,3 +1,4 @@
+import { sha256 } from './digest.ts'
 import {
   LRU,
   check,
@@ -134,6 +135,12 @@ export class Engine {
   get timing() {
     return this.entries[this.active.id]?.timing
   }
+  get annotation() {
+    return this.entries[this.active.id]?.annotation
+  }
+  get annotatedImage() {
+    return this.annotation ? this.entries[this.active.id]?.slots[0].image : undefined
+  }
   private gauge = false
   private entries: Entry[] = []
   private rasters = new LRU<Raster>(256 * 1024 * 1024)
@@ -193,15 +200,13 @@ export class Engine {
         s => s.height?.size === 15570646 && /^\d+_R\.tiff$/i.test(leaf(s.height.path)),
       )
       if (!r?.height) return ''
-      const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', await r.height.read()))
-      const hash = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
+      const hash = await sha256(await r.height.read())
       const [dir, frame] = this.ranges[hash] ?? []
       return frame === String(r.number) && (dir === 'out' || dir === 'in') ? dir : ''
     }
     if (!img || img.size !== 3892278 || !globalThis.crypto?.subtle) return ''
     const [direction, hash] = this.signatures[leaf(img.path)]
-    const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', await img.read()))
-    const actual = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
+    const actual = await sha256(await img.read())
     return hash === actual && (direction === 'out' || direction === 'in') ? direction : ''
   }
   private async get(file: RecordFile): Promise<Decoded> {
@@ -309,7 +314,7 @@ export class Engine {
       solo,
       textMode: mode,
       cropped: crop,
-      usedFiles: usedFiles + Number(!!entry.timing),
+      usedFiles: usedFiles + Number(!!entry.timing) + Number(!!entry.annotation),
       streamLines,
     }
     this.points = undefined
