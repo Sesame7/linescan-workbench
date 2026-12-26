@@ -2,6 +2,7 @@ import { recordAt, version, type Dataset, type Options, type Cloud, type Bounds 
 import type { Processed } from './processing.ts'
 import type { Refinement } from './refinement.ts'
 import type { Preview } from './process-view.ts'
+import { evaluateParts } from './part-rule.ts'
 
 export interface OutputContext {
   ds: Dataset
@@ -131,6 +132,9 @@ export function partsCSV(
       'other_fragments',
       'missing_lines',
     )
+  const g = evaluateParts(r, c.step, refined)
+  if (g)
+    header.push('metric', 'lower_limit', 'upper_limit', 'measured', 'outside_limit', 'verdict', 'review')
   const rows = r.parts.map(preview => {
     const raw = refined?.get(preview.id)
     const p = raw?.part ?? preview,
@@ -180,6 +184,19 @@ export function partsCSV(
           ]
         : []),
     ]
+    if (g && r.rule) {
+      const count = r.rule.metric === 'count'
+      const v = g.values[count ? 0 : p.id - 1]
+      shared.push(
+        r.rule.metric,
+        r.rule.low,
+        r.rule.high,
+        Number.isFinite(v) ? v : null,
+        Number(g.failed.includes(count ? 0 : p.id)),
+        g.verdict,
+        g.incomplete,
+      )
+    }
     const a = p.source,
       peak = p.peak,
       line = raw?.peak.line ?? c.origin?.[2 * peak + 1]

@@ -186,6 +186,7 @@ export async function compare(
   check(id !== current.id, '当前数据已是基准组')
   const ref = await engine.select({
     id,
+    solo: current.solo,
     raw: current.raw,
     mode: current.textMode,
     interpret: current.canReinterpret ? channel : undefined,

@@ -141,7 +141,7 @@ export class SurfacePanel {
     if (this.task) this.edit(this.draft!)
     else this.close(true)
   }
-  open(spec?: SurfaceSpec, run = false) {
+  open(spec?: SurfaceSpec, run = false, locate = false) {
     if (!this.available) return
     closeMenu()
     closeDrawer()
@@ -169,7 +169,14 @@ export class SurfacePanel {
     $('workspace').classList.add('sweeping')
     $('surface').hidden = false
     this.edit(spec)
-    if (run) void this.run()
+    if (run)
+      void this.run().then(() => {
+        if (locate && this.done) {
+          if (this.done.s.spots.length)
+            document.querySelector<HTMLButtonElement>('[data-spot="0"]')?.click()
+          else $('dGap')?.click()
+        }
+      })
   }
   private calibrate() {
     try {

@@ -1,0 +1,242 @@
+{
+  "schema": "linescan-workbench/suite-1",
+  "version": "0.6.0",
+  "name": "带材检测",
+  "tasks": [
+    {
+      "name": "带材宽度",
+      "plan": {
+        "schema": "linescan-workbench/plan-2",
+        "version": "0.6.0",
+        "input": {
+          "cols": 288,
+          "image": "PGM · 8",
+          "height": "PFM · 32F",
+          "rgb": false,
+          "paired": false,
+          "axis": false,
+          "points": null,
+          "ordinate": null,
+          "preset": "strip",
+          "raw": null
+        },
+        "settings": {
+          "reverse": false,
+          "scan": true,
+          "offset": 0,
+          "pitch": 1,
+          "step": 1,
+          "floor": null,
+          "ceiling": null,
+          "missing": null
+        },
+        "scale": {
+          "column": 0.1,
+          "pitch": 0.1,
+          "z": 0.1
+        },
+        "allLines": true,
+        "action": {
+          "kind": "series",
+          "spec": {
+            "start": 0,
+            "end": 768,
+            "channel": "image",
+            "tool": "edges",
+            "pins": [
+              39,
+              248
+            ],
+            "edges": {
+              "polarity": "light",
+              "level": 110,
+              "contrast": 120
+            }
+          },
+          "rule": {
+            "metric": "width",
+            "low": 15.9,
+            "high": 16.1,
+            "consecutive": 4,
+            "minValid": 100
+          }
+        },
+        "unit": "mm"
+      }
+    },
+    {
+      "name": "槽宽跟踪",
+      "plan": {
+        "schema": "linescan-workbench/plan-2",
+        "version": "0.6.0",
+        "input": {
+          "cols": 288,
+          "image": "PGM · 8",
+          "height": "PFM · 32F",
+          "rgb": false,
+          "paired": false,
+          "axis": false,
+          "points": null,
+          "ordinate": null,
+          "preset": "strip",
+          "raw": null
+        },
+        "settings": {
+          "reverse": false,
+          "scan": true,
+          "offset": 0,
+          "pitch": 1,
+          "step": 1,
+          "floor": null,
+          "ceiling": null,
+          "missing": null
+        },
+        "scale": {
+          "column": 0.1,
+          "pitch": 0.1,
+          "z": 0.1
+        },
+        "allLines": true,
+        "action": {
+          "kind": "series",
+          "spec": {
+            "start": 0,
+            "end": 768,
+            "channel": "height",
+            "tool": "groove",
+            "pins": [
+              115,
+              173
+            ],
+            "tracking": {
+              "radius": 16,
+              "minimum": 0.9,
+              "pattern": [
+                0.14819779,
+                0.14819779,
+                0.14819779,
+                0.14819779,
+                0.14819779,
+                0.14819779,
+                0.14819779,
+                0.14819779,
+                0.14819779,
+                0.14819779,
+                0.14819779,
+                0.14819779,
+                0.07988787,
+                0.01157795,
+                -0.05673197,
+                -0.12504188,
+                -0.12504188,
+                -0.12504188,
+                -0.12504188,
+                -0.12504188,
+                -0.12504188,
+                -0.12504188,
+                -0.12504188,
+                -0.12504188,
+                -0.12504188,
+                -0.12504188,
+                -0.12504188,
+                -0.12504188,
+                -0.12504188,
+                -0.12504188,
+                -0.12504188,
+                -0.12504188,
+                -0.12504188,
+                -0.12504188,
+                -0.12504188,
+                -0.12504188,
+                -0.12504188,
+                -0.12504188,
+                -0.12504188,
+                -0.12504188,
+                -0.12504188,
+                -0.12504188,
+                -0.12504188,
+                -0.12504188,
+                -0.05673197,
+                0.01157795,
+                0.07988787,
+                0.14819779,
+                0.14819779,
+                0.14819779,
+                0.14819779,
+                0.14819779,
+                0.14819779,
+                0.14819779,
+                0.14819779,
+                0.14819779,
+                0.14819779,
+                0.14819779,
+                0.14819779
+              ]
+            }
+          },
+          "rule": {
+            "metric": "width",
+            "low": 3.19,
+            "high": 3.21,
+            "consecutive": 3,
+            "minValid": 100
+          }
+        },
+        "unit": "mm"
+      }
+    },
+    {
+      "name": "平坦区偏差",
+      "plan": {
+        "schema": "linescan-workbench/plan-2",
+        "version": "0.6.0",
+        "input": {
+          "cols": 288,
+          "image": "PGM · 8",
+          "height": "PFM · 32F",
+          "rgb": false,
+          "paired": false,
+          "axis": false,
+          "points": null,
+          "ordinate": null,
+          "preset": "strip",
+          "raw": null
+        },
+        "settings": {
+          "reverse": false,
+          "scan": true,
+          "offset": 0,
+          "pitch": 1,
+          "step": 1,
+          "floor": null,
+          "ceiling": null,
+          "missing": null
+        },
+        "scale": {
+          "column": 0.1,
+          "pitch": 0.1,
+          "z": 0.1
+        },
+        "allLines": true,
+        "action": {
+          "kind": "surface",
+          "spec": {
+            "box": {
+              "left": 84,
+              "right": 112,
+              "top": 0,
+              "bottom": 768
+            },
+            "channel": "height",
+            "baseline": "profile",
+            "sign": "both",
+            "tolerance": 0.5,
+            "minimum": 5,
+            "minValid": 100
+          }
+        },
+        "unit": "mm"
+      }
+    }
+  ]
+}

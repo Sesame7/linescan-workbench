@@ -12,6 +12,7 @@ import { grille, BANDS } from '../app/analysis.ts'
 import { exerciseTools } from './tools-browser.mjs'
 import { exerciseSeries } from './series-browser.mjs'
 import { exerciseAdvanced } from './advanced-browser.mjs'
+import { exerciseBatch } from './batch-browser.mjs'
 import { exerciseProcessing, csvRows } from './process-browser.mjs'
 
 const work = resolve('work/browser')
@@ -130,6 +131,10 @@ try {
         '#surfaceBody',
         '#surfaceForm',
         '#dList',
+        '#batchDialog',
+        '#batchMain',
+        '#batchGroups',
+        '#batchItems',
         '#sList',
         '#processing',
         '#processBody',
@@ -420,6 +425,7 @@ try {
     photograph,
   })
   await exerciseAdvanced(page, { click, waitText, size, save, visible, content, photograph, settle })
+  await exerciseBatch(page, { click, visible, waitText, size, photograph, save, content })
   if (process.argv.includes('--sample')) {
     page.setDefaultTimeout(45000)
     const waitImage = async (full = false) => {

@@ -1,0 +1,163 @@
+import { openAsBlob } from 'node:fs'
+import { mkdir, readdir, lstat, readFile, writeFile } from 'node:fs/promises'
+import { basename, dirname, join, resolve } from 'node:path'
+import { parseArgs } from 'node:util'
+import { Engine } from '../app/data.ts'
+import { check, message, version } from '../app/model.ts'
+import {
+  firstLayout,
+  targetsFor,
+  unpack,
+  execute,
+  decision,
+  statusText,
+  detailBudget,
+} from '../app/suite.ts'
+import { runGroup } from '../app/batch.ts'
+import { archive, historyText, reportHTML, summaryCSV, readHistory } from '../app/batch-output.ts'
+
+const usage = `LineScan Workbench ${version}
+  node LineScan-CLI.mjs --list <file or directory> [...]
+  node LineScan-CLI.mjs --plan item.lsw.json --out <new directory> <input> [...]
+  node LineScan-CLI.mjs --sample strip --plan strip.lsw.json --out run-01
+
+  --group N       One-based group number, repeatable
+  --frames        Check each frame of a single selected group
+  --sample NAME   strip, reference or gauge
+  --mode MODE     auto, matrix, xz or xyz (text data)
+  --interpret AS  image or height (single channel)
+  --full          Include uncropped frames
+  --history FILE  Compare with an earlier run.json
+  --compact       Skip per-check CSVs and the ZIP
+  --strict        Exit 2 for excursions, 3 for review or ungraded results
+  --help          Display this help
+`
+async function sources(paths) {
+  const files = []
+  async function add(name, path) {
+    const s = await lstat(name)
+    if (s.isDirectory()) {
+      const entries = await readdir(name, { withFileTypes: true })
+      for (const f of entries) {
+        if (
+          f.isSymbolicLink() ||
+          f.name.startsWith('.') ||
+          ['__MACOSX', 'node_modules'].includes(f.name)
+        )
+          continue
+        await add(join(name, f.name), path + '/' + f.name)
+      }
+    } else if (s.isFile()) {
+      check(files.length < 30000, '最多一次打开 30000 个文件')
+      files.push({
+        path,
+        file: new File([await openAsBlob(name)], basename(name), { lastModified: s.mtimeMs }),
+      })
+    }
+  }
+  for (const p of paths) await add(resolve(p), basename(resolve(p)) || 'data')
+  return files
+}
+async function readSmall(path, limit) {
+  const s = await lstat(path)
+  check(s.isFile() && s.size <= limit, '方案或历史文件无效或过大')
+  return readFile(path, 'utf8')
+}
+const options = Object.fromEntries([
+  ...['plan', 'sample', 'mode', 'interpret', 'out', 'history'].map(k => [k, { type: 'string' }]),
+  ...['list', 'help', 'frames', 'full', 'compact', 'strict'].map(k => [k, { type: 'boolean' }]),
+  ['group', { type: 'string', multiple: true }],
+])
+export async function cli({ signatures, alignment, ranges }, args = process.argv.slice(2)) {
+  try {
+    const { values: q, positionals: paths } = parseArgs({ args, options, allowPositionals: true })
+    if (q.help || !args.length) {
+      console.log(usage)
+      return
+    }
+    check(q.list || (q.plan && q.out), '请选择方案与新输出目录，使用 --help 查看用法')
+    check(!q.mode || ['auto', 'matrix', 'xz', 'xyz'].includes(q.mode), '无效的表格格式')
+    check(!q.interpret || ['image', 'height'].includes(q.interpret), '无效的通道')
+    check(
+      q.sample ? ['strip', 'reference', 'gauge'].includes(q.sample) && !paths.length : paths.length,
+      '请指定输入数据或一组内置样件',
+    )
+    const engine = new Engine(signatures, alignment, ranges)
+    const items = q.sample ? [] : await sources(paths)
+    const index = await engine.index(
+      items,
+      false,
+      q.sample === 'reference',
+      q.sample === 'gauge',
+      q.sample === 'strip',
+    )
+    if (q.list) {
+      for (const g of index.groups) console.log([g.id + 1, g.name, g.kind, g.files].join('\t'))
+      console.log('忽略 ' + index.skipped + ' 个文件')
+      return
+    }
+    const chosen = new Set((q.group ?? []).map(v => Number(v) - 1))
+    for (const n of chosen) check(Number.isInteger(n) && index.groups[n], '组号超出范围')
+    const text = await readSmall(q.plan, 512 * 1024)
+    const groups = index.groups.filter(g => !chosen.size || chosen.has(g.id))
+    check(!q.frames || groups.length === 1, '逐帧模式请用 --group 指定一组数据')
+    const targets = groups.map(g => {
+      const args = { id: g.id, mode: q.mode, interpret: q.interpret, full: !!q.full }
+      if (g.rawBytes)
+        try {
+          args.raw = firstLayout(text, g.rawBytes)
+        } catch {}
+      return { name: g.name, args }
+    })
+    let suite, first, error
+    for (const t of targets)
+      try {
+        const e = await engine.select(t.args)
+        suite = unpack(text, e.active)
+        first = e.active
+        break
+      } catch (err) {
+        error ??= err
+      }
+    if (!suite) throw error ?? new Error('没有兼容的数据')
+    const list = q.frames ? targetsFor(first, index, targets[0].args, 'frames', new Set()) : targets
+    const run = await execute(
+      suite,
+      list,
+      async job => {
+        const group = await runGroup(engine, job)
+        console.log(group.name + '　' + statusText[decision(group.items)])
+        for (const item of group.items) if (item.status === 'error') console.error('  ' + item.note)
+        return group
+      },
+      () => {},
+      q.compact ? 0 : detailBudget,
+    )
+    const old = q.history ? readHistory(run, await readSmall(q.history, 64 * 1024 * 1024)) : undefined
+    const dir = resolve(q.out)
+    await mkdir(dirname(dir), { recursive: true })
+    await mkdir(dir)
+    const save = async (name, body) =>
+      writeFile(
+        join(dir, name),
+        body instanceof Blob ? new Uint8Array(await body.arrayBuffer()) : body,
+        { flag: 'wx' },
+      )
+    await save('report.html', reportHTML(run, old))
+    await save('summary.csv', summaryCSV(run, old))
+    await save('run.json', historyText(run))
+    if (!q.compact) await save('report.zip', await archive(run, old))
+    console.log(dir)
+    const statuses = run.groups.flatMap(g => g.items.map(item => item.status))
+    if (statuses.includes('error')) process.exitCode = 1
+    else if (q.strict && statuses.includes('over')) process.exitCode = 2
+    else if (
+      q.strict &&
+      (statuses.includes('review') || statuses.includes('info') || statuses.every(s => s === 'skip'))
+    )
+      process.exitCode = 3
+  } catch (e) {
+    console.error(message(e))
+    process.exitCode = 1
+  }
+}

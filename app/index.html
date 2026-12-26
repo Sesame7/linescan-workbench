@@ -277,6 +277,9 @@
       <button data-open="folder"><i data-i="folders"></i>打开文件夹</button>
       <button data-open="file"><i data-i="file"></i>选择文件</button>
       <button id="loadPlan" class="active-only"><i data-i="inspect"></i>载入检测方案</button>
+      <button id="batchOpen" class="active-only" title="批量检测 (A)">
+        <i data-i="layers"></i>批量检测
+      </button>
       <button data-open="demo" class="active-only"><i data-i="sample"></i>查看示例</button>
       <button data-open="reference"><i data-i="ruler"></i>模拟样件</button>
       <button data-open="gauge"><i data-i="cloud"></i>倾斜样件</button>
@@ -305,6 +308,7 @@
     </div>
     <dialog id="rawDialog" aria-label="读取 RAW"></dialog>
     <dialog id="planDialog" aria-label="载入检测方案"></dialog>
+    <dialog id="batchDialog" aria-label="批量检测"></dialog>
     <div id="loading" hidden role="status">
       <div><i class="spinner"></i><span></span><button id="cancel">取消</button></div>
     </div>

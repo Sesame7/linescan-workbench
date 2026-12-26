@@ -13,6 +13,7 @@ if (createHash('sha256').update(data).digest('hex') !== demo.sha256)
   throw Error('Example checksum failed')
 const define = {
   __WORKBENCH_VERSION__: JSON.stringify(version),
+  __STRIP_SUITE__: JSON.stringify(await read('docs/plans/strip.lsw.json')),
   __ALIGNMENT__: JSON.stringify(alignment),
   __LR_SIGNATURES__: JSON.stringify(signatures),
   __LR_RANGES__: JSON.stringify(ranges),
@@ -39,7 +40,9 @@ const [app, worker] = await Promise.all([bundle('main'), bundle('worker')])
 const styles = await transform(
   (
     await Promise.all(
-      ['style', 'controls', 'tools', 'process', 'series'].map(name => read('app/' + name + '.css')),
+      ['style', 'controls', 'tools', 'process', 'series', 'batch'].map(name =>
+        read('app/' + name + '.css'),
+      ),
     )
   ).join('\n'),
   {
@@ -73,6 +76,31 @@ const html = layout.replace(/@@([A-Z]+)@@/g, (_, name) => {
 const dest = 'dist/LineScan-Workbench.html'
 await mkdir('dist', { recursive: true })
 await writeFile(dest, html)
-const digest = createHash('sha256').update(html).digest('hex')
-await writeFile('dist/SHA256SUMS.txt', digest + '  LineScan-Workbench.html\n')
-console.log(dest, (Buffer.byteLength(html) / 1e6).toFixed(2) + ' MB', digest)
+const tool = 'dist/LineScan-CLI.mjs'
+const cli = await build({
+  stdin: {
+    contents: `import {cli} from './scripts/cli.mjs';await cli({signatures:__LR_SIGNATURES__,alignment:__ALIGNMENT__,ranges:__LR_RANGES__})`,
+    resolveDir: process.cwd(),
+  },
+  platform: 'node',
+  bundle: true,
+  write: false,
+  minify: !debug,
+  format: 'esm',
+  target: 'node22',
+  charset: 'utf8',
+  legalComments: 'none',
+  define,
+})
+const program =
+  cli.outputFiles[0].text + '\n/*\n' + licenses.join('\n').replaceAll('*/', '* /') + '\n*/\n'
+await writeFile(tool, program)
+const sums = [
+  [dest, html],
+  [tool, program],
+].map(([path, body]) => {
+  const digest = createHash('sha256').update(body).digest('hex')
+  console.log(path, (Buffer.byteLength(body) / 1e6).toFixed(2) + ' MB', digest)
+  return digest + '  ' + path.slice(5) + '\n'
+})
+await writeFile('dist/SHA256SUMS.txt', sums.join(''))

@@ -22,6 +22,7 @@ import { paintMarks } from './marks.ts'
 import { fitPlane } from './geometry.ts'
 import { traceOverlay, framePart, sourceOverlay } from './trace.ts'
 import { refineJob, originalMembers, type Refinement } from './refinement.ts'
+import { dimensions, evaluateParts } from './part-rule.ts'
 
 const percent = (x: number) => fmt(x * 100, 1) + '%'
 const tool = (id: string, title: string, svg: string) =>
@@ -176,6 +177,7 @@ export class Processing {
           radius: null,
           offset: null,
           fixed: undefined,
+          rule: undefined,
         }
         this.invalidate()
         this.params = q
@@ -224,6 +226,7 @@ export class Processing {
         radius: null,
         offset: null,
         fixed: undefined,
+        rule: undefined,
       }
     }
     if (!this.scene.generating) this.ready()
@@ -467,12 +470,18 @@ export class Processing {
     const partial = r.omitted
       ? `<p class="partNote">另有 ${comma(r.omitted)} 个区域超出显示和导出上限。</p>`
       : ''
+    const g = evaluateParts(r, this.scene.source!.step, this.refined)
+    const review =
+      g && r.rule
+        ? `<div class="processLine" id="partVerdict"><span>${dimensions[r.rule.metric]} · ${r.rule.low ?? '不限'} – ${r.rule.high ?? '不限'} ${g.unit}</span>
+      <button id="partIssue" class="${g.incomplete ? 'warn' : g.failed.length ? 'over' : 'ok'}" ${g.failed[0] ? '' : 'disabled'}>${g.incomplete || g.verdict}${g.failed.length && r.rule.metric !== 'count' ? ' · ' + g.failed.length : ''}</button></div>`
+        : ''
     $('processBody').innerHTML = `<div class="processSummary">
       <div id="stageTabs" role="group" aria-label="查看处理阶段">${tabs}</div>
       <div class="processLine">${r.removed ? `<button id="inspectNoise" aria-pressed="${this.stage === 'rejects'}" title="查看剔除点" aria-label="查看剔除点">剔除 ${comma(r.removed)} 点 ${icon('eye')}</button>` : '<span>' + (r.settings.neighbors ? '剔除 0 点' : '未启用去噪') + '</span>'}<button id="processOptions" title="调整处理参数">${icon('tune')}参数</button></div>
       <div class="processLine" ${objects ? 'hidden' : ''}><span id="planeSummary" title="倾角与基准内点比例">${level} ${base}</span><button id="pickDatum" title="在去噪点云中选取基准点">${icon('locate')}取点</button></div>
       ${note ? `<p class="partNote">${note}</p>` : ''}
-    </div>${partial}
+    ${review}</div>${partial}
     ${
       r.parts.length
         ? `<div class="partHeader"><span>区域 · ${comma(r.parts.length)}</span><span>长 × 宽</span><span>${d ? 'ΔH' : 'Z 跨度'}</span></div>
@@ -489,6 +498,12 @@ export class Processing {
         this.present()
       }
     $('processOptions').onclick = () => this.configure()
+    if (g?.failed[0]) {
+      $('partIssue').onclick = () => {
+        const id = g.failed[(g.failed.indexOf(this.selected) + 1) % g.failed.length]
+        this.select(id)
+      }
+    }
     $('pickDatum').onclick = () => this.beginPicks()
     if ($('inspectNoise'))
       $('inspectNoise').onclick = () => {

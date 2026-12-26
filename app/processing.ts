@@ -1,10 +1,12 @@
 import { check } from './model.ts'
+import { checkedPartRule, type PartRule } from './part-rule.ts'
 import type { Axes } from './scale.ts'
 import type { Part } from './footprint.ts'
 import { Neighborhood } from './neighbors.ts'
 import { referencePlane, level, type Datum } from './datum.ts'
 import { partition, type Direction, type Link, type ScanGrid, type Split } from './partition.ts'
 export interface Parameters {
+  rule?: PartRule
   fixed?: import('./geometry.ts').Plane
   neighbors: number
   search: number | null
@@ -37,6 +39,7 @@ export interface Job {
   datum?: Datum
 }
 export interface Processed {
+  rule?: PartRule
   /** Full array in leveled coordinates, or calibrated XYZ if no datum. Indices match input. */
   xyz: Float64Array
   labels: Int32Array
@@ -62,6 +65,7 @@ function validate({ xyz, grid, axes, params: q }: Job) {
   checkParameters(q)
 }
 export function checkParameters(q: Parameters) {
+  if (q.rule !== undefined) checkedPartRule(q.rule, q.direction === 'objects')
   check(
     ['both', 'positive', 'negative', 'objects'].includes(q.direction) &&
       ['space', 'projection', 'grid'].includes(q.link),
@@ -165,5 +169,15 @@ export async function processPoints(
       ? await partition(p, labels, settings, grid, t => step(62 + t * 37))
       : { parts: [], suppressed: 0, omitted: 0, candidate: 0 }
   await step(100, true)
-  return { xyz: p, labels, axes, spacing, settings, datum, removed: n - count, ...found }
+  return {
+    xyz: p,
+    labels,
+    axes,
+    spacing,
+    settings,
+    datum,
+    ...(q.rule ? { rule: q.rule } : {}),
+    removed: n - count,
+    ...found,
+  }
 }

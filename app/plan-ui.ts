@@ -6,13 +6,9 @@ import { makePlan, readPlan, type Plan, type PlanAction } from './plan.ts'
 import { closeDrawer, closeMenu } from './shell.ts'
 import type { Workspace } from './workspace.ts'
 import { references, signs } from './surface.ts'
+import { dimensions } from './part-rule.ts'
 
-export const names = {
-  series: '连续测量',
-  inspection: '采集检查',
-  processing: '点云处理',
-  surface: '表面偏差',
-}
+import { names } from './suite.ts'
 export function currentPlan(ws: Workspace) {
   let action: PlanAction
   if (ws.series.active) action = { kind: 'series', ...ws.series.selection() }
@@ -102,6 +98,8 @@ function summary(ws: Workspace, p: Plan) {
       )
     else pairs.push(['范围', '全部'])
     pairs.push(['分区', directions[q.direction]], ['单位', p.unit])
+    if (q.rule)
+      pairs.push([dimensions[q.rule.metric], [q.rule.low ?? '不限', q.rule.high ?? '不限'].join(' – ')])
     if (q.direction !== 'objects')
       pairs.push(
         ['基准', q.fixed ? '固定基准面' : '自动拟合'],
@@ -120,7 +118,7 @@ function summary(ws: Workspace, p: Plan) {
   pairs.push(['标定', scale ? scale + ' mm' : '无'])
   return pairs.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')
 }
-export function applyPlan(ws: Workspace, plan: Plan) {
+export function applyPlan(ws: Workspace, plan: Plan, locate?: number) {
   ws.series.close()
   ws.surface.close()
   ws.process.clearTrace()
@@ -135,8 +133,8 @@ export function applyPlan(ws: Workspace, plan: Plan) {
     ws.setMode(ws.settings.height ? (ws.settings.image ? 'compare' : 'height') : 'image')
   }
   ws.apply()
-  if (a.kind === 'series') ws.series.open({ spec: a.spec, rule: a.rule }, true)
-  else if (a.kind === 'surface') ws.surface.open(a.spec, true)
+  if (a.kind === 'series') ws.series.open({ spec: a.spec, rule: a.rule }, true, locate)
+  else if (a.kind === 'surface') ws.surface.open(a.spec, true, locate !== undefined)
   else if (a.kind === 'inspection') ws.review.load(a.criteria)
   else ws.process.load(a.params, a.area)
 }

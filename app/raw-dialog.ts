@@ -2,7 +2,7 @@ import { $, input, btn, fmt, comma, esc, bytes } from './ui.ts'
 import { dimensions, type Layout } from './raw.ts'
 import { canceled } from './client.ts'
 import { message, type Group } from './model.ts'
-import { rawLayout, planText } from './plan.ts'
+import { firstLayout as rawLayout, recipeText as planText } from './suite.ts'
 
 export function rawDialog(
   group: Group,

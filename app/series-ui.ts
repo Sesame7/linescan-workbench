@@ -152,7 +152,7 @@ export class SeriesPanel {
       !!this.ws.ds.reference && this.ws.mode !== 'image' && column === 0.1 && pitch === 0.1 && z === 0.1
     )
   }
-  open(choice?: Selection, run = false) {
+  open(choice?: Selection, run = false, locate?: number) {
     if (!this.available) return
     closeDrawer()
     closeMenu()
@@ -199,9 +199,9 @@ export class SeriesPanel {
     $('series').hidden = false
     measure.useSource(choice.spec.channel)
     const { start, end } = choice.spec
-    const line = current ?? grid.overlays.line ?? 0
+    const line = locate ?? current ?? grid.overlays.line ?? 0
     const target = line >= start && line < end ? line : Math.floor((start + end) / 2)
-    this.go(target)
+    this.go(target, locate !== undefined)
     if (run) void this.run()
     else this.edit(this.draft)
   }

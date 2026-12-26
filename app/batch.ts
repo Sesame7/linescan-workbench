@@ -1,0 +1,220 @@
+import { check, lineCount, message, recordAt, type Dataset, type Options } from './model.ts'
+import type { Engine } from './data.ts'
+import { readPlan, type Plan } from './plan.ts'
+import { sweep } from './sweep.ts'
+import { grade, interval, INVALID, type Grade } from './series.ts'
+import { seriesCSV } from './series-output.ts'
+import { inspectSurface, surfaceStatus } from './surface.ts'
+import { surfaceCSV } from './surface-output.ts'
+import { inspectScan, causes } from './inspection.ts'
+import { inspectionCSV } from './report.ts'
+import { makeCloud } from './cloud.ts'
+import { cloudAxes } from './scale.ts'
+import { processPoints } from './processing.ts'
+import { evaluateParts, dimensions } from './part-rule.ts'
+import { partsCSV } from './process-output.ts'
+import { csvBlob } from './csv.ts'
+import { maxTasks, type BatchJob, type BatchGroup, type Summary } from './suite.ts'
+import type { Progress } from './window.ts'
+
+function trend(g: Grade) {
+  const n = Math.min(120, g.count)
+  const out: Summary['trend'] = []
+  for (let j = 0; j < n; j++) {
+    const end = Math.floor(((j + 1) * g.count) / n)
+    let lo = Infinity,
+      hi = -Infinity
+    for (let i = Math.floor((j * g.count) / n); i < end; i++)
+      if (g.state[i] !== INVALID) {
+        lo = Math.min(lo, g.values[i])
+        hi = Math.max(hi, g.values[i])
+      }
+    out.push(lo <= hi ? [lo, hi] : null)
+  }
+  return out
+}
+const position = (ds: Dataset, line: number | undefined, offset: number) =>
+  line === undefined ? {} : { line, ...recordAt(ds, line, offset) }
+const combined = (list: (string | false | undefined | 0)[]) => list.filter(Boolean).join(' · ')
+async function cloudSummary(
+  e: Engine,
+  p: Plan,
+  settings: Options,
+  step: Progress,
+  details: boolean,
+): Promise<Summary> {
+  const a = p.action
+  check(a.kind === 'processing', '缺少点云参数')
+  const ds = e.active,
+    area = a.area ?? { top: 0, bottom: lineCount(ds), left: 0, right: ds.cols }
+  const c = await makeCloud(e, area, settings, (d, t) => step((30 * d) / Math.max(1, t), 100))
+  const grid = c.origin ? { origin: c.origin, step: c.step, area } : undefined
+  const r = await processPoints(
+    { xyz: c.xyz, grid, axes: cloudAxes(ds, settings, p.scale), params: a.params },
+    d => step(30 + 0.7 * d, 100),
+  )
+  const g = evaluateParts(r, c.step),
+    part = r.parts[(g?.failed[0] ?? 1) - 1]
+  const line = part && c.origin ? c.origin[2 * part.peak + 1] : undefined
+  const col = part && c.origin ? c.origin[2 * part.peak] : undefined
+  const n = r.parts.length + r.omitted
+  const unreliable = c.step > 1 || (!r.datum && a.params.direction !== 'objects') || !!g?.incomplete
+  return {
+    status: unreliable ? 'review' : g ? (g.failed.length ? 'over' : 'ok') : 'info',
+    metric: r.rule ? dimensions[r.rule.metric] : '区域数量',
+    unit: g?.unit ?? '个',
+    min: g ? g.min : n,
+    max: g ? g.max : n,
+    mean: g ? g.mean : n,
+    step: c.step,
+    valid: g?.valid,
+    total: g?.values.length,
+    over: g?.failed.length,
+    note: combined([
+      n + ' 个区域',
+      g?.incomplete || (c.step > 1 ? '抽样 ×' + c.step : unreliable ? '缺少基准' : ''),
+      g?.failed.length && r.rule?.metric !== 'count' ? g.failed.length + ' 处偏差' : '',
+    ]),
+    col,
+    ...position(ds, line, settings.offset),
+    csv: details ? csvBlob([partsCSV(r, { source: c, ds, settings, area })]) : undefined,
+  }
+}
+export async function evaluate(
+  e: Engine,
+  candidate: Plan,
+  bytes: number,
+  progress: Progress = () => {},
+): Promise<Summary> {
+  const ds = e.active
+  const p = readPlan(JSON.stringify(candidate), ds)
+  const { action: a, scale } = p,
+    settings = { ...ds.defaults, ...p.settings }
+  const details = bytes > 0
+  if (a.kind === 'series') {
+    const job = { settings, spec: a.spec, scale }
+    const s = await sweep(e, job, (d, t) => progress(0.8 * d, t))
+    const g = grade(s, a.rule)
+    const k = g.events[0] ?? g.gaps[0] ?? g.shorts[0]
+    const hit = k === undefined ? undefined : interval(s, g, k)
+    const i = hit?.worst
+    const line = i === undefined ? undefined : s.spec.start + i
+    const note = combined([
+      g.over && g.over + ' 行超限',
+      g.invalid && g.invalid + ' 行缺测',
+      g.brief && g.brief + ' 行短段',
+    ])
+    const canSave = details && g.count * 180 <= bytes
+    return {
+      status: g.over ? 'over' : g.invalid || g.brief ? 'review' : g.limited ? 'ok' : 'info',
+      metric: g.field.name,
+      unit: g.field.unit,
+      min: g.min,
+      max: g.max,
+      mean: g.mean,
+      valid: g.valid,
+      total: g.count,
+      over: g.over,
+      note: note || g.valid + ' 行',
+      trend: trend(g),
+      ...position(ds, line, a.spec.channel === 'height' ? settings.offset : 0),
+      col: i === undefined ? undefined : Math.min(...s.spec.pins) + (s.offsets?.[i] || 0),
+      csv: canSave
+        ? await seriesCSV(ds, job, s, g, (d, t) => progress(0.8 * t + 0.2 * d, t))
+        : undefined,
+      detailSkipped: !canSave,
+    }
+  }
+  if (a.kind === 'surface') {
+    if (a.spec.peer?.name === ds.name && e.groups.filter(g => g.name === ds.name).length === 1)
+      return { status: 'skip', note: '参考件自身' }
+    const job = { settings, scale, spec: a.spec }
+    const s = await inspectSurface(e, job, progress)
+    const { rejected, incomplete, limited } = surfaceStatus(s)
+    const first = s.spots[0] ?? s.firstMissing
+    return {
+      status: rejected
+        ? 'over'
+        : incomplete
+          ? 'review'
+          : !limited
+            ? s.count
+              ? 'review'
+              : 'info'
+            : 'ok',
+      metric: a.spec.channel === 'image' ? '灰度偏差' : '高度偏差',
+      unit: s.unit,
+      min: s.min,
+      max: s.max,
+      mean: s.mean,
+      valid: s.valid,
+      total: s.total,
+      over: limited ? s.count : undefined,
+      col: first?.col,
+      ...position(ds, first?.line, a.spec.channel === 'height' ? settings.offset : 0),
+      note: combined([
+        s.count + (limited ? ' 处超限' : ' 处候选'),
+        s.valid < s.total && s.total - s.valid + ' px 未比较',
+        s.match && '偏移 ' + s.match.dx + ' 列 ' + s.match.dy + ' 行',
+      ]),
+      csv: details ? surfaceCSV(ds, job, s) : undefined,
+    }
+  }
+  if (a.kind === 'inspection') {
+    const r = await inspectScan(e, settings, a.criteria, progress),
+      f = r.findings[0]
+    const count = r.findings.length + r.omitted
+    return {
+      status: count ? 'review' : 'ok',
+      metric: '采集检查',
+      unit: '段',
+      mean: count,
+      note: combined([count + ' 段提示', f && causes[f.kind], r.omitted && '另有未列明区间']),
+      ...position(ds, f?.start, f?.channel === 'height' ? settings.offset : 0),
+      csv: details ? csvBlob([inspectionCSV(ds, r)]) : undefined,
+    }
+  }
+  return cloudSummary(e, p, settings, progress, details)
+}
+const errorRow = (e: unknown): Summary => ({ status: 'error', note: message(e).slice(0, 300) })
+/** Run in a separate selection. Opening a different group never replaces the
+ * current image or changes its raw layout, display settings, or calibration. */
+export async function runGroup(
+  engine: Engine,
+  job: BatchJob,
+  progress: Progress = () => {},
+): Promise<BatchGroup> {
+  const { target, suite } = job,
+    { tasks } = suite
+  check(tasks.length > 0 && tasks.length <= maxTasks, '请选择有效的组合方案')
+  let reader: Engine
+  try {
+    reader = await engine.select(target.args)
+  } catch (err) {
+    return { ...target, items: tasks.map(() => errorRow(err)) }
+  }
+  const items: Summary[] = []
+  let left = job.bytes
+  for (const [i, t] of tasks.entries()) {
+    const update = (n: number, total: number) =>
+      progress(i + Math.min(1, n / Math.max(1, total)), tasks.length)
+    update(0, 1)
+    let row: Summary
+    try {
+      row = await evaluate(reader, t.plan, left, update)
+    } catch (err) {
+      row = errorRow(err)
+    }
+    if (row.status !== 'error' && row.status !== 'skip') {
+      if (!row.csv || row.csv.size > left) {
+        delete row.csv
+        row.detailSkipped = true
+      } else left -= row.csv.size
+    }
+    items.push(row)
+    update(1, 1)
+  }
+  return { ...target, items }
+}
+
+export { execute } from './suite.ts'

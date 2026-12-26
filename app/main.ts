@@ -4,8 +4,10 @@ import { $, q, all, input, drawMark, setupIcons, toast } from './ui.ts'
 import { about, bindMenus, closeMenu, closeDrawer, listGroups, title } from './shell.ts'
 import { Workspace } from './workspace.ts'
 import { rawDialog } from './raw-dialog.ts'
-import { planText, rawLayout } from './plan.ts'
-import { previewPlan, savePlan } from './plan-ui.ts'
+import { readPlan } from './plan.ts'
+import { recipeText as planText, firstLayout as rawLayout, isSuite, type Item } from './suite.ts'
+import { previewPlan, savePlan, applyPlan } from './plan-ui.ts'
+import { openBatch } from './batch-ui.ts'
 
 type Choice = Methods['open']['args']
 let current: Workspace | undefined
@@ -68,10 +70,26 @@ async function choose(
   current = new Workspace(client, index, ds, args, a => void change(a))
   if (plan !== undefined) {
     try {
-      previewPlan(current, plan)
+      loadRecipe(current, plan)
     } catch (e) {
       toast(message(e))
     }
+  }
+}
+function loadRecipe(ws: Workspace, plan: string) {
+  if (isSuite(plan)) openBatch(ws, follow, plan)
+  else previewPlan(ws, plan)
+}
+async function follow(args: Choice, t: Item, line?: number) {
+  if (!current) return
+  const source = current
+  const next = await change(args)
+  if (!next || next.client !== source.client) return
+  try {
+    const p = readPlan(JSON.stringify(t.plan), next.ds)
+    applyPlan(next, p, line)
+  } catch (e) {
+    toast(message(e))
   }
 }
 async function change(args: Choice) {
@@ -79,6 +97,7 @@ async function change(args: Choice) {
   const token = beginLoading('读取数据')
   try {
     await choose(current.client, current.index, args, token)
+    if (!token.signal.aborted) return current
   } catch (err) {
     if (!aborted(err)) toast(message(err), 6000)
   } finally {
@@ -107,7 +126,7 @@ async function open(source: Input[] | 'demo' | 'reference' | 'gauge' | 'strip' |
       if (token.signal.aborted) return
       if (items.length === 1) {
         if (!current) throw new Error('请先打开要检测的数据')
-        previewPlan(current, plan)
+        loadRecipe(current, plan)
         return
       }
       items = items.filter(i => i !== plans[0])
@@ -164,6 +183,9 @@ for (const el of [input('fileDialog'), input('directoryDialog')])
     if (files.length) void open(files)
   }
 $('unload').onclick = unload
+$('batchOpen').onclick = () => {
+  if (current) openBatch(current, follow)
+}
 $('savePlan').onclick = () => {
   if (current) savePlan(current)
 }
@@ -233,7 +255,10 @@ document.addEventListener('keydown', e => {
     return
   }
   if (!current) return
-  if (key === '[' || key === ']') {
+  if (key === 'a') {
+    e.preventDefault()
+    $('batchOpen').click()
+  } else if (key === '[' || key === ']') {
     const id = current.ds.id + (key === '[' ? -1 : 1)
     if (current.index.groups[id]) void change({ id })
   } else if (current.key(key)) e.preventDefault()

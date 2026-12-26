@@ -9,11 +9,16 @@ import type { Plane, XYZ } from './geometry.ts'
 import { edgeOptions, trackingOptions } from './locate.ts'
 import { checkedBox } from './window.ts'
 import { checkedSurface, surfaceUnit, type SurfaceSpec } from './surface.ts'
+import { checkedPartRule } from './part-rule.ts'
 
 const schema = 'linescan-workbench/plan-1'
 const extended = 'linescan-workbench/plan-2'
 const formatFor = (a: PlanAction) =>
-  a.kind === 'surface' || (a.kind === 'series' && (a.spec.edges || a.spec.tracking)) ? extended : schema
+  a.kind === 'surface' ||
+  (a.kind === 'series' && (a.spec.edges || a.spec.tracking)) ||
+  (a.kind === 'processing' && a.params.rule)
+    ? extended
+    : schema
 type Settings = Pick<
   Options,
   'reverse' | 'scan' | 'offset' | 'pitch' | 'step' | 'floor' | 'ceiling' | 'missing'
@@ -54,7 +59,7 @@ function filters({ reverse, scan, offset, pitch, step, floor, ceiling, missing }
 const object = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === 'object' && !Array.isArray(v)
 const issue = '检测方案内容无效'
-function documentOf(text: string) {
+export function documentOf(text: string) {
   check(text.length <= 65536, '方案文件过大')
   let data: unknown
   try {
@@ -211,6 +216,8 @@ function readAction(
       anchors: [],
     }
     if (fixed !== undefined) params.fixed = copyPlane(fixed)
+    if (action.params.rule !== undefined)
+      params.rule = checkedPartRule(action.params.rule, direction === 'objects')
     checkParameters(params)
     check(ds.kind !== 'points' || link !== 'grid', '无序点云不能按扫描相邻分区')
     let area: Bounds | null = null

@@ -2,6 +2,8 @@ import { $, btn, input, all, fmt, comma } from './ui.ts'
 import { closeDrawer, showDrawer } from './shell.ts'
 import type { Parameters, Processed } from './processing.ts'
 import type { Direction, Link } from './partition.ts'
+import { checkedPartRule, dimensions, type PartRule } from './part-rule.ts'
+import { message } from './model.ts'
 
 export const directions = {
   both: '基准两侧',
@@ -35,7 +37,6 @@ export function options(
       <h3>去噪</h3>
       ${field('neighbors', '最少邻点', 'min="0" max="100" step="1" required')}
       ${field('search', '邻域半径', pos)}
-      <p>邻点数设为 0 时保留全部点。</p>
     </fieldset>
     <fieldset>
       <h3>区域提取</h3>
@@ -47,6 +48,12 @@ export function options(
       ${field('minimum', '最少区域点数', 'min="1" max="6000000" step="1"')}
       <p id="processRule"></p>
     </fieldset>
+    <details id="partCriteria" ${params.rule ? 'open' : ''}>
+      <summary>区域判定</summary>
+      <label class="form-row">指标<select id="partMetric">${choices({ none: '不判定', ...dimensions }, params.rule?.metric ?? 'none')}</select></label>
+      <label class="form-row">下限<input id="partLow" type="number" step="any" placeholder="不限" value="${params.rule?.low ?? ''}"></label>
+      <label class="form-row">上限<input id="partHigh" type="number" step="any" placeholder="不限" value="${params.rule?.high ?? ''}"></label>
+    </details>
     <p id="processInputError" class="danger" hidden></p>
     <div class="pair"><button id="processReset">恢复默认</button><button id="processApply" class="solid">应用</button></div>
     <details><summary>本次处理</summary>
@@ -78,11 +85,27 @@ export function options(
       ? '跳过基准面，按三维距离聚类。'
       : '按到基准面的有向距离提取，正负两侧分开计算。'
   }
-  direction.onchange = link.onchange = input('cloud-neighbors').oninput = update
+  const metric = $<HTMLSelectElement>('partMetric')
+  const limits = () => {
+    input('partLow').parentElement!.hidden = input('partHigh').parentElement!.hidden =
+      metric.value === 'none'
+    metric.querySelector<HTMLOptionElement>('[value=height]')!.disabled = direction.value === 'objects'
+  }
+  metric.onchange = () => {
+    input('partLow').value = input('partHigh').value = ''
+    limits()
+  }
+  limits()
+  direction.onchange = () => {
+    if (metric.value === 'height' && direction.value === 'objects') metric.value = 'none'
+    limits()
+    update()
+  }
+  link.onchange = input('cloud-neighbors').oninput = update
   update()
   const submit = () => {
     const q = { ...params, direction: direction.value as Direction, link: link.value as Link }
-    for (const el of all<HTMLInputElement>('input[type=number]', $('pipeline'))) {
+    for (const el of all<HTMLInputElement>('input[type=number][id^=cloud-]', $('pipeline'))) {
       const key = el.id.slice(6) as Control
       if (el.parentElement!.hidden) continue
       const val = el.valueAsNumber
@@ -101,6 +124,21 @@ export function options(
       }
       if (key === 'neighbors') q.neighbors = val
       else q[key] = el.value === '' ? null : val
+    }
+    try {
+      delete q.rule
+      const value = (id: string) =>
+        input(id).value === '' && !input(id).validity.badInput ? null : input(id).valueAsNumber
+      if (metric.value !== 'none')
+        q.rule = checkedPartRule(
+          { metric: metric.value as PartRule['metric'], low: value('partLow'), high: value('partHigh') },
+          q.direction === 'objects',
+        )
+    } catch (e) {
+      $('processInputError').hidden = false
+      $('processInputError').textContent = message(e)
+      $<HTMLDetailsElement>('partCriteria').open = true
+      return
     }
     closeDrawer()
     apply(q)

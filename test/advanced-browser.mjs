@@ -19,7 +19,7 @@ export async function exerciseAdvanced(
     await settle()
   }
   await size(1440, 900)
-  await click('.primary [data-menu=openMenu]')
+  await click('[data-menu=openMenu]:visible')
   await click('#openMenu [data-open=strip]')
   await waitText('#fileTitle', '03 偏差件')
   await page.waitForSelector('#panels[aria-busy=false]')

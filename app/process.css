@@ -419,3 +419,25 @@
     gap: 0;
   }
 }
+#partVerdict {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+#partVerdict button:disabled {
+  opacity: 1;
+}
+#partVerdict .over {
+  color: #ac462d;
+}
+#partVerdict .warn {
+  color: #875d1d;
+}
+#partVerdict .ok {
+  color: var(--accent);
+}
+#partCriteria {
+  margin: 0 0 14px;
+}
+#partCriteria[open] summary {
+  margin-bottom: 12px;
+}

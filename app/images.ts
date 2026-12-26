@@ -116,6 +116,10 @@ function grayBmp(data: ArrayBuffer) {
   return mono(values, w, h, 'BMP · 8', 'image')
 }
 async function browserDecode(data: ArrayBuffer, format: string): Promise<Raster> {
+  check(
+    typeof createImageBitmap === 'function' && typeof OffscreenCanvas === 'function',
+    '此图像格式需要在网页中打开',
+  )
   const bmp = await createImageBitmap(new Blob([data]))
   try {
     const { width, height } = bmp

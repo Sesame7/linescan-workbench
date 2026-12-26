@@ -193,6 +193,7 @@ export interface Cloud {
   sampled: number
 }
 export interface Methods {
+  batch: { args: import('./suite.ts').BatchJob; result: import('./suite.ts').BatchGroup }
   surface: { args: import('./surface.ts').SurfaceJob; result: import('./surface.ts').Surface }
   refine: {
     args: import('./refinement.ts').RefineJob
