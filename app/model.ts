@@ -18,6 +18,8 @@ export type Palette = 'lagoon' | 'heat' | 'mono'
 export type TextMode = 'auto' | 'matrix' | 'xz' | 'xyz'
 export type Kind = 'sequence' | 'image' | 'height' | 'points' | 'table' | 'profile'
 export interface Raster {
+  /** Vendor Profile CSV keeps a camera counter and a raw clock without guessing its units. */
+  acquisition?: { counter?: Float64Array; clock?: Float64Array; encoder?: Float64Array }
   kind: 'raster'
   width: number
   height: number
@@ -99,6 +101,7 @@ export interface Options extends Limits {
   height?: Stretch
 }
 export interface Dataset extends Group {
+  embedded?: { clock: boolean; encoder: boolean; counter: boolean }
   raw?: import('./raw.ts').Layout
   reference?: boolean
   strip?: boolean
@@ -139,6 +142,7 @@ export interface Bounds {
   bottom: number
 }
 export interface Probe extends Location {
+  sensor?: { counter?: number; clock?: number; encoder?: number }
   frame: number
   row: number
   depthFrame: number
@@ -236,7 +240,14 @@ export interface Methods {
   tile: { args: { job: TileJob; settings: Options }; result: ImageBitmap }
   section: { args: { line: number; channel: Scalar; settings: Options }; result: Section }
   region: {
-    args: { box: Bounds; channel: Scalar; settings: Options; sampleBand: boolean; byLine?: boolean }
+    args: {
+      box: Bounds
+      channel: Scalar
+      settings: Options
+      sampleBand: boolean
+      byLine?: boolean
+      along?: boolean
+    }
     result: Region
   }
   probe: { args: { at: Location; settings: Options; other?: boolean }; result: Probe }

@@ -3,6 +3,7 @@ import { maxRadius } from './locate.ts'
 import { $, all, btn, icon, input } from './ui.ts'
 import {
   fieldsFor,
+  metricsFor,
   profileInfo,
   checkRule,
   checkSpec,
@@ -131,7 +132,7 @@ export function seriesForm(
     select('sTool').value = keys.includes(key) ? key : 'band'
   }
   function metrics(key?: string) {
-    const choices = fields()
+    const choices = metricsFor(fields())
     select('sMetric').innerHTML = choices.map(m => option(m.id, metricText(m))).join('')
     select('sMetric').value = key ?? (tool() === 'difference' ? 'delta' : choices[0].id)
     const step = tool() === 'step'

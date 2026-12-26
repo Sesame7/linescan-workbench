@@ -68,6 +68,9 @@ export function dataInfo(ws: Workspace, force = false) {
    ${ds.kind === 'points' ? data('有效点', comma(ds.totalPoints!)) : data(ds.frames > 1 && !ds.streamLines ? '每帧' : '尺寸', comma(ds.cols) + ' × ' + comma(ds.streamLines ?? ds.rows))}
    ${ds.frames > 1 && !ds.streamLines ? data('帧号', ds.first + ' – ' + ds.last) : ''}
    ${data('文件', ds.files + ' 个 · ' + bytes(ds.size))}
+   ${ds.timing || ds.embedded ? data('时序', ds.timing ? leaf(ds.timing) : 'Profile 内置') : ''}
+   ${ws.latest?.sensor?.clock !== undefined ? data('原始时钟', String(ws.latest.sensor.clock)) : ''}
+   ${ws.latest?.sensor?.encoder !== undefined ? data('编码器', String(ws.latest.sensor.encoder)) : ''}
    ${ds.usedFiles && ds.usedFiles !== ds.files ? data('当前范围', ds.usedFiles + ' 个文件') : ''}
    ${opts.offset ? data('高度通道偏移', opts.offset + ' 行') : ''}
    ${index.skipped ? data('已略过', index.skipped + ' 个非数据或不支持的文件') : ''}

@@ -114,15 +114,25 @@ function profileTable(lines: string[], at: number) {
   )
   const axis = Float64Array.from(header.slice(offset), num)
   const values = new Float64Array(w * h)
+  const metadata = header.slice(0, offset - 1).map(s => s.trim().toLowerCase())
+  const columns = ['frame', 'time', 'encoder'].map(k => metadata.indexOf(k))
+  const [counter, clock, encoder] = columns.map(c => (c < 0 ? undefined : new Float64Array(h)))
   for (let row = 0; row < h; row++) {
     const cells = fields(lines[at + 4 + row], ',')
     check(
       cells.length === w + offset && cells[offset - 1].trim() === 'Z',
       'Profile 第 ' + (row + 1) + ' 行的 Z 列数不符',
     )
+    if (counter) counter[row] = num(cells[columns[0]])
+    if (clock) clock[row] = num(cells[columns[1]])
+    if (encoder) encoder[row] = num(cells[columns[2]])
     for (let j = 0; j < w; j++) values[row * w + j] = num(cells[offset + j])
   }
-  return { ...mono(values, w, h, 'Profile CSV'), axis }
+  return {
+    ...mono(values, w, h, 'Profile CSV'),
+    axis,
+    acquisition: counter || clock || encoder ? { counter, clock, encoder } : undefined,
+  }
 }
 /** Recognize our exact analysis schemas. Numeric values excluded by the filter remain inspectable. */
 function exportedCurve(lines: string[], sep: string, header: string[]): Raster | undefined {

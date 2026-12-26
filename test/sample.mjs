@@ -15,6 +15,9 @@ import { summarize } from '../app/report.ts'
 import { sweep } from '../app/sweep.ts'
 import { grade } from '../app/series.ts'
 import { readPlan } from '../app/plan.ts'
+import { grilleSuite } from '../app/grille-suite.ts'
+import { inspectTiming, defaultTiming } from '../app/timing.ts'
+import { runGroup } from '../app/batch.ts'
 import { signatures, ranges, files, alignment } from '../scripts/manifest.mjs'
 
 function create() {
@@ -141,6 +144,15 @@ for (let id = 0; id < 2; id++) {
   const ds = await e.open({ id })
   assert.equal(lineCount(ds), 95950)
   assert.equal(ds.presets, id ? 'in' : 'out')
+  const suite = grilleSuite(ds)
+  assert.equal(suite.tasks.length, 24)
+  const result = await runGroup(e, {
+    suite,
+    target: { name: ds.name, args: { id } },
+    bytes: 32 * 1024 * 1024,
+  })
+  assert.ok(result.items.every(i => i.status === 'ok' && i.mean === 30 && i.csv))
+  console.log(ds.name, '24 grille checks × 30 peaks OK')
   assert.equal(ds.other, id ? 'out' : 'in')
   assert.equal(ds.defaults.offset, id ? 0 : 795)
   const sync = await alignChannels(e, {
@@ -308,6 +320,9 @@ if (existsSync(external)) {
       continue
     }
     assert.equal(d.format, 'Profile CSV')
+    assert.ok(d.embedded?.clock && d.embedded.counter)
+    const ts = await inspectTiming(engine, { spec: { ...defaultTiming(), native: true }, bytes: 0 })
+    assert.deepEqual([ts.axis, ts.interval, ts.bad, ts.speed, ts.idle], ['刻度', 4025, 0, null, true])
     profiles += d.rows
     const height = await engine.layer(d.first, 'height')
     for (const z of height.data)

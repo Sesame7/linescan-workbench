@@ -5,6 +5,7 @@ import { esc, fmt } from './ui.ts'
 import { references, signs } from './surface.ts'
 import { dimensions } from './part-rule.ts'
 import { seriesTools } from './series.ts'
+import { patternDescription } from './pattern.ts'
 import type { Plan } from './plan.ts'
 import {
   decision,
@@ -28,9 +29,14 @@ export function limits(low: number | null, high: number | null, unit: string) {
 }
 export function description(p: Plan) {
   const a = p.action
+  if (a.kind === 'pattern') return patternDescription(a.spec.rule)
   if (a.kind === 'timing')
     return [
-      a.spec.interval ? a.spec.interval + ' µs' : '',
+      a.spec.interval
+        ? a.spec.interval + (a.spec.native ? ' 刻度' : ' µs')
+        : a.spec.native
+          ? '内置时序'
+          : '',
       a.spec.pulses ? a.spec.pulses + ' 脉冲/行' : '',
       '允许 ±' + a.spec.tolerance + '%',
     ]
@@ -90,7 +96,7 @@ const signature = (s: Suite) => {
     const a = p.action
     if (!p.allLines) continue
     if (a.kind === 'series') a.spec.end = 0
-    if (a.kind === 'surface' || a.kind === 'alignment') a.spec.box.bottom = 0
+    if (a.kind === 'surface' || a.kind === 'alignment' || a.kind === 'pattern') a.spec.box.bottom = 0
   }
   return JSON.stringify(q)
 }

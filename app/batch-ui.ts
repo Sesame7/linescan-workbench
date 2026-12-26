@@ -5,6 +5,7 @@ import { aborted, canceled, type Client } from './client.ts'
 import { closeMenu, closeDrawer } from './shell.ts'
 import { currentPlan } from './plan-ui.ts'
 import { select } from './box-fields.ts'
+import { hasGrilles, grilleSuite } from './grille-suite.ts'
 import {
   execute,
   recipeText,
@@ -33,12 +34,12 @@ interface State {
   editing: boolean
   editingItem?: Item
 }
-const sessions = new WeakMap<Client, State>()
+const sessions = new WeakMap<Client, Map<string, State>>()
 const taskOf = (ws: Workspace) => {
   const plan = currentPlan(ws)
   return { name: titleOf(plan), plan }
 }
-const template = (ws: Workspace) => unpack(__STRIP_SUITE__, ws.ds)
+const template = (ws: Workspace) => (ws.ds.strip ? unpack(__STRIP_SUITE__, ws.ds) : grilleSuite(ws.ds)!)
 function initial(ws: Workspace, suite?: Suite): State {
   const items = suite?.tasks.slice() ?? []
   if (!items.length && ws.ds.strip) suite = template(ws)
@@ -46,10 +47,11 @@ function initial(ws: Workspace, suite?: Suite): State {
     try {
       items.push(taskOf(ws))
     } catch {}
+  if (!items.length && !suite) suite = grilleSuite(ws.ds)
   return {
     name: suite?.name ?? '检测方案',
     tasks: suite?.tasks ?? items,
-    scope: ws.index.groups.length > 1 ? 'all' : 'current',
+    scope: ws.index.groups.length > 1 && !hasGrilles(ws.ds) ? 'all' : 'current',
     selected: new Set([ws.ds.id]),
     editing: true,
   }
@@ -151,8 +153,11 @@ export function openBatch(ws: Workspace, open: Follow, text?: string) {
   closeDrawer()
   let state: State
   try {
-    state = text ? initial(ws, unpack(text, ws.ds)) : (sessions.get(ws.client) ?? initial(ws))
-    sessions.set(ws.client, state)
+    const byDirection = sessions.get(ws.client) ?? new Map<string, State>()
+    const key = ws.ds.presets
+    state = text ? initial(ws, unpack(text, ws.ds)) : (byDirection.get(key) ?? initial(ws))
+    byDirection.set(key, state)
+    sessions.set(ws.client, byDirection)
   } catch (e) {
     toast(message(e))
     return
@@ -260,6 +265,7 @@ export function openBatch(ws: Workspace, open: Follow, text?: string) {
     state.editing = true
     error(null)
     const hasCurrent =
+      !!ws.measure?.patternSpec ||
       ws.series.active ||
       ws.surface.active ||
       ws.sync.canSave ||
@@ -270,7 +276,7 @@ export function openBatch(ws: Workspace, open: Follow, text?: string) {
          <label>检测范围<select id="batchScope"></select></label></div>
       <div id="batchSelection" hidden></div>
       <div class="batchLine"><strong>检测项</strong><div class="batchActions">
-        ${ws.ds.strip ? '<button id="batchExample">添加示例</button>' : ''}
+        ${ws.ds.strip || hasGrilles(ws.ds) ? '<button id="batchExample">添加示例</button>' : ''}
         <button id="batchAdd">${icon('folder')}添加方案</button>
         ${hasCurrent ? `<button id="batchCurrent">${icon('plus')}添加当前项</button><button id="batchReplace" hidden>更新此项</button>` : ''}
       </div></div>

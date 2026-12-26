@@ -155,3 +155,43 @@ test('simulator ZIP and portable suite distinguish ideal and disrupted scans in 
   assert.ok(b.items.every(i => i.csv))
   assert.equal((await inspectTiming(engine, { spec: defaultTiming(), bytes: 100 })).csv, undefined)
 })
+
+test('Profile header values keep the sensor counter, raw time ticks and zero encoder without inferring a speed', async () => {
+  const sample =
+    'Profile\nFrame Count,Column Count\n10,5\nFrame,Time,Encoder,Axis,-2,-1,0,1,2\n' +
+    Array.from({ length: 10 }, (_, i) =>
+      [i + 5 + (i > 6 ? 1 : 0), 3900987654 + i * 4025, 0, 'Z', 1, 2, -8, 5, -1].join(','),
+    ).join('\n')
+  const { engine, ds, settings } = await open([input('sensor.csv', sample)])
+  assert.ok(ds.embedded.clock)
+  assert.deepEqual((await engine.probe({ line: 2, col: 3 }, settings)).sensor, {
+    clock: 3900995704,
+    counter: 7,
+    encoder: 0,
+  })
+  const r = await timing(engine, { native: true })
+  assert.equal(r.axis, '刻度')
+  assert.equal(r.interval, 4025)
+  assert.equal(r.speed, null)
+  assert.equal(r.uniform, false)
+  assert.equal(r.idle, true)
+  assert.deepEqual(
+    r.issues.map(v => [v.start, v.why]),
+    [[7, '采集帧号不连续']],
+  )
+  assert.match(await r.csv.text(), /sensor_frame,time_ticks,from_start_ticks,delta_ticks/)
+  await assert.rejects(() => timing(engine, {}), /同名/)
+  const external = new File(['line,timestamp_ms\n0,0\n1,12'], 't.csv')
+  await assert.rejects(() => timing(engine, { native: true }, external), /内置时序/)
+})
+test('within-tolerance variable encoder advances cannot be applied as a uniform spatial pitch', async () => {
+  const { engine } = await open([input('a.pgm', pgm(12, 10))])
+  const rows = Array.from({ length: 10 }, (_, i) => i + ',' + (100 * i + (i % 2)))
+  const t = await timing(
+    engine,
+    { scale: 0.002 },
+    new File(['line,encoder\n' + rows.join('\n')], 'test.csv'),
+  )
+  assert.equal(t.bad, 0)
+  assert.equal(t.uniform, false)
+})

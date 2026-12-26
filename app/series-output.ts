@@ -28,6 +28,7 @@ export async function seriesCSV(
         'value',
         'unit',
         ...series.fields.flatMap(f => [f.id + '_value', f.id + '_unit']),
+        ...(g.fit ? ['fitted_value', 'slope_per_line', 'residual_pv', 'residual_rms'] : []),
         'interval_first_line',
         'interval_last_line',
         'worst_scan_line',
@@ -110,6 +111,13 @@ export async function seriesCSV(
       ]
       for (let k = 0; k < series.fields.length; k++)
         rowData.push(finite(series.values[k][i]), series.fields[k].unit)
+      if (g.fit)
+        rowData.push(
+          invalid ? '' : finite(g.fit.intercept + g.fit.slope * i),
+          finite(g.fit.slope),
+          finite(g.max - g.min),
+          finite(Math.hypot(g.mean, g.deviation)),
+        )
       if (g.state[i] >= LOW) {
         if (!range || i >= range.end) range = interval(series, g, i)
         rowData.push(start + range.start, start + range.end - 1, invalid ? '' : start + range.worst)

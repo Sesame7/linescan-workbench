@@ -4,8 +4,9 @@ import { median, pace, type Progress, type Pace } from './window.ts'
 import { row, csvBlob } from './csv.ts'
 
 export interface TimingSpec {
-  /** optional nominal increment, microseconds per line */
+  /** Optional nominal increment, µs per line or raw ticks for embedded Profile data. */
   interval: number | null
+  native?: true
   /** optional nominal absolute count per line, pulses */
   pulses: number | null
   /** mm per pulse */
@@ -35,7 +36,16 @@ export function checkTiming(q: TimingSpec): TimingSpec {
     [-1, 0, 1].includes(direction) && ['auto', 'time', 'encoder', 'both'].includes(require),
     '时序条件无效',
   )
-  return { interval, pulses, scale, tolerance, direction, require }
+  check(q.native === undefined || q.native === true, '时序来源无效')
+  return {
+    interval,
+    pulses,
+    scale,
+    tolerance,
+    direction,
+    require,
+    ...(q.native ? { native: true } : {}),
+  }
 }
 export interface TimingJob {
   file?: File
@@ -43,6 +53,7 @@ export interface TimingJob {
   bytes: number
 }
 interface Records {
+  counter?: Float64Array
   index: Float64Array
   time?: Float64Array
   encoder?: Float64Array
@@ -75,7 +86,8 @@ export interface Timing {
   omitted: number
   csv?: Blob
   ranges: Array<[number, number] | null>
-  axis: 'µs' | '脉冲'
+  axis: 'µs' | '脉冲' | '刻度'
+  idle: boolean
 }
 const bytesMax = 64 * 1024 * 1024,
   limit = 1_000_000
@@ -243,13 +255,37 @@ export async function inspectTiming(
     n = lineCount(ds)
   const spec = checkTiming(job.spec),
     { interval, pulses, scale, tolerance, require } = spec
-  const file = job.file ?? engine.timing
-  check(file, '缺少与数据组同名的 .timing.csv 或 .timing.tsv')
-  check(file.size <= bytesMax, '时序文件不能超过 64 MiB')
   const tick = pace(progress)
-  const bytes = 'read' in file ? await file.read() : await file.arrayBuffer()
-  const data = await parseLog(ds, new TextDecoder('utf-8', { fatal: true }).decode(bytes), tick)
+  const file = job.file ?? engine.timing
+  let data: Records
+  if (spec.native) {
+    check(ds.embedded && n >= 2 && n <= limit && !job.file, '需要含内置时序的 Profile CSV')
+    const a = (await engine.layer(ds.first, ds.defaults.height ? 'height' : 'image'))?.acquisition
+    check(a && (a.clock || a.encoder), '轮廓缺少内置时序')
+    data = {
+      index: Float64Array.from({ length: n }, (_, i) => i),
+      time: a.clock,
+      encoder: a.encoder,
+      counter: a.counter,
+      length: n,
+      skipped: 0,
+    }
+  } else {
+    check(file, '缺少与数据组同名的 .timing.csv 或 .timing.tsv')
+    check(file.size <= bytesMax, '时序文件不能超过 64 MiB')
+    const bytes = 'read' in file ? await file.read() : await file.arrayBuffer()
+    data = await parseLog(ds, new TextDecoder('utf-8', { fatal: true }).decode(bytes), tick)
+  }
   const { index, time, encoder, length: N, skipped } = data
+  const idle = !!(
+    spec.native &&
+    time &&
+    encoder &&
+    !pulses &&
+    !scale &&
+    !spec.direction &&
+    encoder.every(v => v === 0)
+  )
   check(time || (!interval && require !== 'time' && require !== 'both'), '时序文件缺少时间戳')
   check(
     encoder || (!pulses && !scale && !spec.direction && require !== 'encoder' && require !== 'both'),
@@ -272,14 +308,15 @@ export async function inspectTiming(
         'line',
         'frame',
         'row',
-        'from_start_us',
-        'delta_us',
+        ...(spec.native
+          ? ['sensor_frame', 'time_ticks', 'from_start_ticks', 'delta_ticks']
+          : ['from_start_us', 'delta_us']),
         'encoder',
         'delta_pulses',
         'pitch_mm',
         'speed_mm_s',
         'issue',
-        'target_us',
+        spec.native ? 'target_ticks' : 'target_us',
         'target_pulses',
         'mm_per_pulse',
         'tolerance_pct',
@@ -320,6 +357,10 @@ export async function inspectTiming(
       count = delta(encoder, i),
       k = Math.floor((line * ranges.length) / n)
     const flags: string[] = []
+    if (data.counter) {
+      if (!Number.isSafeInteger(data.counter[i])) flags.push('采集帧号无效')
+      else if (i && data.counter[i] - data.counter[i - 1] !== 1) flags.push('采集帧号不连续')
+    }
     if (advance <= 0) {
       flags.push(advance ? '行号倒退' : '重复行号')
     }
@@ -330,7 +371,7 @@ export async function inspectTiming(
         else if (advance === 1 && deviation(us, target)) flags.push('周期偏差')
       }
     }
-    if (encoder) {
+    if (encoder && !idle) {
       if (i && Math.abs(count) !== dp) regular = false
       if (!Number.isFinite(encoder[i])) flags.push('脉冲缺失')
       else if (i && Number.isFinite(count)) {
@@ -355,13 +396,14 @@ export async function inspectTiming(
         line,
         p.frame,
         p.row,
+        ...(spec.native ? [data.counter?.[i], time?.[i]] : []),
         time && origin !== undefined ? time[i] - origin : null,
         us,
         encoder?.[i],
         count,
         advance === 1 && scale ? Math.abs(count) * scale : null,
-        advance === 1 && scale && us > 0 ? (1e6 * Math.abs(count) * scale) / us : null,
-        reason || (advance > 1 ? '前方缺记录' : ''),
+        !spec.native && advance === 1 && scale && us > 0 ? (1e6 * Math.abs(count) * scale) / us : null,
+        reason || (advance > 1 ? '前方缺记录' : idle ? '编码器恒为 0' : ''),
         target,
         step,
         scale,
@@ -389,13 +431,14 @@ export async function inspectTiming(
     interval: dt,
     pulses: dp,
     sign,
-    speed: scale && speed !== null ? speed * scale * 1e6 : null,
+    speed: !spec.native && scale && speed !== null ? speed * scale * 1e6 : null,
     pitch,
     uniform: !!(pitch && pitch < 1e9 && N >= 8 && !bad && !missing && direction && regular),
     issues,
     omitted,
     ranges,
-    axis: time ? 'µs' : '脉冲',
+    axis: time ? (spec.native ? '刻度' : 'µs') : '脉冲',
+    idle,
     csv: save ? csvBlob([...parts, buffer]) : undefined,
   }
 }

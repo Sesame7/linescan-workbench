@@ -4,6 +4,9 @@ import { readPlan, type Plan } from './plan.ts'
 import { sweep } from './sweep.ts'
 import { alignChannels, alignmentStatus, alignmentCSV } from './alignment.ts'
 import { inspectTiming } from './timing.ts'
+import { getRegion } from './analysis.ts'
+import { gradePattern } from './pattern.ts'
+import { regionCSV } from './region-output.ts'
 import { grade, interval, INVALID, type Grade } from './series.ts'
 import { seriesCSV } from './series-output.ts'
 import { inspectSurface, surfaceStatus } from './surface.ts'
@@ -102,6 +105,9 @@ export async function evaluate(
     const i = hit?.worst
     const line = i === undefined ? undefined : s.spec.start + i
     const note = combined([
+      g.fit && g.valid
+        ? '残差峰谷 ' + Number((g.max - g.min).toPrecision(6)) + (g.field.unit ? ' ' + g.field.unit : '')
+        : '',
       g.over && g.over + ' 行超限',
       g.invalid && g.invalid + ' 行缺测',
       g.brief && g.brief + ' 行短段',
@@ -162,18 +168,40 @@ export async function evaluate(
       csv: details ? surfaceCSV(ds, job, s) : undefined,
     }
   }
+  if (a.kind === 'pattern') {
+    const { channel, box, sampleBand, rule } = a.spec
+    const r = await getRegion(e, { settings, channel, box, sampleBand, along: rule.along })
+    const g = gradePattern(r, rule)
+    const offset = channel === 'height' ? settings.offset : 0
+    return {
+      status: g.status,
+      metric: '主峰数量',
+      unit: '个',
+      mean: g.peaks?.main.length,
+      note: g.note,
+      valid: r.valid,
+      total: r.total,
+      step: sampleBand ? 4 : 1,
+      ...position(ds, g.where?.line, offset),
+      col: g.where?.col,
+      csv: details
+        ? csvBlob([regionCSV(r, g.peaks, ds, offset, undefined, settings, g, sampleBand, scale)])
+        : undefined,
+    }
+  }
   if (a.kind === 'timing') {
     const r = await inspectTiming(e, { spec: a.spec, bytes }, progress)
     const defect = r.bad || r.missing
     return {
-      status: defect ? 'over' : 'ok',
+      status: defect ? 'over' : r.idle ? 'review' : 'ok',
       metric: '时序异常记录',
       unit: '行',
       mean: r.bad + r.missing,
       note: combined([
         r.bad + ' 条异常',
         r.missing && r.missing + ' 行缺记录',
-        r.interval !== null && Number(r.interval.toPrecision(6)) + ' µs',
+        r.interval !== null && Number(r.interval.toPrecision(6)) + ' ' + r.axis,
+        r.idle && '编码器恒为 0',
         r.pulses !== null && r.pulses + ' 脉冲/行',
         r.pitch !== null && Number(r.pitch.toPrecision(6)) + ' mm/行',
       ]),

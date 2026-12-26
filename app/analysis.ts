@@ -40,8 +40,9 @@ export interface Peaks {
   score: number
 }
 /** Compare consecutive main peaks only. Weak boundary candidates do not anchor a spacing. */
-export function peakGaps(peaks: Peaks) {
-  const { pitch, main } = peaks
+export function peakGaps(peaks: Peaks, nominal: number | null = null, tolerance = 15) {
+  const { main } = peaks
+  const pitch = nominal ?? peaks.pitch
   return main.slice(1).map((to, i) => {
     const from = main[i],
       gap = to - from
@@ -51,7 +52,9 @@ export function peakGaps(peaks: Peaks) {
       to,
       gap,
       deviation,
-      review: main.length >= 3 && Math.abs(gap - pitch) > Math.max(1, 0.15 * pitch),
+      review:
+        main.length >= 3 &&
+        Math.abs(gap - pitch) > Math.max(nominal === null ? 1 : 0, (tolerance / 100) * pitch) + 1e-10,
     }
   })
 }
@@ -141,12 +144,19 @@ export function coverage(region: Region, threshold: number) {
   return { values, threshold, below, longest, where, ranges }
 }
 export type Coverage = ReturnType<typeof coverage>
+export const regionPosition = (r: Pick<Region, 'along' | 'reversed' | 'box'>, k: number) => {
+  const { box, along, reversed } = r
+  return {
+    line: along ? (reversed ? box.bottom - 1 - k : box.top + k) : Math.floor((box.top + box.bottom) / 2),
+    col: along ? Math.floor((box.left + box.right) / 2) : box.left + k,
+  }
+}
 export async function getRegion(engine: Engine, request: Methods['region']['args']): Promise<Region> {
   const { channel, box, settings, sampleBand } = request
   const ds = engine.active
   const { top, bottom, left, right } = box
   const lag = channel === 'height' ? settings.offset : 0
-  const along = settings.scan || sampleBand || !!request.byLine
+  const along = (request.along ?? settings.scan) || sampleBand || !!request.byLine
   const reversed = along && settings.reverse
   check(
     top >= 0 && bottom > top && bottom <= lineCount(ds) && left >= 0 && right > left && right <= ds.cols,
@@ -181,7 +191,12 @@ export async function getRegion(engine: Engine, request: Methods['region']['args
           r.channels < 3
             ? channelAt(r, k)
             : 0.2126 * r.data[base] + 0.7152 * r.data[base + 1] + 0.0722 * r.data[base + 2]
-        if (!Number.isFinite(value) || value === r.invalid || (r.channels === 4 && !r.data[base + 3]))
+        if (
+          !Number.isFinite(value) ||
+          value === r.invalid ||
+          (r.mask && !r.mask[k]) ||
+          (r.channels % 2 === 0 && !r.data[base + r.channels - 1])
+        )
           continue
         const i = along ? pos : col - left
         if (sampleBand) band.push(value)

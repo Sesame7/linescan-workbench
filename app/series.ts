@@ -2,6 +2,7 @@ import { check, lineCount, type Dataset, type Options, type Scalar } from './mod
 import type { ProfileTool } from './profile-tools.ts'
 import type { Scale } from './scale.ts'
 import { trackingOptions, edgeOptions, type Tracking, type EdgePair } from './locate.ts'
+import { longitudinal } from './line-fit.ts'
 
 export const seriesTools = {
   band: '区间统计',
@@ -40,6 +41,27 @@ export interface Field {
   id: string
   name: string
   unit: string
+  source?: string
+}
+const tracks = new Map([
+  ['center', '中心'],
+  ['centroid', '加权中心'],
+  ['first', '第一边缘'],
+  ['last', '第二边缘'],
+  ['mean', '均值'],
+])
+export function metricsFor(fields: Field[]): Field[] {
+  return [
+    ...fields,
+    ...fields
+      .filter(f => tracks.has(f.id))
+      .map(f => ({
+        source: f.id,
+        id: f.id + '_residual',
+        name: tracks.get(f.id) + '直线偏差',
+        unit: f.unit,
+      })),
+  ]
 }
 export interface Series {
   spec: SweepSpec
@@ -162,8 +184,8 @@ export function checkSpec(ds: Dataset, spec: SweepSpec) {
 }
 export function checkRule(rule: Rule, fields: Field[]) {
   const { low, high, consecutive, minValid } = rule
-  const index = fields.findIndex(f => f.id === rule.metric)
-  check(index >= 0, '该测量没有此项指标')
+  const field = metricsFor(fields).find(f => f.id === rule.metric)
+  check(field, '该测量没有此项指标')
   check(
     [low, high].every(v => v === null || Number.isFinite(v)) &&
       (low === null || high === null || low <= high),
@@ -174,7 +196,7 @@ export function checkRule(rule: Rule, fields: Field[]) {
     '连续行数应为 1 到 200 万之间的整数',
   )
   check(Number.isFinite(minValid) && minValid >= 0 && minValid <= 100, '最低有效率应在 0 到 100% 之间')
-  return index
+  return field
 }
 
 export const states = ['未判定', '正常', '偏低', '偏高', '无法测量', '短段偏低', '短段偏高'] as const
@@ -189,14 +211,20 @@ export type Grade = ReturnType<typeof grade>
 export function why(series: Series, rule: Rule, i: number) {
   if (series.failure[i]) return series.reasons[series.failure[i]]
   if (series.coverage[i] < rule.minValid) return '有效率不足'
+  if (rule.metric.endsWith('_residual')) return '直线拟合需要至少 3 个有效行'
   return '该指标无法可靠测量'
 }
 /** Inclusive limits with a small floating-point tolerance at equality. Only
  * consecutive excursions on the same side count. A gap always ends a run. */
 export function grade(series: Series, rule: Rule) {
   const { low, high, consecutive, minValid } = rule
-  const index = checkRule(rule, series.fields)
-  const values = series.values[index],
+  const field = checkRule(rule, series.fields)
+  const index = series.fields.findIndex(f => f.id === (field.source ?? field.id))
+  const raw = series.values[index]
+  const fit = field.source
+    ? longitudinal(raw, i => !series.failure[i] && series.coverage[i] >= minValid)
+    : undefined
+  const values = fit?.residuals ?? raw,
     count = values.length
   const limited = low !== null || high !== null
   const state = new Uint8Array(count)
@@ -269,7 +297,8 @@ export function grade(series: Series, rule: Rule) {
           : '正常'
   return {
     rule,
-    field: series.fields[index],
+    field,
+    fit,
     values,
     state,
     limited,

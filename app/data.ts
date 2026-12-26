@@ -187,7 +187,14 @@ export class Engine {
     if (hit) return hit
     const result = await decode(file, this.mode, this.raw)
     if (result.kind === 'raster')
-      this.rasters.set(cacheKey, result, result.data.buffer.byteLength + (result.axis?.byteLength || 0))
+      this.rasters.set(
+        cacheKey,
+        result,
+        result.data.buffer.byteLength +
+          (result.axis?.byteLength || 0) +
+          (result.mask?.byteLength ?? 0) +
+          Object.values(result.acquisition ?? {}).reduce((n, a) => n + (a?.byteLength ?? 0), 0),
+      )
     return result
   }
   async open({
@@ -445,6 +452,14 @@ export class Engine {
       listed,
       other,
       format: parsed.format,
+      embedded:
+        parsed.acquisition && (parsed.acquisition.clock || parsed.acquisition.encoder)
+          ? {
+              clock: !!parsed.acquisition.clock,
+              encoder: !!parsed.acquisition.encoder,
+              counter: !!parsed.acquisition.counter,
+            }
+          : undefined,
       canReinterpret,
       ordinate: parsed.ordinate,
       record: parsed.record,
@@ -530,6 +545,7 @@ export class Engine {
       if (source) other.value = source.data[other.row * ds.cols + other.col]
     }
     const k = depthRow * ds.cols + col
+    const meta = r?.acquisition ?? a?.acquisition
     const record = recordAt(ds, line),
       depth = recordAt(ds, line, options.offset)
     return {
@@ -538,6 +554,9 @@ export class Engine {
       ...record,
       depthFrame: depth.frame,
       depthRow: depth.row,
+      sensor: meta
+        ? { counter: meta.counter?.[row], clock: meta.clock?.[row], encoder: meta.encoder?.[row] }
+        : undefined,
       other,
       image: a ? rawPixel(a, row * ds.cols + col) : undefined,
       value: r ? channelAt(r, k) : undefined,

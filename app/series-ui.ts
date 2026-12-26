@@ -460,7 +460,7 @@ export class SeriesPanel {
       </div>
       <div class="sStats">${[
         ['最小', g.min],
-        ['均值', g.mean],
+        g.fit ? ['残差峰谷', g.max - g.min] : ['均值', g.mean],
         ['最大', g.max],
       ]
         .map(([name, v]) => `<div>${name}<b>${fmt(v as number, 4)}</b></div>`)
@@ -497,6 +497,14 @@ export class SeriesPanel {
         ['可测行', comma(g.valid)],
         ['最低有效率', rule.minValid + '%'],
         ['标准差', fmt(g.deviation, 5)],
+        ...(g.fit
+          ? [
+              ['基准', '最小二乘直线'],
+              ['起点拟合值', fmt(g.fit.intercept, 6)],
+              ['每行变化', fmt(g.fit.slope, 7)],
+              ['残差 RMS', fmt(Math.hypot(g.mean, g.deviation), 6)],
+            ]
+          : []),
         ...(g.limited
           ? [
               ['连续行数', String(rule.consecutive)],

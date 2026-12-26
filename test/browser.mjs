@@ -14,6 +14,7 @@ import { exerciseSeries } from './series-browser.mjs'
 import { exerciseAdvanced } from './advanced-browser.mjs'
 import { exerciseBatch } from './batch-browser.mjs'
 import { exerciseCommission } from './commission-browser.mjs'
+import { exercisePatterns } from './pattern-browser.mjs'
 import { exerciseProcessing, csvRows } from './process-browser.mjs'
 
 const work = resolve('work/browser')
@@ -441,6 +442,7 @@ try {
     photograph,
     settle,
   })
+  await exercisePatterns(page, { click, open, waitText, visible, save, size, photograph })
   if (process.argv.includes('--sample')) {
     page.setDefaultTimeout(45000)
     const waitImage = async (full = false) => {
@@ -658,10 +660,36 @@ try {
       )
     }
     await size(1440, 900)
+    const checkGrilles = async direction => {
+      await page.keyboard.press('a')
+      await page.waitForSelector('#batchRun')
+      assert.equal(await page.locator('#batchItems input').count(), 24)
+      assert.equal(await page.inputValue('#batchScope'), 'current')
+      assert.match(await page.inputValue('#batchName'), new RegExp(direction))
+      await save('#batchSave', direction + '-grille-suite.lsw.json')
+      await click('#batchRun')
+      await waitText('#batchGroups', '主峰 30')
+      const checks = csvRows(
+        await readFile(await save('#batchCSV', direction + '-grille-check.csv'), 'utf8'),
+      )
+      assert.equal(checks.length, 24)
+      assert.ok(checks.every(v => v.mean === '30' && v.status === '正常'))
+      await click('#batchClose')
+      await page.keyboard.press('c')
+      await click('#cRun')
+      await waitText('#cList', direction === 'IN' ? '+2' : '+795')
+      const lag = csvRows(await readFile(await save('#syncExport', direction + '-lag.csv'), 'utf8'))
+      assert.equal(lag[0].estimate, direction === 'IN' ? '2' : '795')
+      assert.equal(lag[0].accepted, '6')
+      assert.equal(await page.inputValue('#cOffset'), direction === 'IN' ? '0' : '795')
+      await click('#syncClose')
+      await waitImage()
+    }
     await open(resolve('data/20240301'), 'OUT', '#directoryDialog')
     await waitImage(true)
     assert.equal(await content('#dimensions'), '4,096 × 95,950')
     await photograph('workbench')
+    await checkGrilles('OUT')
     await click('[data-view=cloud]')
     await page.locator('#scene[aria-busy="false"] #cloudStats:not([hidden])').waitFor()
     await waitText('#cloudStats', '543,833')
@@ -760,6 +788,7 @@ try {
     await click('#switcher')
     await click('[data-group="1"]')
     await waitText('#fileTitle', 'IN')
+    await checkGrilles('IN')
     await click('[data-view=passes]')
     await page.mouse.move(431, 240)
     await waitText('#probe', 'OUT 帧/行/列 ≈')
@@ -827,6 +856,16 @@ try {
       await waitImage()
       await click('#togglePlot')
       await waitText('#plotStats', '有效')
+      await page.keyboard.press('c')
+      await waitText('#tName', 'Profile 内置')
+      await click('#tRun')
+      await waitText('#syncBody', '4025')
+      assert.match(await content('#syncBody'), /编码器恒为 0/)
+      assert.equal(await visible('#tApply'), false)
+      const log = csvRows(await readFile(await save('#syncExport', 'billet-clock.csv'), 'utf8'))
+      assert.equal(log[0].sensor_frame, '1')
+      assert.equal(log[1].delta_ticks, '4025')
+      assert.equal(log[1].speed_mm_s, '')
       console.log('Independent Profile CSV ZIP OK')
     }
   }

@@ -238,6 +238,7 @@ export class Workspace {
   prepare(id: string) {
     if (id === 'saveMenu') {
       $('savePlan').hidden = !(
+        this.measure?.patternSpec ||
         this.series.active ||
         this.surface.active ||
         this.sync.canSave ||

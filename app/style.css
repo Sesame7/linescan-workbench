@@ -773,6 +773,18 @@ canvas {
 #plotTools .join button {
   padding: 0 4px;
 }
+#pRule {
+  color: var(--accent);
+  background: #e7f3ee;
+}
+#pRule[data-verdict='over'] {
+  color: #a82f17;
+  background: #ffebe5;
+}
+#pRule[data-verdict='review'] {
+  color: #835b16;
+  background: #fff5dc;
+}
 #plotTools button {
   min-height: 27px;
 }

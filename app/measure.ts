@@ -1,6 +1,17 @@
 import type { Workspace } from './workspace.ts'
 import { Chart, axisOrder } from './chart.ts'
-import { findPeaks, grille, BANDS, coverage, peakGaps, type Peaks, type Coverage } from './analysis.ts'
+import { grille, BANDS, coverage, regionPosition, type Peaks, type Coverage } from './analysis.ts'
+import {
+  gradePattern,
+  defaultPattern,
+  presetFor,
+  type PatternRule,
+  type PatternSpec,
+  type Pattern,
+} from './pattern.ts'
+import { editPattern } from './pattern-ui.ts'
+import { regionCSV } from './region-output.ts'
+import { hasGrilles } from './grille-suite.ts'
 import {
   clamp,
   lineCount,
@@ -46,60 +57,7 @@ export function sectionCSV(section: Section, ds: Workspace['ds'], lag: number) {
     )
   return rows.join('\r\n') + '\r\n'
 }
-export function regionCSV(
-  r: Region,
-  peaks: Peaks | undefined,
-  ds: Workspace['ds'],
-  lag: number,
-  quality?: Coverage,
-  opts?: Workspace['settings'],
-) {
-  const marks = new Map<number, string>()
-  const spacing = new Map((peaks ? peakGaps(peaks) : []).map(g => [g.to, g]))
-  peaks?.main.forEach(i => marks.set(i, 'main'))
-  peaks?.weak.forEach(i => marks.set(i, 'weak_edge'))
-  const { left, right, top, bottom } = r.box
-  const rows = [
-    'position,frame,row,column,value,valid_count,peak,first_column,last_column,first_scan_line,last_scan_line' +
-      (quality
-        ? ',coverage_percent,limit_percent,review,minimum,maximum,missing_value,offset_lines'
-        : '') +
-      (peaks ? ',pitch,peak_spacing,deviation_percent,review_spacing' : ''),
-  ]
-  for (let i = 0; i < r.data.length; i++) {
-    const src = recordAt(ds, r.reversed ? bottom - 1 - i : top + i, r.channel === 'height' ? lag : 0)
-    const extra = quality
-      ? [
-          quality.values[i],
-          quality.threshold,
-          Number(quality.values[i] < quality.threshold),
-          opts?.floor,
-          opts?.ceiling,
-          opts?.missing,
-          lag,
-        ]
-      : []
-    const gap = spacing.get(i)
-    rows.push(
-      [
-        i,
-        r.along ? src.frame : '',
-        r.along ? src.row : '',
-        r.along ? '' : left + i,
-        number(r.data[i]),
-        r.counts[i],
-        marks.get(i) || '',
-        left,
-        right - 1,
-        top,
-        bottom - 1,
-        ...extra,
-        ...(peaks ? [peaks.pitch, gap?.gap, gap?.deviation, gap ? Number(gap.review) : null] : []),
-      ].join(','),
-    )
-  }
-  return rows.join('\r\n') + '\r\n'
-}
+export { regionCSV } from './region-output.ts'
 export class Measure {
   private ws: Workspace
   readonly chart: Chart
@@ -124,6 +82,40 @@ export class Measure {
   private side: 'free' | 'left' | 'right' = 'free'
   private band = 5
   private showPeaks = false
+  private rule?: PatternRule
+  private pattern?: Pattern
+  private needJump = false
+  get patternSpec(): PatternSpec | undefined {
+    const box = this.grid.overlays.box
+    if (!box || this.tool !== 'region' || !this.showPeaks || this.byLine) return
+    const sampleBand = this.side !== 'free'
+    return {
+      box,
+      channel: this.channel,
+      sampleBand,
+      rule: this.rule ?? defaultPattern(sampleBand || this.ws.settings.scan),
+    }
+  }
+  loadPattern(spec: PatternSpec, locate = false) {
+    this.show('region')
+    this.needJump = locate
+    this.side = 'free'
+    if (spec.sampleBand) {
+      const preset = presetFor(this.ws.ds, spec.box)!
+      this.side = preset.side
+      this.band = preset.band
+    }
+    this.showPeaks = true
+    this.rule = spec.rule
+    this.channel = spec.channel
+    const v = this.grid.view,
+      b = spec.box
+    v.line = (b.top + b.bottom) / 2
+    v.col = (b.left + b.right) / 2
+    v.zoomTo(Math.min(v.across / (b.right - b.left + 2), v.along / (b.bottom - b.top + 2)) * 0.87)
+    this.controls()
+    this.box(b, false)
+  }
   private byLine = false
   private threshold = 90
   private quality?: Coverage
@@ -161,6 +153,7 @@ export class Measure {
     this.content = undefined
     this.region = undefined
     this.peaks = undefined
+    this.pattern = undefined
     this.quality = undefined
     btn('plotExport').disabled = true
     $('plotError').hidden = true
@@ -201,6 +194,8 @@ export class Measure {
     const grid = this.grid
     this.stop()
     this.tool = tool
+    this.rule = undefined
+    this.needJump = false
     this.side = 'free'
     this.showPeaks = false
     this.byLine = false
@@ -230,11 +225,7 @@ export class Measure {
     $('seriesOpen').hidden = this.single || lineCount(ds) < 2 || this.ws.series?.active
     const section = this.tool === 'section'
     $('surfaceOpen').hidden = section || this.byLine || this.single
-    const hasPreset =
-      !this.byLine &&
-      this.ws.mode !== 'height' &&
-      !!grille(ds, 'left', BANDS[0]) &&
-      !!grille(ds, 'right', BANDS[0])
+    const hasPreset = !this.byLine && this.ws.mode !== 'height' && hasGrilles(ds)
     const compare = this.ws.mode === 'compare'
     const quality = !section && (compare || this.ws.mode === 'height')
     const channel =
@@ -254,7 +245,17 @@ export class Measure {
           : `${hasPreset ? '<select id="preset" aria-label="分析范围"><option value="free">自由选区</option><option value="left">左格栅</option><option value="right">右格栅</option></select>' : ''}
       ${this.side !== 'free' ? '<select id="band" aria-label="采样带">' + BANDS.map((c, i) => '<option value="' + i + '">列 ' + c + '</option>').join('') + '</select>' : ''}
       ${this.byLine ? `<label class="pair">低于<input type="number" id="coverageMin" min="0" max="100" step="0.1" aria-label="有效率阈值" value="${this.threshold}">%</label><button id="toLow" title="定位最长连续低有效率区间" aria-label="定位最长连续低有效率区间" hidden>定位</button>` : ''}
-      ${this.channel === 'image' && this.side === 'free' ? '<button id="peaks" title="查找重复的亮度峰">周期</button>' : ''}`)
+      ${!this.byLine && this.side === 'free' ? '<button id="peaks" title="查找重复结构">周期</button>' : ''}
+      ${this.showPeaks ? '<button id="pRule" title="周期判定条件">规则</button>' : ''}`)
+    if ($('pRule'))
+      $('pRule').onclick = () => {
+        const s = this.patternSpec
+        if (s)
+          editPattern(ds, s, this.pattern, next => {
+            this.rule = next.rule
+            this.refresh()
+          })
+      }
     if (!section && quality && !this.byLine && this.channel === 'height') {
       toolbar.insertAdjacentHTML(
         'beforeend',
@@ -275,6 +276,7 @@ export class Measure {
         this.byLine = source.value === 'coverage'
         this.channel = source.value === 'image' ? 'image' : 'height'
         this.showPeaks = false
+        this.rule = undefined
         this.controls()
         this.refresh()
       }
@@ -336,6 +338,7 @@ export class Measure {
       pressed(btn('peaks'), this.showPeaks)
       $('peaks').onclick = () => {
         this.showPeaks = !this.showPeaks
+        this.rule = undefined
         this.controls()
         this.refresh()
       }
@@ -379,6 +382,7 @@ export class Measure {
     const box = grille(ds, this.side, BANDS[this.band])!
     this.channel = 'image'
     this.showPeaks = true
+    if (this.rule && !this.rule.along) this.rule = undefined
     if (reframe) {
       const view = this.grid.view
       view.line = (box.top + box.bottom) / 2
@@ -448,17 +452,27 @@ export class Measure {
     if (custom && this.side !== 'free') {
       this.side = 'free'
       this.showPeaks = false
+      this.rule = undefined
       this.controls()
     }
     this.grid.overlays.box = box
     const signal = this.load()
     this.grid.refresh()
     const sampleBand = this.side !== 'free'
+    const rule = this.patternSpec?.rule
+    if ($('pRule')) $('pRule').textContent = '规则'
     this.timer = window.setTimeout(async () => {
       try {
         const r = await this.ws.client.call(
           'region',
-          { box, channel: this.channel, settings: this.ws.settings, sampleBand, byLine: this.byLine },
+          {
+            box,
+            channel: this.channel,
+            settings: this.ws.settings,
+            sampleBand,
+            byLine: this.byLine,
+            along: rule?.along,
+          },
           signal,
         )
         if (signal.aborted) return
@@ -469,10 +483,18 @@ export class Measure {
         }
         const stats = $('plotStats')
         const full = `有效 ${comma(r.valid)} / ${comma(r.total)}  ·  最小 ${fmt(r.min)}  ·  最大 ${fmt(r.max)}  ·  均值 ${fmt(r.mean)}  ·  标准差 ${fmt(r.deviation)}`
-        const repeated = this.showPeaks && this.channel === 'image'
-        this.peaks = repeated ? findPeaks(r.data) : undefined
-        const gaps = this.peaks ? peakGaps(this.peaks) : []
-        const variations = gaps.filter(g => g.review)
+        const result = (this.pattern = rule ? gradePattern(r, rule) : undefined)
+        this.peaks = result?.peaks
+        const gaps = result?.gaps ?? []
+        const variations = result?.changes ?? []
+        if (result) {
+          const b = btn('pRule')
+          b.textContent = result.status === 'info' ? '规则' : result.verdict
+          b.dataset.verdict = result.status
+          b.title = '周期判定 · ' + result.note
+          if (this.needJump && result.where) this.grid.go(result.where.line, result.where.col)
+          this.needJump = false
+        }
         if (this.peaks) {
           const { main, weak, pitch } = this.peaks
           stats.textContent = `主峰 ${main.length}  ·  弱峰 ${weak.length}  ·  周期 ${pitch} ${r.along ? '行' : '列'}`
@@ -483,28 +505,22 @@ export class Measure {
                 Math.min(...distances) +
                 ' – ' +
                 Math.max(...distances) +
-                '，偏离周期超过 15% 的区间着色。'
+                '，偏差超过 ' +
+                rule!.tolerance +
+                '% 的区间着色。'
               : '') +
             '橙点为边界弱峰。' +
             full
           if (variations.length) {
-            const worst = variations.reduce((a, b) =>
-              Math.abs(a.deviation) >= Math.abs(b.deviation) ? a : b,
-            )
+            const worst = result!.worst!
             const btn = document.createElement('button')
             btn.id = 'toGap'
             btn.textContent = '间距偏离 ' + variations.length
             btn.title = '定位间距偏离最大处 · ' + fmt(worst.deviation, 1) + '%'
             btn.onclick = () => {
               const i = Math.round((worst.from + worst.to) / 2)
-              this.grid.go(
-                r.along
-                  ? r.reversed
-                    ? box.bottom - 1 - i
-                    : box.top + i
-                  : Math.floor((box.top + box.bottom) / 2),
-                r.along ? Math.floor((box.left + box.right) / 2) : box.left + i,
-              )
+              const pos = regionPosition(r, i)
+              this.grid.go(pos.line, pos.col)
             }
             $('plotTools').append(btn)
             if (r.along)
@@ -520,10 +536,8 @@ export class Measure {
           ].map(i => (r.along ? (r.reversed ? box.bottom - 1 - i : box.top + i) : box.left + i))
           this.grid.overlays.indicationsAlong = r.along
         } else {
-          stats.textContent = repeated
-            ? r.data.length > 12000
-              ? '请将检测长度缩至 12,000 以内'
-              : '未检出稳定周期'
+          stats.textContent = result
+            ? result.issue
             : `均值 ${fmt(r.mean)}  ·  范围 ${fmt(r.min)} – ${fmt(r.max)}  ·  有效 ${fmt((r.valid * 100) / r.total, 1)}%`
           stats.title = full
         }
@@ -580,7 +594,17 @@ export class Measure {
     const { ds, baseName } = this.ws
     const csv = this.content
       ? sectionCSV(this.content, ds, this.offset)
-      : regionCSV(this.region!, this.peaks, ds, this.offset, this.quality, this.ws.settings)
+      : regionCSV(
+          this.region!,
+          this.peaks,
+          ds,
+          this.offset,
+          this.quality,
+          this.ws.settings,
+          this.pattern,
+          this.side !== 'free',
+          this.ws.ruler.scaleValues,
+        )
     const suffix = this.content ? 'line-' + this.content.line : this.quality ? 'coverage' : 'region'
     download(
       new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }),

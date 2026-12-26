@@ -1,6 +1,6 @@
 import { $, btn, download, esc, fmt, toast } from './ui.ts'
 import { message } from './model.ts'
-import { fieldsFor, seriesTools } from './series.ts'
+import { fieldsFor, seriesTools, metricsFor } from './series.ts'
 import { directions } from './process-options.ts'
 import { makePlan, readPlan, type Plan, type PlanAction } from './plan.ts'
 import { closeDrawer, closeMenu } from './shell.ts'
@@ -9,9 +9,11 @@ import { references, signs } from './surface.ts'
 import { dimensions } from './part-rule.ts'
 
 import { names } from './suite.ts'
+import { patternDescription } from './pattern.ts'
 export function currentPlan(ws: Workspace) {
   let action: PlanAction
   if (ws.series.active) action = { kind: 'series', ...ws.series.selection() }
+  else if (ws.measure?.patternSpec) action = { kind: 'pattern', spec: ws.measure.patternSpec }
   else if (ws.surface.active) action = { kind: 'surface', spec: ws.surface.selection() }
   else if (ws.sync.canSave) action = ws.sync.action()
   else if (ws.process.canSavePlan) action = { kind: 'processing', ...ws.process.recipe }
@@ -36,7 +38,7 @@ function summary(ws: Workspace, p: Plan) {
   if (a.kind === 'series') {
     const { channel, tool, pins, start, end } = a.spec
     const { metric, low, high, consecutive, minValid } = a.rule
-    const m = fieldsFor(ws.ds, channel, tool, p.scale).find(f => f.id === metric)!
+    const m = metricsFor(fieldsFor(ws.ds, channel, tool, p.scale)).find(f => f.id === metric)!
     const unit = p.unit ? ' ' + p.unit : ''
     const limits =
       low === null
@@ -85,11 +87,33 @@ function summary(ws: Workspace, p: Plan) {
       ['最小面积', minimum + ' px'],
       ['最低有效率', minValid + '%'],
     )
+  } else if (a.kind === 'pattern') {
+    const { box, rule, sampleBand, channel } = a.spec
+    pairs.push(
+      ['通道', channel === 'image' ? '灰度' : '高度'],
+      ['列', box.left + ' – ' + (box.right - 1)],
+      ['扫描行', p.allLines ? '全部' : box.top + ' – ' + (box.bottom - 1)],
+      [
+        '信号',
+        (sampleBand ? '隔 4 列中位数' : rule.along ? '逐行均值' : '逐列均值') +
+          ' · ' +
+          (rule.inverted ? '低谷' : '高峰'),
+      ],
+      ['条件', patternDescription(rule)],
+      ['最低有效率', rule.minValid + '%'],
+    )
   } else if (a.kind === 'timing') {
     const { interval, pulses, tolerance, direction, scale, require } = a.spec
     pairs.push(
       ['字段', { auto: '按文件', time: '时间戳', encoder: '编码器', both: '时间戳和编码器' }[require]],
-      ['标称周期', interval ? interval + ' µs' : '按记录'],
+      [
+        '标称周期',
+        interval
+          ? interval + (a.spec.native ? ' 刻度' : ' µs')
+          : a.spec.native
+            ? '按内置时钟'
+            : '按记录',
+      ],
       ['每行脉冲', pulses ? String(pulses) : '按记录'],
       ['计数方向', direction === 0 ? '自动' : direction === 1 ? '递增' : '递减'],
       ['允许偏差', '±' + tolerance + '%'],
@@ -156,6 +180,7 @@ export function applyPlan(ws: Workspace, plan: Plan, locate?: number) {
   }
   ws.apply()
   if (a.kind === 'series') ws.series.open({ spec: a.spec, rule: a.rule }, true, locate)
+  else if (a.kind === 'pattern') ws.measure!.loadPattern(a.spec, locate !== undefined)
   else if (a.kind === 'surface') ws.surface.open(a.spec, true, locate !== undefined)
   else if (a.kind === 'alignment') ws.sync.open(a.spec, true, locate)
   else if (a.kind === 'timing') ws.sync.openTiming(a.spec, true, locate)

@@ -16,6 +16,7 @@ export class TimingView {
   active = false
   constructor(ws: Workspace) {
     this.ws = ws
+    if (ws.ds.embedded && !ws.ds.timing) this.spec.native = true
   }
   get canSave() {
     return this.active && !this.task
@@ -28,7 +29,8 @@ export class TimingView {
       r.records + ' 条记录',
       r.bad + ' 条异常',
       r.missing + ' 行缺记录',
-      r.interval && value(r.interval) + ' µs',
+      r.interval && value(r.interval) + ' ' + r.axis,
+      r.idle && '编码器恒为 0',
       r.pitch && value(r.pitch) + ' mm/行',
     ]
       .filter(Boolean)
@@ -75,6 +77,7 @@ export class TimingView {
       return el.value === '' && !el.validity.badInput ? null : el.valueAsNumber
     }
     return checkTiming({
+      native: this.spec.native,
       require: this.spec.require,
       interval: optional('tInterval'),
       pulses: optional('tPulses'),
@@ -86,7 +89,10 @@ export class TimingView {
   private edit() {
     this.stop()
     const q = this.spec
-    const path = this.ws.ds.timing?.split('/').pop()
+    const path = q.native
+      ? 'Profile 内置时序'
+      : (this.ws.ds.timing?.split('/').pop() ??
+        (this.file && this.ws.ds.embedded ? 'Profile 内置时序' : ''))
     $('syncBody').innerHTML = `<form id="syncForm">
        <div class="sBlock"><input id="tFile" type="file" accept=".csv,.tsv,.txt" hidden>
         <div class="sActions"><button type="button" id="tPick">${this.file || path ? '更换时序文件' : '打开时序 CSV'}</button>
@@ -95,7 +101,7 @@ export class TimingView {
        </div>
        <div class="sBlock">
          <div class="sChecks">
-           <label>周期（µs）${numeric('tInterval', '标称周期', q.interval, 'placeholder="自动"')}</label>
+           <label><span id="tUnits">周期（${q.native ? '刻度' : 'µs'}）</span>${numeric('tInterval', '标称周期', q.interval, 'placeholder="自动"')}</label>
            <label>脉冲/行${numeric('tPulses', '每行脉冲', q.pulses, 'placeholder="自动"')}</label>
            <label>允许偏差（%）${numeric('tTolerance', '允许偏差比例', q.tolerance)}</label>
            <label>毫米/脉冲${numeric('tScale', '每脉冲毫米数', q.scale, 'placeholder="未标定"')}</label>
@@ -119,6 +125,10 @@ export class TimingView {
     $('tPick').onclick = () => $('tFile').click()
     const choose = (f?: File) => {
       this.file = f
+      const native = !f && this.ws.ds.embedded && !this.ws.ds.timing ? true : undefined
+      if (native !== this.spec.native) input('tInterval').value = ''
+      this.spec.native = native
+      $('tUnits').textContent = native ? '周期（刻度）' : '周期（µs）'
       this.spec.require = 'auto'
       $('tName').textContent = f?.name ?? path ?? ''
       $('tPick').textContent = '更换时序文件'
@@ -142,7 +152,7 @@ export class TimingView {
     $('tError').hidden = false
   }
   private async run(locate?: number) {
-    if (!this.file && !this.ws.ds.timing) {
+    if (!this.file && !this.ws.ds.timing && !this.spec.native) {
       this.error('请打开时序文件')
       return
     }
@@ -194,13 +204,13 @@ export class TimingView {
     const rows = r.issues
       .map(
         (v, i) =>
-          `<button data-stamp="${i}"><span>${v.start}${v.start === v.end ? '' : ' – ' + v.end}</span><span>${esc(v.why)}</span><small>${v.period === null ? '' : value(v.period) + ' µs'}${v.distance === null ? '' : '　' + v.distance + ' 脉冲'}</small></button>`,
+          `<button data-stamp="${i}"><span>${v.start}${v.start === v.end ? '' : ' – ' + v.end}</span><span>${esc(v.why)}</span><small>${v.period === null ? '' : value(v.period) + ' ' + r.axis}${v.distance === null ? '' : '　' + v.distance + ' 脉冲'}</small></button>`,
       )
       .join('')
     $('syncBody').innerHTML = `<div id="syncForm">
-      <div class="sHeadline"><span class="${r.bad || r.missing ? 'cOver' : ''}">${r.bad || r.missing ? '异常' : '正常'}</span><small>${comma(r.records)} 条记录${r.skipped ? ' · 范围外 ' + comma(r.skipped) : ''}</small></div>
-      <div class="sStats">${stats('异常记录', r.bad)}${stats('缺记录行', r.missing)}${r.clock ? stats('周期 µs', r.interval) : stats('每行脉冲', r.pulses)}</div>
-      ${r.encoder ? `<div class="sStats">${r.clock ? stats('脉冲/行', r.pulses) : stats('方向', r.sign)}${stats('行距 mm', r.pitch)}${stats('速度 mm/s', r.speed)}</div>` : ''}
+      <div class="sHeadline"><span class="${r.bad || r.missing ? 'cOver' : ''}">${r.bad || r.missing ? '异常' : r.idle ? '需复核' : '正常'}</span><small>${comma(r.records)} 条记录${r.skipped ? ' · 范围外 ' + comma(r.skipped) : ''}</small></div>
+      <div class="sStats">${stats('异常记录', r.bad)}${stats('缺记录行', r.missing)}${r.clock ? stats('周期 ' + r.axis, r.interval) : stats('每行脉冲', r.pulses)}</div>
+      ${r.idle ? '<p class="dWarning">编码器恒为 0，无法推算行距和速度</p>' : r.encoder ? `<div class="sStats">${r.clock ? stats('脉冲/行', r.pulses) : stats('记录行', r.records)}${stats('行距 mm', r.pitch)}${r.spec.native || !r.clock ? stats('计数方向', r.sign) : stats('速度 mm/s', r.speed)}</div>` : ''}
       ${plot}
       ${r.uniform ? `<button id="tApply" ${applied ? 'disabled' : ''}>${applied ? '行距已一致' : '应用行距 ' + value(r.pitch) + ' mm'}</button>` : r.pitch ? '<p class="dWarning">记录不足或步距不稳定，行距仅供参考</p>' : ''}
       ${this.file ? '<p class="dWarning">复跑方案将读取与数据组同名的时序文件</p>' : ''}
