@@ -71,7 +71,7 @@ export function dataInfo(ws: Workspace, force = false) {
    ${index.skipped ? data('已略过', index.skipped + ' 个非数据或不支持的文件') : ''}
    </dl>
    ${ds.presets && ds.presets !== 'demo' ? '<p>已识别 2024-03-01 车侧样本，按本批次的经验值显示。</p>' : ''}
-   ${ds.defaults.height && ds.kind !== 'profile' ? '<p>高度保留原始单位，扫描行距需依设备标定。</p>' : ''}
+   ${ds.reference ? '<p>模拟数据，预设每列、每行和每个高度单位均为 0.1 mm。</p><p>第 13 帧第 0 行可测 4 mm 台阶、3 mm 槽深和 8 mm 半高宽。第 18 帧第 52 行圆弧半径为 6 mm。</p>' : ds.defaults.height && ds.kind !== 'profile' ? '<p>高度保留原始单位，扫描行距需依设备标定。</p>' : ''}
    ${ws.problems
      .slice(0, 5)
      .map(s => '<p class="danger">' + esc(s) + '</p>')

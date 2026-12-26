@@ -66,18 +66,20 @@ async function change(args: Choice) {
     if (loadToken === token) stopLoading()
   }
 }
-async function open(source: Input[] | 'demo' | DataTransfer) {
+async function open(source: Input[] | 'demo' | 'reference' | DataTransfer) {
   const token = beginLoading('整理文件')
   let client: Client | undefined
   try {
     const demo = source === 'demo'
-    const items = demo
-      ? []
-      : Array.isArray(source)
-        ? source
-        : await readDrop(source as DataTransfer, token.signal)
+    const reference = source === 'reference'
+    const items =
+      demo || reference
+        ? []
+        : Array.isArray(source)
+          ? source
+          : await readDrop(source as DataTransfer, token.signal)
     client = new Client(demo)
-    const index = await client.call('index', { items, demo }, token.signal)
+    const index = await client.call('index', { items, demo, reference }, token.signal)
     q('#loading span').textContent = '读取数据'
     let firstError = ''
     for (const group of index.groups) {
@@ -116,6 +118,7 @@ for (const button of all('[data-open]'))
   button.onclick = () => {
     closeMenu()
     if (button.dataset.open === 'demo') void open('demo')
+    else if (button.dataset.open === 'reference') void open('reference')
     else picker(button.dataset.open === 'folder' ? 'directoryDialog' : 'fileDialog')
   }
 for (const el of [input('fileDialog'), input('directoryDialog')])

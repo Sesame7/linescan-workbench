@@ -73,6 +73,12 @@
       <div id="actions">
         <button id="togglePlot" title="剖面 (P)" hidden><i data-i="wave"></i><span>剖面</span></button>
         <button id="analyze" title="选区分析 (R)" hidden><i data-i="roi"></i><span>选区</span></button>
+        <button id="ruler" class="active-only" title="测量 (M)" aria-label="测量" hidden>
+          <i data-i="ruler"></i><span>测量</span>
+        </button>
+        <button id="quality" class="active-only" title="采集检查 (Q)" aria-label="采集检查" hidden>
+          <i data-i="inspect"></i><span>检查</span>
+        </button>
         <span class="rule active-only"></span>
         <button class="icon active-only" id="display" title="显示设置 (S)" aria-label="显示设置">
           <i data-i="tune"></i>
@@ -111,6 +117,26 @@
       </div>
     </main>
     <main id="workspace" hidden>
+      <div id="rulerBar" role="group" aria-label="测量工具" hidden>
+        <select id="rulerTool" aria-label="测量类型"></select>
+        <button id="rulerValue" aria-label="测量详情" hidden></button>
+        <output id="rulerProgress" aria-live="polite"></output>
+        <span class="flex"></span>
+        <button id="rulerUndo" class="icon" title="撤销一点 (Backspace)" aria-label="撤销一点">
+          <i data-i="undo"></i>
+        </button>
+        <button id="rulerReset" class="icon" title="清空测量 (Delete)" aria-label="清空测量">
+          <i data-i="erase"></i>
+        </button>
+        <span class="rule"></span>
+        <button id="rulerScale" aria-label="测量标定" title="测量标定">标定</button>
+        <button id="rulerSave" class="icon" aria-label="导出测量 CSV" title="导出测量 CSV">
+          <i data-i="save"></i>
+        </button>
+        <button id="rulerClose" class="icon" aria-label="结束测量" title="结束测量 (Esc)">
+          <i data-i="close"></i>
+        </button>
+      </div>
       <section id="stage" aria-label="数据视图">
         <div id="panels">
           <div class="panel" id="panelA">
@@ -124,6 +150,7 @@
         </div>
         <div id="scene" hidden>
           <canvas id="sceneCanvas" tabindex="0" aria-label="三维点云"></canvas>
+          <canvas id="sceneMeasure" aria-hidden="true" hidden></canvas>
           <canvas id="triad" aria-hidden="true"></canvas>
           <div id="cloudStats"></div>
         </div>
@@ -157,6 +184,18 @@
         <canvas id="chart" tabindex="0" aria-label="截面曲线"></canvas>
         <div id="plotError" hidden></div>
       </section>
+      <aside id="review" aria-label="采集检查" hidden>
+        <div class="reviewHead">
+          <strong>采集检查</strong>
+          <button id="reviewExport" class="icon" aria-label="导出检查 CSV" title="导出检查 CSV" hidden>
+            <i data-i="save"></i>
+          </button>
+          <button id="reviewClose" class="icon" aria-label="关闭检查" title="关闭">
+            <i data-i="close"></i>
+          </button>
+        </div>
+        <div id="reviewBody"></div>
+      </aside>
       <footer id="status">
         <button id="frameButton" data-menu="jump" title="定位原始帧 (J)" hidden></button>
         <span id="dimensions"></span>
@@ -176,6 +215,7 @@
       <button data-open="folder"><i data-i="folders"></i>打开文件夹</button>
       <button data-open="file"><i data-i="file"></i>选择文件</button>
       <button data-open="demo" class="active-only"><i data-i="sample"></i>查看示例</button>
+      <button data-open="reference"><i data-i="ruler"></i>模拟样件</button>
       <hr class="active-only" />
       <button id="unload" class="active-only"><i data-i="close"></i>关闭数据</button>
     </div>

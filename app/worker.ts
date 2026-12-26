@@ -3,6 +3,8 @@ import { makeCloud } from './cloud.ts'
 import { check, message, type RequestMessage } from './model.ts'
 import { pixels } from './pixels.ts'
 import { getRegion } from './analysis.ts'
+import { inspectScan } from './inspection.ts'
+import { planeInBox } from './plane.ts'
 import type { Calibration } from './register.ts'
 
 declare const __LR_SIGNATURES__: Signatures
@@ -17,8 +19,25 @@ async function handle(req: RequestMessage) {
     self.postMessage({ id, value }, { transfer })
   }
   switch (req.kind) {
+    case 'plane': {
+      const result = await planeInBox(engine, req.args, (done, total) => {
+        if (canceled.has(id)) throw new Error('已取消')
+        self.postMessage({ id, progress: [done, total] })
+      })
+      if (!canceled.has(id)) send(result)
+      return
+    }
+    case 'inspect': {
+      const { settings, criteria } = req.args
+      const report = await inspectScan(engine, settings, criteria, (done, total) => {
+        if (canceled.has(id)) throw new Error('已取消')
+        self.postMessage({ id, progress: [done, total] })
+      })
+      if (!canceled.has(id)) send(report)
+      return
+    }
     case 'index':
-      return send(await engine.index(req.args.items, req.args.demo))
+      return send(await engine.index(req.args.items, req.args.demo, req.args.reference))
     case 'open': {
       const next = await engine.select(req.args)
       if (canceled.has(id)) return
@@ -77,7 +96,7 @@ self.onmessage = ({ data }: { data: RequestMessage | { cancel: number } | { acce
     })
     return
   }
-  pending = pending.then(async () => {
+  const run = async () => {
     try {
       if (!canceled.has(data.id)) await handle(data)
     } catch (error) {
@@ -86,5 +105,9 @@ self.onmessage = ({ data }: { data: RequestMessage | { cancel: number } | { acce
       canceled.delete(data.id)
       if (canceled.size > 100) canceled = new Set()
     }
-  })
+  }
+  // An inspection retains its own Engine reference and yields regularly. Do not queue
+  // interaction or a new selection behind a long read of the previous recording.
+  if (data.kind === 'inspect' || data.kind === 'plane') void pending.then(run)
+  else pending = pending.then(run)
 }

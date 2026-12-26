@@ -33,6 +33,8 @@ export function viewError(value = '') {
   $('viewError').textContent = value
 }
 type Callbacks = {
+  pick: (at: Location, channel: Scalar) => void
+  drawing: () => void
   section: (line: number) => void
   region: (box: Bounds) => void
   moved: () => void
@@ -61,7 +63,7 @@ export class GridView {
   view: Viewport
   settings: Options
   overlays: Overlays = {}
-  tool: 'section' | 'region' | 'none' = 'none'
+  tool: 'section' | 'region' | 'none' | 'ruler' | 'plane' = 'none'
 
   constructor(client: Client, ds: Dataset, options: Options, callbacks: Callbacks) {
     this.view = new Viewport(ds, options)
@@ -114,7 +116,7 @@ export class GridView {
       image = layer !== 'height'
     $('panels').hidden = false
     $('panelB').hidden = !compare
-    $('overview').hidden = !this.ds.streamLines && (this.ds.frames < 2 || this.ds.solo != null)
+    this.overview()
     q('.channel', $('panelA')).textContent = peer
       ? this.ds.presets.toUpperCase()
       : this.ds.defaults.image?.rgb
@@ -189,12 +191,22 @@ export class GridView {
   }
   setTool(tool: GridView['tool']) {
     this.tool = tool
-    this.overlays = {}
+    this.overlays = { review: this.overlays.review }
     $('panels').classList.toggle('selecting', tool !== 'none')
     this.refresh()
   }
-  go(line: number, col?: number) {
-    this.view.jump(line)
+  private overview() {
+    $('overview').hidden =
+      !this.running ||
+      (!this.overlays.review && !this.ds.streamLines && (this.ds.frames < 2 || this.ds.solo != null))
+  }
+  review(value?: Overlays['review']) {
+    this.overlays.review = value
+    this.overview()
+    this.refresh()
+  }
+  go(line: number, col?: number, autoZoom = true) {
+    this.view.jump(line, autoZoom)
     if (col != null) {
       this.view.col = col
       this.view.constrain()
@@ -295,9 +307,13 @@ export class GridView {
   }
   private bind() {
     const signal = this.controller.signal
+    let drawing = false
     for (const c of [canvas('canvasA'), canvas('canvasB')]) {
       gesture(c, signal, {
         start: (p, e) => {
+          // An immediately preceding toolbar or panel change may still be awaiting ResizeObserver.
+          this.arrange()
+          drawing = false
           const at = this.view.pixel(p)
           this.origin = at
           const dist =
@@ -307,7 +323,7 @@ export class GridView {
           this.dragging =
             e.button !== 0 || e.altKey
               ? 'pan'
-              : this.tool === 'region' && at
+              : (this.tool === 'region' || this.tool === 'plane') && at
                 ? 'box'
                 : this.tool === 'section' && dist < 11
                   ? 'section'
@@ -317,6 +333,14 @@ export class GridView {
         drag: (p, prev) => {
           const at = this.view.pixel(p, true)!
           if (this.dragging === 'box' && this.origin) {
+            if (
+              this.tool === 'plane' &&
+              !drawing &&
+              (at.line !== this.origin.line || at.col !== this.origin.col)
+            ) {
+              drawing = true
+              this.handlers.drawing()
+            }
             this.overlays.box = boxFrom(this.origin, at)
             this.overlays.indications = undefined
             this.overlays.ranges = undefined
@@ -325,13 +349,15 @@ export class GridView {
           else this.pan(p.x - prev.x, p.y - prev.y)
         },
         hover: pt => this.hover(this.view.pixel(pt)),
-        finish: (pt, moved) => {
+        finish: (pt, moved, e) => {
           const at = this.view.pixel(pt)
           if (this.dragging === 'box' && this.origin && moved) {
             this.overlays.box = boxFrom(this.origin, this.view.pixel(pt, true)!)
             this.handlers.region(this.overlays.box)
             this.refresh()
           } else if (!moved && at) {
+            if ((this.tool === 'ruler' || this.tool === 'plane') && e.button === 0 && !e.altKey)
+              this.handlers.pick(at, this.panels.find(p => p.surface === c)?.channel ?? this.channel)
             if (this.tool === 'section') this.select(at.line)
             this.hover(at)
           }
@@ -379,6 +405,9 @@ export class GridView {
         if (!this.stripDelta) navigate(p)
       },
       drag: pt => navigate(line(pt) + this.stripDelta),
+      finish: (pt, moved) => {
+        if (!moved) this.overlays.review?.pick(line(pt), (this.view.lines * 6) / strip.clientWidth)
+      },
       wheel: (d, p) => {
         navigate(line(p))
         this.zoom(Math.exp(-d * 0.0015))
@@ -386,7 +415,7 @@ export class GridView {
     })
   }
 }
-function boxFrom(a: Location, b: Location) {
+export function boxFrom(a: Location, b: Location) {
   return {
     top: Math.min(a.line, b.line),
     bottom: Math.max(a.line, b.line) + 1,

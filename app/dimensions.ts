@@ -1,0 +1,124 @@
+import type { XYZ, PlaneResult, Residuals } from './geometry.ts'
+import { angleAt, delta, fitCircle, fitLine, fitPlane, polygon, separation } from './geometry.ts'
+import type { XY } from './view.ts'
+import type { Axes } from './scale.ts'
+import { check } from './model.ts'
+
+export interface Reading {
+  name: string
+  value: number
+  unit: string
+  extra?: boolean
+}
+export interface Result {
+  readings: Reading[]
+  line?: [XY, XY]
+  circle?: { center: XY; radius: number }
+}
+export function metric(name: string, value: number, unit = '', extra = false): Reading {
+  check(Number.isFinite(value), '测量结果超出计算范围')
+  return { name, value, unit, extra }
+}
+export function residuals(f: Residuals, unit: string) {
+  return [
+    metric('残差峰谷', f.pv, unit),
+    metric('RMS', f.rms, unit),
+    metric('最小残差', f.min, unit, true),
+    metric('最大残差', f.max, unit, true),
+    metric('有效点', f.count, '点', true),
+  ]
+}
+export function planeReadings(f: PlaneResult, unit: string): Result {
+  const values = residuals(f, unit)
+  values.pop()
+  // Exactly three noncollinear points define a plane but cannot assess form error.
+  if (f.count === 3) for (const item of values) item.extra = true
+  const inclination =
+    (Math.atan2(Math.hypot(f.normal.x, f.normal.y), Math.abs(f.normal.z)) * 180) / Math.PI
+  return {
+    readings: [
+      ...values,
+      metric('倾角', inclination, '°', f.count > 3),
+      metric('有效点', f.count, '点'),
+      metric('总数', f.total, '点', true),
+      ...(['x', 'y', 'z'] as const).flatMap(axis => [
+        metric('中心 ' + axis.toUpperCase(), f.center[axis], unit, true),
+        metric('法向量 ' + axis.toUpperCase(), f.normal[axis], '', true),
+      ]),
+    ],
+  }
+}
+export type GeometryTool =
+  | 'distance'
+  | 'angle'
+  | 'area'
+  | 'line'
+  | 'circle'
+  | 'space'
+  | 'deltaZ'
+  | 'plane'
+export function geometry(tool: GeometryTool, points: XYZ[], axes: Axes, zName = 'Z'): Result {
+  const { unit } = axes
+  const p = points.map(v => ({ x: v.x * axes.x, y: v.y * axes.y, z: v.z * axes.z }))
+  const [a, b, c] = p
+  check(!!a && !!b, '至少需要两个测点')
+  switch (tool) {
+    case 'distance':
+    case 'space':
+    case 'deltaZ': {
+      const d = delta(a, b)
+      const dist = metric('距离', separation(a, b), unit)
+      const height = metric('Δ' + zName, d.z, unit)
+      if (tool === 'deltaZ') return { readings: [height] }
+      return {
+        readings: [
+          dist,
+          ...(tool === 'space' ? [height] : []),
+          metric(tool === 'space' ? 'ΔX' : 'Δ列', d.x, unit, tool === 'space'),
+          metric(tool === 'space' ? 'ΔY' : 'Δ行', d.y, unit, tool === 'space'),
+        ],
+      }
+    }
+    case 'angle':
+      check(c, '角度需要三个点')
+      return {
+        readings: [
+          metric('角度', angleAt(a, b, c), '°'),
+          metric('边长 AB', separation(a, b), unit, true),
+          metric('边长 BC', separation(b, c), unit, true),
+        ],
+      }
+    case 'area': {
+      const poly = polygon(p)
+      return { readings: [metric('面积', poly.area, unit + '²'), metric('周长', poly.perimeter, unit)] }
+    }
+    case 'line': {
+      const fit = fitLine(p)
+      const errors = residuals(fit, unit)
+      if (fit.count === 2) for (const item of errors) item.extra = true
+      return {
+        readings: [
+          metric('倾角', fit.angle, '°'),
+          ...errors,
+          metric('长度', fit.span, unit, fit.count > 2),
+        ],
+        line: [fit.a, fit.b],
+      }
+    }
+    case 'circle': {
+      const fit = fitCircle(p)
+      return {
+        readings: [
+          metric('直径', 2 * fit.radius, unit),
+          metric('半径', fit.radius, unit),
+          ...residuals(fit, unit).map(m => ({ ...m, extra: m.name !== 'RMS' || fit.count === 3 })),
+          metric('圆心 X', fit.center.x, unit, true),
+          metric('圆心 Y', fit.center.y, unit, true),
+        ],
+        circle: fit,
+      }
+    }
+    case 'plane':
+      return planeReadings(fitPlane(p), unit)
+  }
+}

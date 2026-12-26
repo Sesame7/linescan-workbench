@@ -1,6 +1,6 @@
 import type { Workspace } from './workspace.ts'
 import { Chart, axisOrder } from './chart.ts'
-import { findPeaks, grille, BANDS, coverage, type Peaks, type Coverage } from './analysis.ts'
+import { findPeaks, grille, BANDS, coverage, peakGaps, type Peaks, type Coverage } from './analysis.ts'
 import {
   clamp,
   lineCount,
@@ -55,6 +55,7 @@ export function regionCSV(
   opts?: Workspace['settings'],
 ) {
   const marks = new Map<number, string>()
+  const spacing = new Map((peaks ? peakGaps(peaks) : []).map(g => [g.to, g]))
   peaks?.main.forEach(i => marks.set(i, 'main'))
   peaks?.weak.forEach(i => marks.set(i, 'weak_edge'))
   const { left, right, top, bottom } = r.box
@@ -62,7 +63,8 @@ export function regionCSV(
     'position,frame,row,column,value,valid_count,peak,first_column,last_column,first_scan_line,last_scan_line' +
       (quality
         ? ',coverage_percent,limit_percent,review,minimum,maximum,missing_value,offset_lines'
-        : ''),
+        : '') +
+      (peaks ? ',pitch,peak_spacing,deviation_percent,review_spacing' : ''),
   ]
   for (let i = 0; i < r.data.length; i++) {
     const src = recordAt(ds, r.reversed ? bottom - 1 - i : top + i, r.channel === 'height' ? lag : 0)
@@ -77,6 +79,7 @@ export function regionCSV(
           lag,
         ]
       : []
+    const gap = spacing.get(i)
     rows.push(
       [
         i,
@@ -91,6 +94,7 @@ export function regionCSV(
         top,
         bottom - 1,
         ...extra,
+        ...(peaks ? [peaks.pitch, gap?.gap, gap?.deviation, gap ? Number(gap.review) : null] : []),
       ].join(','),
     )
   }
@@ -98,7 +102,10 @@ export function regionCSV(
 }
 export class Measure {
   private ws: Workspace
-  private chart: Chart
+  readonly chart: Chart
+  get sectionData() {
+    return this.content
+  }
   tool: Tool = 'none'
   private content?: Section
   private region?: Region
@@ -153,6 +160,7 @@ export class Measure {
     this.grid.overlays.indications = undefined
     this.grid.overlays.ranges = undefined
     if ($('toLow')) $('toLow').hidden = true
+    $('toGap')?.remove()
     this.grid.overlays.marker = undefined
   }
   mode() {
@@ -176,6 +184,8 @@ export class Measure {
     if (!this.single) this.show(tool === this.tool ? 'none' : tool)
   }
   show(tool: Tool) {
+    if (tool !== 'none' && this.ws.review.active) this.ws.review.close()
+    if (this.ws.ruler.active && (tool !== 'section' || !this.ws.ruler.profile)) this.ws.ruler.close()
     const grid = this.grid
     this.stop()
     this.tool = tool
@@ -366,6 +376,7 @@ export class Measure {
   }
   section(line: number) {
     if (this.tool !== 'section') return
+    if (this.ws.ruler.profile) this.ws.ruler.clear()
     const { ds } = this.ws
     if (!this.single) {
       const loc = recordAt(ds, line, this.offset)
@@ -384,6 +395,7 @@ export class Measure {
         )
         if (signal.aborted) return
         this.content = s
+        this.ws.ruler.sectionReady()
         const count = s.valid.reduce((a, b) => a + b, 0)
         const axis = axisOrder(s.x) ? s.x : undefined
         if (count) {
@@ -430,13 +442,53 @@ export class Measure {
         const full = `有效 ${comma(r.valid)} / ${comma(r.total)}  ·  最小 ${fmt(r.min)}  ·  最大 ${fmt(r.max)}  ·  均值 ${fmt(r.mean)}  ·  标准差 ${fmt(r.deviation)}`
         const repeated = this.showPeaks && this.channel === 'image'
         this.peaks = repeated ? findPeaks(r.data) : undefined
+        const gaps = this.peaks ? peakGaps(this.peaks) : []
+        const variations = gaps.filter(g => g.review)
         if (this.peaks) {
           const { main, weak, pitch } = this.peaks
           stats.textContent = `主峰 ${main.length}  ·  弱峰 ${weak.length}  ·  周期 ${pitch} ${r.along ? '行' : '列'}`
-          stats.title = '橙色标记表示边界弱峰，需人工复核。' + full
-          this.grid.overlays.indications = weak.map(i =>
-            r.along ? (r.reversed ? box.bottom - 1 - i : box.top + i) : box.left + i,
-          )
+          const distances = gaps.map(g => g.gap)
+          stats.title =
+            (gaps.length
+              ? '主峰间距 ' +
+                Math.min(...distances) +
+                ' – ' +
+                Math.max(...distances) +
+                '，偏离周期超过 15% 的区间着色。'
+              : '') +
+            '橙点为边界弱峰。' +
+            full
+          if (variations.length) {
+            const worst = variations.reduce((a, b) =>
+              Math.abs(a.deviation) >= Math.abs(b.deviation) ? a : b,
+            )
+            const btn = document.createElement('button')
+            btn.id = 'toGap'
+            btn.textContent = '间距偏离 ' + variations.length
+            btn.title = '定位间距偏离最大处 · ' + fmt(worst.deviation, 1) + '%'
+            btn.onclick = () => {
+              const i = Math.round((worst.from + worst.to) / 2)
+              this.grid.go(
+                r.along
+                  ? r.reversed
+                    ? box.bottom - 1 - i
+                    : box.top + i
+                  : Math.floor((box.top + box.bottom) / 2),
+                r.along ? Math.floor((box.left + box.right) / 2) : box.left + i,
+              )
+            }
+            $('plotTools').append(btn)
+            if (r.along)
+              this.grid.overlays.ranges = variations.map(g =>
+                r.reversed
+                  ? [box.bottom - 1 - g.to, box.bottom - g.from]
+                  : [box.top + g.from, box.top + g.to + 1],
+              )
+          }
+          this.grid.overlays.indications = [
+            ...weak,
+            ...(r.along ? [] : variations.flatMap(g => [g.from, g.to])),
+          ].map(i => (r.along ? (r.reversed ? box.bottom - 1 - i : box.top + i) : box.left + i))
           this.grid.overlays.indicationsAlong = r.along
         } else {
           stats.textContent = repeated
@@ -454,6 +506,7 @@ export class Measure {
             xName: r.along ? '相对行' : '相对列',
             yName: sampleBand ? '中位数' : '均值',
             peaks: this.peaks,
+            intervals: variations.map(g => [g.from, g.to]),
           })
         btn('plotExport').disabled = false
         this.grid.refresh()

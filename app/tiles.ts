@@ -10,6 +10,7 @@ import {
   type Bounds,
 } from './model.ts'
 import type { Client } from './client.ts'
+import type { Finding } from './inspection.ts'
 import type { Viewport } from './view.ts'
 import { canvas, setupCanvas } from './ui.ts'
 
@@ -19,6 +20,8 @@ interface Demand {
   priority: number
 }
 export interface Overlays {
+  paint?: (ctx: CanvasRenderingContext2D, view: Viewport, channel: Scalar) => void
+  review?: { items: Finding[]; selected?: Finding; pick: (line: number, slack: number) => boolean }
   line?: number
   cursor?: Location
   box?: Bounds
@@ -216,9 +219,10 @@ export class Tiles {
       }
     }
     ctx.restore()
-    drawOverlay(ctx, v, overlays)
+    drawOverlay(ctx, v, overlays, channel)
+    overlays.paint?.(ctx, v, channel)
   }
-  private strip(opts: Options) {
+  private strip(opts: Options, review: Overlays['review']) {
     const el = canvas('strip'),
       { ctx, w, h } = setupCanvas(el)
     const v = this.view,
@@ -257,6 +261,26 @@ export class Tiles {
     ctx.strokeRect(clamp(start + 0.8, 0.8, w - 3), 0.9, Math.max(2, span - 1.6), h - 1.8)
     ctx.fillStyle = '#89efcc'
     for (const u of [start, start + span]) ctx.fillRect(clamp(u - 1.5, 0, w - 3), h * 0.33, 3, h * 0.34)
+    if (review) {
+      const mark = (f: Finding, active = false) => {
+        const x = ((opts.reverse ? lines - f.end : f.start) * w) / lines
+        const span = ((f.end - f.start) * w) / lines
+        const left = clamp(x - 1, 0, w - 3),
+          right = clamp(x + span, 2, w - 2)
+        if (active) {
+          ctx.fillStyle = '#ffca553d'
+          ctx.fillRect(left, 0, Math.max(3, span), h)
+          ctx.fillStyle = '#ffe29f'
+          ctx.fillRect(left, 0, 2, h)
+          ctx.fillRect(right, 0, 2, h)
+        } else {
+          ctx.fillStyle = f.channel === 'image' ? '#ffc459' : '#ff8b63'
+          ctx.fillRect(left, f.channel === 'image' ? 0 : h - 7, Math.max(3, span), 7)
+        }
+      }
+      for (const f of review.items) mark(f)
+      if (review.selected) mark(review.selected, true)
+    }
   }
   draw(
     panels: { surface: HTMLCanvasElement; channel: Scalar; other?: boolean }[],
@@ -270,14 +294,14 @@ export class Tiles {
     this.failure = ''
     for (const p of panels) this.drawLayer(p.surface, p.channel, options, overlays, p.other)
     if (nav) {
-      this.strip(options)
+      this.strip(options, overlays.review)
       canvas('strip').setAttribute('aria-busy', String(this.needs.some(d => d.job.thumbnail)))
     }
     this.needs.sort((a, b) => b.priority - a.priority)
     this.pump(options)
   }
 }
-function drawOverlay(ctx: CanvasRenderingContext2D, v: Viewport, o: Overlays) {
+function drawOverlay(ctx: CanvasRenderingContext2D, v: Viewport, o: Overlays, channel: Scalar) {
   const { w, h } = v
   function lineAt(line: number, color: string, width = 1, dashed = false) {
     const p = v.to(line + 0.5, 0)
@@ -295,6 +319,15 @@ function drawOverlay(ctx: CanvasRenderingContext2D, v: Viewport, o: Overlays) {
     }
     ctx.stroke()
     ctx.restore()
+  }
+  const selected = o.review?.selected
+  if (selected && selected.channel === channel) {
+    const p = v.to(selected.start, 0),
+      q = v.to(selected.end, v.cols)
+    ctx.fillStyle = '#ffc15b24'
+    ctx.fillRect(p.x, p.y, q.x - p.x, q.y - p.y)
+    lineAt(selected.start, '#ffba50', 1.5)
+    if (selected.end - selected.start > 1) lineAt(selected.end - 1, '#ffba50', 1.5)
   }
   if (o.cursor) {
     lineAt(o.cursor.line, '#ffffff90', 1, true)

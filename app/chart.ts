@@ -2,6 +2,7 @@ import { clamp } from './model.ts'
 import { clientPoint, gesture } from './view.ts'
 import { canvas, setupCanvas, fmt, $ } from './ui.ts'
 import type { Peaks } from './analysis.ts'
+import type { Guides } from './profile-tools.ts'
 
 export type Curve = {
   values: Float64Array
@@ -10,6 +11,7 @@ export type Curve = {
   xName: string
   yName: string
   peaks?: Peaks
+  intervals?: [number, number][]
   threshold?: number
 }
 function niceStep(span: number, divisions: number) {
@@ -27,6 +29,8 @@ export function axisOrder(axis?: Float64Array) {
   return sign
 }
 export class Chart {
+  private guides?: Guides
+  pick?: (index: number) => void
   private element = canvas('chart')
   private curve?: Curve
   private hover = -1
@@ -64,8 +68,17 @@ export class Chart {
           this.drag = true
         } else this.trace(p.x)
       },
-      finish: p => {
+      finish: (p, moved, e) => {
         if (!this.drag) this.trace(p.x)
+        if (
+          !moved &&
+          !this.drag &&
+          this.hover >= 0 &&
+          e.button === 0 &&
+          p.x >= this.left - 4 &&
+          p.x <= this.left + this.width + 4
+        )
+          this.pick?.(this.hover)
       },
       wheel: (d, p) => this.zoom(Math.exp(clamp(d, -400, 400) * 0.0018), p.x),
       pinch: (factor, p) => this.zoom(1 / factor, p.x),
@@ -83,7 +96,11 @@ export class Chart {
       'keydown',
       e => {
         if (!this.curve) return
-        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        if (e.key === 'Enter' && this.hover >= 0 && this.pick) {
+          this.pick(this.hover)
+          e.preventDefault()
+          e.stopPropagation()
+        } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
           this.select(
             clamp(
               (this.hover < 0 ? Math.floor(this.curve.values.length / 2) : this.hover) +
@@ -109,6 +126,11 @@ export class Chart {
       },
       { signal },
     )
+  }
+  annotate(guides?: Guides) {
+    this.guides = guides
+    this.element.classList.toggle('measuring', !!guides)
+    this.refresh()
   }
   set(curve?: Curve) {
     this.hover = -1
@@ -249,6 +271,13 @@ export class Chart {
     ctx.beginPath()
     ctx.rect(left - 1, top - 4, width + 2, height + 8)
     ctx.clip()
+    if (this.guides || c.intervals?.length) {
+      ctx.fillStyle = '#e4942021'
+      for (const [a, b] of this.guides?.bands ?? c.intervals ?? []) {
+        const start = x(this.coord(a))
+        ctx.fillRect(start, top, x(this.coord(b)) - start, height)
+      }
+    }
     if (c.threshold != null) {
       const cut = y(c.threshold)
       ctx.fillStyle = '#d9892411'
@@ -296,6 +325,41 @@ export class Chart {
           ctx.stroke()
         }
       }
+    }
+    if (this.guides) {
+      const { dots, pins, paths } = this.guides
+      const map = (k: number) => {
+        if (!this.monotone) return x(k)
+        const i = clamp(Math.floor(k), 0, values.length - 2)
+        return x(this.coord(i) + (k - i) * (this.coord(i + 1) - this.coord(i)))
+      }
+      ctx.lineWidth = 1.6
+      ctx.strokeStyle = '#c96c19'
+      for (const path of paths) {
+        ctx.beginPath()
+        for (const p of path) ctx.lineTo(map(p.x), y(p.y))
+        ctx.stroke()
+      }
+      ctx.lineWidth = 1
+      ctx.setLineDash([3, 3])
+      ctx.beginPath()
+      for (const index of pins) {
+        ctx.moveTo(map(index), top)
+        ctx.lineTo(map(index), bottom)
+      }
+      ctx.stroke()
+      ctx.setLineDash([])
+      const marker = (u: number, v: number, accent: boolean) => {
+        ctx.fillStyle = accent ? '#d57615' : 'white'
+        ctx.strokeStyle = accent ? 'white' : '#ba6010'
+        ctx.lineWidth = 1.9
+        ctx.beginPath()
+        ctx.arc(map(u), y(v), accent ? 4 : 3.8, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.stroke()
+      }
+      for (const index of pins) marker(index, values[index], false)
+      for (const d of dots) marker(d.x, d.y, true)
     }
     ctx.restore()
     const i = this.hover

@@ -34,6 +34,7 @@ import { pcd, ply } from './points.ts'
 import { las } from './las.ts'
 import { scaleFor, rawPixel } from './palette.ts'
 import { example } from './sample.ts'
+import { referenceFiles } from './reference.ts'
 import { Registration, type Calibration } from './register.ts'
 import { RAW, rawRaster, streamSlots, type Layout } from './raw.ts'
 
@@ -67,6 +68,7 @@ export function validAt(r: Raster, x: Raster | undefined, k: number, options: Op
   return Number.isFinite(c) && c !== x.invalid && (!ds.presets || (c !== -1 && c !== -1e6))
 }
 export class Engine {
+  private reference = false
   private entries: Entry[] = []
   private rasters = new LRU<Raster>(256 * 1024 * 1024)
   private demo?: Raster[]
@@ -90,10 +92,13 @@ export class Engine {
     const next = new Engine(this.signatures, this.calibration, this.ranges)
     next.entries = this.entries
     next.demo = this.demo
+    next.reference = this.reference
     await next.open(options)
     return next
   }
-  async index(items: Input[], demo?: boolean) {
+  async index(items: Input[], demo?: boolean, reference = false) {
+    this.reference = reference
+    if (reference) items = referenceFiles()
     this.rasters.clear()
     this.points = undefined
     if (demo) {
@@ -207,6 +212,7 @@ export class Engine {
       last = slots.at(-1)!.number
     const common = {
       ...entry.info,
+      reference: this.reference,
       issues,
       presets,
       defaults: base,
@@ -327,6 +333,7 @@ export class Engine {
         base.ceiling = 1650
       }
       base.height = scaleFor(height, 'height', !!presets, base.missing)
+      if (this.reference) Object.assign(base.height, { low: 0, high: 110, min: 0, max: 110 })
       axis = !!height.axis
       if (paired) {
         const x = await firstUsable('x')

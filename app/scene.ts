@@ -3,7 +3,7 @@ import { renderer } from './renderer.ts'
 import { gesture, clientPoint, type XY } from './view.ts'
 import type { Workspace } from './workspace.ts'
 import { clamp, message, recordAt, type Cloud } from './model.ts'
-import { $, btn, all, canvas, fmt, comma, pressed, download, setupCanvas } from './ui.ts'
+import { $, btn, all, canvas, fmt, comma, pressed, download, setupCanvas, toast } from './ui.ts'
 import { busy, readout, viewError, pair } from './grid.ts'
 import { aborted } from './client.ts'
 
@@ -226,7 +226,21 @@ export class Scene {
         this.zoom(ratio, p)
       },
       hover: p => this.requestPick(p),
-      finish: (p, moved) => {
+      finish: (p, moved, e) => {
+        if (
+          !moved &&
+          e.button === 0 &&
+          !pan &&
+          this.ws.ruler.active &&
+          this.loaded &&
+          this.camera &&
+          this.lastPose &&
+          this.cloud
+        ) {
+          const k = this.camera.pick(p, this.lastPose)
+          if (k >= 0) this.ws.ruler.pickCloud(k, this.cloud)
+          else toast('未选中点云中的点')
+        }
         if (!moved) this.requestPick(p)
       },
       leave: () => {
@@ -238,7 +252,7 @@ export class Scene {
     c.addEventListener(
       'dblclick',
       e => {
-        if (!this.camera || !this.lastPose) return
+        if (!this.camera || !this.lastPose || this.ws.ruler.active) return
         const k = this.camera.pick(clientPoint(e, c), this.lastPose)
         const origin = this.cloud?.origin
         if (k < 0 || !origin) {
@@ -312,6 +326,16 @@ export class Scene {
       ])
     })
   }
+  drawMeasures() {
+    const surface = canvas('sceneMeasure')
+    const camera = this.camera,
+      pose = this.lastPose
+    surface.hidden = !this.ws.ruler.active || !this.active || !camera || !pose
+    if (surface.hidden || !camera || !pose) return
+    const { ctx, w, h } = setupCanvas(surface)
+    ctx.clearRect(0, 0, w, h)
+    this.ws.ruler.paintCloud(ctx, i => camera.project(i, pose))
+  }
   private refresh() {
     if (this.refreshId || !this.active) return
     this.refreshId = requestAnimationFrame(() => {
@@ -322,6 +346,7 @@ export class Scene {
       const pose = cam.pose(c.clientWidth, c.clientHeight)
       this.lastPose = pose
       this.renderer.draw(pose)
+      this.drawMeasures()
       $('actual').textContent = fmt(cam.zoom * 100, 0) + '%'
       btn('zoomIn').disabled = cam.zoom >= 80
       btn('zoomOut').disabled = cam.zoom <= 0.0701

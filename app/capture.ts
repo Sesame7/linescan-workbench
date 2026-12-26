@@ -47,7 +47,8 @@ export async function snapshot(ws: Workspace) {
     h = Math.round(bounds.height)
   const compact = w < 580
   const bar = compact ? 54 : 38
-  const height = h + (graph ? chart.clientHeight + bar : 0)
+  const caption = ws.ruler.caption
+  const height = h + (graph ? chart.clientHeight + bar : 0) + (caption ? 35 : 0)
   const surface = document.createElement('canvas')
   const ratio = Math.min(clamp(devicePixelRatio, 1, 2), Math.sqrt(24_000_000 / (w * height)))
   surface.width = Math.round(w * ratio)
@@ -124,6 +125,13 @@ export async function snapshot(ws: Workspace) {
       ctx.fillStyle = '#906321'
       ctx.fillText($('plotError').textContent!, w / 2, h + bar + chart.clientHeight / 2, w - 24)
     }
+  }
+  if (caption) {
+    ctx.fillStyle = '#eef6f4'
+    ctx.fillRect(0, height - 35, w, 35)
+    ctx.fillStyle = '#175f56'
+    ctx.textAlign = 'left'
+    ctx.fillText(caption, 14, height - 17, w - 28)
   }
   surface.toBlob(blob => {
     if (blob) download(blob, ws.baseName + '-' + mode + '.png')

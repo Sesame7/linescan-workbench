@@ -1,0 +1,517 @@
+import type { Workspace } from './workspace.ts'
+import { $, btn, comma, download, esc, fmt, icon, pressed, toast } from './ui.ts'
+import { check, message, type Bounds, type Cloud, type Location, type Scalar } from './model.ts'
+import { boxFrom } from './grid.ts'
+import { aborted } from './client.ts'
+import { closeDrawer, closeMenu, onDrawer, showDrawer } from './shell.ts'
+import type { XY, Viewport } from './view.ts'
+import { geometry, planeReadings, type GeometryTool, type Reading, type Result } from './dimensions.ts'
+import { guidesFor, measuredAxis, sectionMeasure, type ProfileTool } from './profile-tools.ts'
+import { gridAxes, spatialAxes, type Axes, type Scale } from './scale.ts'
+import { calibrate } from './calibrate.ts'
+import { measurementCSV, type Mark } from './measurement-csv.ts'
+import { paintFit, paintMarks } from './marks.ts'
+
+type Tool = GeometryTool | ProfileTool
+type Domain = 'grid' | 'cloud' | 'profile'
+const names: Record<Tool, string> = {
+  distance: '两点距离',
+  angle: '三点角度',
+  area: '多边形面积',
+  line: '直线拟合',
+  circle: '圆拟合',
+  deltaZ: '高度差',
+  space: '空间距离',
+  plane: '平面拟合',
+  difference: '两点差值',
+  step: '台阶高度',
+  groove: '沟槽 / 峰宽',
+  extrema: '峰谷与间距',
+  profileLine: '截面直线拟合',
+  arc: '圆弧拟合',
+}
+const profileTools: ProfileTool[] = ['difference', 'step', 'groove', 'extrema', 'profileLine', 'arc']
+const profiled = (key: Tool) => profileTools.includes(key as ProfileTool)
+const count = (key: Tool) =>
+  key === 'step' ? 4 : ['angle', 'circle', 'area', 'plane'].includes(key) ? 3 : 2
+const number = (m: Reading) =>
+  (m.unit === '点' ? comma(m.value) : fmt(m.value, 4)) +
+  (!m.unit || m.unit === '°' || m.name === '有效点' ? '' : ' ') +
+  (m.name === '有效点' ? '' : m.unit)
+const visible = (result: Result) => result.readings.filter(m => !m.extra)
+const detail = (r: Result) => r.readings.map(m => m.name + ' ' + number(m)).join(' · ')
+
+export class Ruler {
+  private ws: Workspace
+  private domain: Domain = 'grid'
+  private tool: Tool = 'distance'
+  private marks: Mark[] = []
+  private cal: Scale = {}
+  private result?: Result
+  private task?: AbortController
+  private hint = ''
+  private key = ''
+  active = false
+  get profile() {
+    return this.active && this.domain === 'profile'
+  }
+  get caption() {
+    if (!this.active || !this.result) return ''
+    return (
+      this.label(this.tool) +
+      '   ' +
+      visible(this.result)
+        .map(m => m.name + ' ' + number(m))
+        .join('    ')
+    )
+  }
+  private get cloud() {
+    return this.domain === 'cloud'
+  }
+  private get boxTool() {
+    return this.domain === 'grid' && this.tool === 'plane'
+  }
+  private get grid() {
+    return this.ws.grid!
+  }
+  private get section() {
+    return this.ws.measure?.sectionData
+  }
+  private get target() {
+    return this.boxTool ? 2 : count(this.tool)
+  }
+  private get multi() {
+    return ['line', 'circle', 'area', 'plane'].includes(this.tool) && !this.boxTool
+  }
+  private get depth() {
+    return this.tool === 'space' || this.tool === 'deltaZ' || this.tool === 'plane' || this.cloud
+  }
+  private get zName() {
+    return this.ws.ds.paired ? 'R' : 'Z'
+  }
+  private get numeric() {
+    const ordinate = this.ws.ds.ordinate
+    if (ordinate) return ordinate === 'range' || ordinate === 'z'
+    return this.section?.channel !== 'image' && !!this.ws.settings.height
+  }
+  constructor(ws: Workspace) {
+    this.ws = ws
+    if (ws.ds.reference) this.cal = { column: 0.1, pitch: 0.1, z: 0.1 }
+    const { signal } = ws
+    const click = (id: string, f: () => void) => $(id).addEventListener('click', f, { signal })
+    click('ruler', () => (this.active ? this.close() : this.open()))
+    click('rulerClose', () => this.close())
+    click('rulerUndo', () => this.undo())
+    click('rulerReset', () => this.clear())
+    click('rulerSave', () => this.save())
+    click('rulerScale', () => this.scale())
+    click('rulerValue', () => this.details())
+    $('rulerTool').addEventListener(
+      'change',
+      () => {
+        this.choose($<HTMLSelectElement>('rulerTool').value as Tool)
+        $('rulerTool').blur()
+      },
+      { signal },
+    )
+    signal.addEventListener('abort', () => this.close(), { once: true })
+  }
+  private signature() {
+    const { floor, ceiling, missing, pitch, step, offset, reverse, scan } = this.ws.settings
+    return JSON.stringify([floor, ceiling, missing, pitch, step, offset, reverse, scan])
+  }
+  mode() {
+    $('ruler').hidden = this.ws.mode === 'passes'
+    if (this.active && ($('ruler').hidden || this.cloud !== (this.ws.mode === 'cloud'))) this.close()
+  }
+  refresh() {
+    if (!this.active) return
+    if (this.signature() !== this.key && this.depth) this.clear()
+    this.key = this.signature()
+  }
+  private open() {
+    closeDrawer()
+    closeMenu()
+    if (this.ws.review.active) this.ws.review.close()
+    this.choose(
+      this.ws.mode === 'cloud'
+        ? 'space'
+        : this.ws.measure?.tool === 'section'
+          ? 'difference'
+          : 'distance',
+    )
+  }
+  close() {
+    if (!this.active) return
+    this.task?.abort()
+    this.task = undefined
+    this.active = false
+    this.marks = []
+    this.result = undefined
+    if (this.domain === 'grid') this.grid.setTool('none')
+    if (this.ws.measure) {
+      this.ws.measure.chart.annotate()
+      this.ws.measure.chart.pick = undefined
+    }
+    if (this.domain === 'profile' && this.ws.grid) {
+      this.grid.overlays.paint = undefined
+      this.grid.refresh()
+    }
+    if (onDrawer(btn('rulerValue')) || onDrawer(btn('rulerScale'))) closeDrawer()
+    $('rulerBar').hidden = true
+    $('sceneMeasure').hidden = true
+    $('scene').classList.remove('measuring')
+    pressed(btn('ruler'), false)
+  }
+  private label(key: Tool) {
+    if (this.profile && !this.numeric) {
+      if (key === 'step') return '平台均值差'
+      if (key === 'groove') return '半高宽'
+    }
+    if (key === 'plane' && !this.cloud) return '框选拟合平面'
+    return names[key]
+  }
+  private options() {
+    const group = (label: string, keys: Tool[]) =>
+      `<optgroup label="${label}">${keys.map(k => `<option value="${k}">${this.label(k)}</option>`).join('')}</optgroup>`
+    const grid = this.ws.ds.kind !== 'profile'
+    const el = $<HTMLSelectElement>('rulerTool')
+    el.innerHTML = this.cloud
+      ? group('点云', ['space', 'angle', 'deltaZ', 'plane'])
+      : (grid ? group('图像', ['distance', 'angle', 'area', 'line', 'circle']) : '') +
+        (grid && this.ws.settings.height ? group('高度', ['deltaZ', 'space', 'plane']) : '') +
+        group('剖面', this.numeric ? profileTools : profileTools.slice(0, 4))
+    el.value = this.tool
+  }
+  private choose(tool: Tool) {
+    this.close()
+    this.domain = this.ws.mode === 'cloud' ? 'cloud' : profiled(tool) ? 'profile' : 'grid'
+    this.tool = tool
+    const plot = this.ws.measure
+    if (this.domain === 'grid' && this.depth && this.ws.mode === 'image') this.ws.setMode('compare')
+    if (this.domain === 'profile' && plot?.tool !== 'section') plot?.show('section')
+    if (this.domain === 'grid' && plot?.active) plot.show('none')
+    this.active = true
+    this.key = this.signature()
+    pressed(btn('ruler'), true)
+    $('rulerBar').hidden = false
+    $('scene').classList.toggle('measuring', this.cloud)
+    if (this.domain === 'grid') this.grid.setTool(this.boxTool ? 'plane' : 'ruler')
+    if (!this.cloud)
+      this.grid.overlays.paint = (ctx, v, channel) => {
+        if (this.profile && this.section?.channel !== channel) return
+        this.paintGrid(ctx, v)
+      }
+    if (this.profile) plot!.chart.pick = i => this.pickSection(i)
+    this.options()
+    this.clear()
+  }
+  sectionReady() {
+    if (!this.profile) return
+    if (!this.numeric && (this.tool === 'arc' || this.tool === 'profileLine')) this.tool = 'difference'
+    this.options()
+    this.clear()
+  }
+  clear() {
+    this.marks = []
+    if (this.boxTool && this.ws.grid) delete this.grid.overlays.box
+    this.calculate()
+  }
+  undo() {
+    if (!this.marks.length) return
+    this.marks.pop()
+    if (this.boxTool) delete this.grid.overlays.box
+    this.calculate()
+  }
+  private add(mark: Mark) {
+    if (!this.multi && this.marks.length === this.target) {
+      this.marks = []
+      if (this.boxTool) delete this.grid.overlays.box
+    }
+    if (this.marks.length >= 256) {
+      toast('一次最多选择 256 个点')
+      return
+    }
+    const same = (p: Mark) => p.col === mark.col && p.line === mark.line && p.index === mark.index
+    if (this.multi ? this.marks.some(same) : this.marks.length && same(this.marks.at(-1)!)) return
+    this.marks.push(mark)
+    this.calculate()
+  }
+  private pickSection(i: number) {
+    const s = this.section
+    if (!this.profile || !s) return
+    if (!s.valid[i] || !Number.isFinite(s.values[i])) {
+      toast('此处没有有效值')
+      return
+    }
+    this.add({
+      raw: { x: s.x?.[i] ?? i, y: s.line, z: s.values[i] },
+      col: i,
+      line: s.line,
+      channel: s.channel,
+    })
+  }
+  pickCloud(index: number, c: Cloud) {
+    if (!this.active || !this.cloud) return
+    const col = c.origin?.[index * 2],
+      line = c.origin?.[index * 2 + 1]
+    const { ds } = this.ws
+    const raw = {
+      x: col != null && !ds.paired && !ds.axis ? col : c.xyz[3 * index],
+      y: line ?? c.xyz[3 * index + 1],
+      z: c.xyz[3 * index + 2],
+    }
+    this.add({ raw, index, line, col, channel: line == null ? 'points' : 'height' })
+  }
+  private mark({ col, line }: Location): Mark {
+    return {
+      col,
+      line,
+      channel: this.depth || this.ws.mode === 'height' ? 'height' : 'image',
+      raw: { x: col, y: line, z: 0 },
+    }
+  }
+  pickGrid(at: Location, channel: Scalar) {
+    if (this.active && this.domain === 'grid') {
+      const mark = this.mark(at)
+      if (!this.depth) mark.channel = channel
+      this.add(mark)
+    }
+  }
+  box(box: Bounds) {
+    if (!this.boxTool) return
+    this.marks = [
+      this.mark({ col: box.left, line: box.top }),
+      this.mark({ col: box.right - 1, line: box.bottom - 1 }),
+    ]
+    this.calculate()
+  }
+  private axes(): Axes {
+    const { ds, settings } = this.ws
+    if (this.tool === 'deltaZ') {
+      const z = ds.kind === 'points' ? this.cal.xyz : this.cal.z
+      return { x: 1, y: 1, z: z ?? 1, unit: z ? 'mm' : '原始单位' }
+    }
+    return this.depth ? spatialAxes(ds, settings, this.cal) : gridAxes(this.cal)
+  }
+  private scaleKeys(): (keyof Scale)[] {
+    const { ds } = this.ws
+    if (ds.kind === 'points') return ['xyz']
+    if (this.tool === 'deltaZ') return ['z']
+    if (this.profile) {
+      const s = this.section
+      const k: keyof Scale =
+        s &&
+        measuredAxis(
+          this.tool as ProfileTool,
+          s,
+          this.marks.map(m => m.col!),
+        )
+          ? 'x'
+          : 'column'
+      if (this.tool === 'step') return this.numeric ? ['z'] : []
+      if (!this.numeric) return [k]
+      return [k, 'z']
+    }
+    if (this.depth) return [ds.axis || ds.paired ? 'x' : 'column', 'pitch', 'z']
+    return ['column', 'pitch']
+  }
+  private scale() {
+    const [a, b] = this.marks
+    const d =
+      this.tool === 'distance' && a && b ? Math.hypot(b.raw.x - a.raw.x, b.raw.y - a.raw.y) : undefined
+    calibrate(this.scaleKeys(), this.cal, this.ws.ds.paired, d, next => {
+      this.cal = next
+      this.calculate()
+    })
+  }
+
+  private calculate() {
+    this.task?.abort()
+    this.task = undefined
+    this.result = undefined
+    this.hint = ''
+    if (!this.active) return
+    if (this.profile) this.ws.measure!.chart.annotate(guidesFor(this.marks.map(p => p.col!)))
+    if (this.marks.length < this.target) {
+      this.render()
+      return
+    }
+    if (this.domain === 'grid' && this.depth) {
+      void this.sample()
+      return
+    }
+    try {
+      if (this.profile) {
+        check(this.section, '等待剖面数据')
+        const result = sectionMeasure(
+          this.tool as ProfileTool,
+          this.section,
+          this.marks.map(p => p.col!),
+          this.cal,
+          this.ws.measure!.yName,
+          this.numeric,
+          this.ws.settings.step,
+        )
+        this.ws.measure!.chart.annotate(result.guides)
+        this.result = result
+      } else
+        this.result = geometry(
+          this.tool as GeometryTool,
+          this.marks.map(p => p.raw),
+          this.axes(),
+          this.zName,
+        )
+    } catch (e) {
+      this.hint = message(e)
+    }
+    this.render()
+  }
+  private async sample() {
+    const { client, settings } = this.ws
+    const task = (this.task = new AbortController())
+    const marks = this.marks.slice()
+    this.hint = this.boxTool ? '拟合中…' : '读取中…'
+    this.render()
+    const axes = this.axes()
+    try {
+      if (this.boxTool) {
+        const [a, b] = marks.map(p => ({ col: p.col!, line: p.line! }))
+        const box = (this.grid.overlays.box = boxFrom(a, b))
+        check(box.right - box.left >= 2 && box.bottom - box.top >= 2, '请选择至少两行、两列')
+        const plane = await client.call('plane', { settings, box, axes }, task.signal, (done, total) => {
+          if (task.signal.aborted) return
+          this.hint = '拟合中 · ' + Math.floor((done * 100) / total) + '%'
+          $('rulerProgress').textContent = this.hint
+        })
+        if (task.signal.aborted) return
+        this.result = planeReadings(plane, axes.unit)
+      } else {
+        const data = await Promise.all(
+          marks.map(p =>
+            client.call('probe', { at: { line: p.line!, col: p.col! }, settings }, task.signal),
+          ),
+        )
+        if (task.signal.aborted) return
+        const bad = data.findIndex(p => !p.valid)
+        check(bad < 0, '第 ' + (bad + 1) + ' 点没有有效高度')
+        this.marks.forEach((m, i) => {
+          const p = data[i]
+          m.raw = { x: p.x ?? p.col, y: p.line, z: p.value! }
+        })
+        this.result = geometry(
+          this.tool as GeometryTool,
+          this.marks.map(p => p.raw),
+          axes,
+          this.zName,
+        )
+      }
+      this.hint = ''
+    } catch (e) {
+      if (task.signal.aborted || aborted(e)) return
+      this.hint = message(e)
+    } finally {
+      if (this.task === task) {
+        this.task = undefined
+        this.render()
+      }
+    }
+  }
+  private progress() {
+    if (this.hint) return this.hint
+    const n = this.marks.length
+    if (this.boxTool) return n ? '选择对角点' : '框选平面'
+    if (this.tool === 'step') return (n >= 2 ? '平台 B' : '平台 A') + ' · 选两端'
+    if (this.tool === 'groove') return n ? '选择另一侧边缘' : '选择两侧边缘'
+    if (this.profile) return n ? '选择终点' : '在曲线上选两点'
+    if (this.tool === 'angle' && n === 1) return '选择角的顶点'
+    return n + '/' + this.target + ' 点'
+  }
+  private render() {
+    if (!this.active) return
+    const n = this.marks.length
+    btn('rulerReset').disabled = btn('rulerUndo').disabled = !n
+    btn('rulerSave').disabled = !this.result
+    const keys = this.scaleKeys()
+    $('rulerScale').hidden = !keys.length
+    $('rulerScale').textContent = keys.length && keys.every(k => this.cal[k]) ? '标定 · mm' : '标定'
+    $('rulerProgress').hidden = !!this.result
+    $('rulerProgress').classList.toggle('invalid', !!this.hint && !this.task)
+    $('rulerProgress').textContent = this.result ? '' : this.progress()
+    const value = btn('rulerValue')
+    value.hidden = !this.result
+    if (this.result) {
+      value.innerHTML =
+        visible(this.result)
+          .map(m => `<span>${esc(m.name)} <b>${esc(number(m))}</b></span>`)
+          .join('') + icon('down')
+      value.title = detail(this.result)
+      value.setAttribute('aria-label', '测量详情 · ' + value.title)
+    } else value.replaceChildren()
+    if (onDrawer(value)) {
+      if (this.result) this.details(true)
+      else closeDrawer()
+    }
+    if (this.cloud) this.ws.scene?.drawMeasures()
+    else this.grid.refresh()
+  }
+  private details(force = false) {
+    if (!this.result) return
+    const list = this.result.readings
+      .map(m => `<dt>${esc(m.name)}</dt><dd>${esc(number(m))}</dd>`)
+      .join('')
+    const note =
+      this.tool === 'plane'
+        ? '倾角以 XY 平面为基准。残差按垂距计算，三个点只能确定平面。'
+        : this.tool === 'groove'
+          ? '以两端连线为基线，在最大偏离量的一半处插值取宽度。'
+          : this.tool === 'step'
+            ? '按选点顺序，用平台 B 的有效均值减去平台 A 的有效均值。'
+            : this.tool === 'angle'
+              ? '以第二点为顶点。'
+              : this.tool === 'line' || this.tool === 'profileLine'
+                ? '倾角以' +
+                  (this.profile ? '剖面横轴' : '图像列号递增') +
+                  '方向为基准。残差为点到拟合直线的垂距。'
+                : this.tool === 'circle' || this.tool === 'arc'
+                  ? '以最小二乘法拟合圆，残差按径向距离计算。'
+                  : ''
+    const relative = this.result.readings.some(m => m.unit === '相对单位')
+    const mode = this.domain === 'grid' && !this.depth ? '按像素中心在图像平面测量。' : ''
+    showDrawer(
+      btn('rulerValue'),
+      this.label(this.tool),
+      `<fieldset><dl>${list}</dl>${note || mode ? '<p>' + note + mode + '</p>' : ''}
+      ${relative ? '<p>坐标未完整标定，结果按原始值与显示间距计算。</p>' : ''}</fieldset>`,
+      force,
+    )
+  }
+  private paintGrid(ctx: CanvasRenderingContext2D, v: Viewport) {
+    if (!this.active || !this.marks.length) return
+    const pts = this.marks.map(p => v.to(p.line! + 0.5, p.col! + 0.5))
+    const cursor = this.grid.overlays.cursor
+    const preview =
+      cursor && this.marks.length < this.target && !this.profile
+        ? v.to(cursor.line + 0.5, cursor.col + 0.5)
+        : undefined
+    if (this.result && !this.profile) paintFit(ctx, v, this.result, this.axes())
+    paintMarks(ctx, this.profile ? 'line' : (this.tool as GeometryTool), pts, preview)
+  }
+  paintCloud(ctx: CanvasRenderingContext2D, project: (i: number) => XY) {
+    if (this.active && this.cloud)
+      paintMarks(
+        ctx,
+        this.tool as GeometryTool,
+        this.marks.map(m => project(m.index!)),
+      )
+  }
+  private save() {
+    if (!this.result) return
+    const { ds, settings, baseName } = this.ws
+    const csv = measurementCSV(this.tool, this.domain, this.result, this.marks, ds, settings, this.cal)
+    download(
+      new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }),
+      baseName + '-' + this.tool + '.csv',
+    )
+  }
+}

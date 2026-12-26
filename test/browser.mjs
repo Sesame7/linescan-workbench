@@ -8,6 +8,7 @@ import { encode, decode } from 'fast-png'
 import { zipSync } from 'fflate'
 import { pgm, tiff } from './helpers.mjs'
 import { ply } from '../app/points.ts'
+import { exerciseTools } from './tools-browser.mjs'
 
 const work = resolve('work/browser')
 await mkdir(work, { recursive: true })
@@ -110,7 +111,7 @@ try {
     await page.setViewportSize({ width, height })
     await settle()
     const overflow = await page.evaluate(() => {
-      return ['body', '#bar', '#modes', '#zoomBar', '.plotbar'].filter(q => {
+      return ['body', '#bar', '#modes', '#zoomBar', '.plotbar', '#rulerBar', '#review'].filter(q => {
         const el = document.querySelector(q)
         return (
           el.offsetWidth &&
@@ -180,6 +181,12 @@ try {
   )
   await settle()
   await shot('cloud')
+  console.log(
+    'Cloud backend:',
+    await page
+      .locator('#sceneCanvas')
+      .evaluate(canvas => (canvas.getContext('webgl2') ? 'WebGL 2' : 'Canvas 2D')),
+  )
   assert.ok(await visible('#warning'))
   await click('#display')
   await click('#useRGB')
@@ -346,6 +353,23 @@ try {
   await waitText('#plotStats', '2 / 2')
   await size(360, 720)
   console.log('Profile, text override, 16-bit PNG, ZIP, drop, compact layouts OK')
+  async function photograph(name) {
+    await page.mouse.move(490, 18)
+    await page.waitForTimeout(290)
+    await page.screenshot({ path: resolve(work, name + '.jpg'), type: 'jpeg', quality: 92 })
+  }
+  await exerciseTools(page, {
+    click,
+    visible,
+    waitText,
+    content,
+    save,
+    settle,
+    shot,
+    size,
+    info,
+    photograph,
+  })
   if (process.argv.includes('--sample')) {
     page.setDefaultTimeout(45000)
     const waitImage = async (full = false) => {
@@ -355,11 +379,6 @@ try {
         return idle('#panels') && (!full || idle('#strip')) && document.querySelector('#working').hidden
       }, full)
       assert.ok(!(await visible('#viewError')) && !(await visible('#toast')))
-    }
-    async function photograph(name) {
-      await page.mouse.move(490, 18)
-      await page.waitForTimeout(290)
-      await page.screenshot({ path: resolve(work, name + '.jpg'), type: 'jpeg', quality: 92 })
     }
     await size(1440, 900)
     await open(resolve('data/20240301'), 'OUT', '#directoryDialog')
@@ -431,6 +450,44 @@ try {
     await waitText('#probe', 'OUT 帧/行/列 ≈')
     await waitImage()
     console.log('Original OUT and IN, registration, texture picking, lag, grille and saved bands OK')
+    await click('[data-view=compare]')
+    await click('#quality')
+    await page.waitForSelector('#inspectProgress')
+    await click('#cancelInspect')
+    await waitText('#reviewMessage', '已取消')
+    await click('#inspectAgain')
+    await page.waitForFunction(() => document.querySelectorAll('[data-finding]').length === 3, null, {
+      timeout: 120000,
+    })
+    await waitText('#reviewBody', '行 210–518')
+    await page.selectOption('#reviewFilter', 'soft')
+    await click('#reviewNext')
+    await waitText('#probe', '帧 151')
+    await waitImage(true)
+    await photograph('review-in')
+    const inReport = await readFile(await save('#reviewExport', '20240301-IN-inspection.csv'), 'utf8')
+    assert.equal(inReport.trim().split(/\r?\n/).length, 206)
+    assert.match(inReport, /interval,height,52,210,52,518,210,518,low,/)
+    await click('#reviewClose')
+    await click('#switcher')
+    await click('[data-group="0"]')
+    await waitText('#fileTitle', 'OUT')
+    await click('#quality')
+    await page.waitForFunction(() => document.querySelectorAll('[data-finding]').length === 4, null, {
+      timeout: 120000,
+    })
+    await waitText('#reviewBody', '帧 133 · 行 660–662')
+    await click('[data-finding="2"]')
+    await waitText('#probe', 'R 帧/行 133/729')
+    await waitImage(true)
+    await photograph('review-out')
+    const outReport = await readFile(await save('#reviewExport', '20240301-OUT-inspection.csv'), 'utf8')
+    assert.equal(outReport.trim().split(/\r?\n/).length, 208)
+    assert.match(outReport, /interval,height,133,668,133,790,95823,95945,low,/)
+    await click('#reviewClose')
+    console.log(
+      'Original IN/OUT inspections, cancellation, reverse navigation and aligned height rows OK',
+    )
     const dir = ['work/release', 'work/downloads'].find(d => globSync(d + '/lr-*.zip').length === 26)
     if (dir) {
       const zips = globSync(dir + '/lr-*.zip').map(f => resolve(f))

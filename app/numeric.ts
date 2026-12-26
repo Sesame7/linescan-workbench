@@ -140,5 +140,8 @@ export function portable(data: ArrayBuffer): Raster {
       check(Number.isSafeInteger(n) && n >= 0 && n <= max, 'PGM 灰度超限')
       values[i] = n
     }
-  return mono(values, w, h, 'PGM · ' + (max < 256 ? 8 : 16), max < 256 ? 'image' : 'height')
+  return {
+    ...mono(values, w, h, 'PGM · ' + (max < 256 ? 8 : 16), max < 256 ? 'image' : 'height'),
+    white: max,
+  }
 }

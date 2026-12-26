@@ -6,6 +6,8 @@ import { Engine } from '../app/data.ts'
 import { lineCount } from '../app/model.ts'
 import { getRegion, findPeaks, BANDS, grille } from '../app/analysis.ts'
 import { makeCloud } from '../app/cloud.ts'
+import { inspectScan, position } from '../app/inspection.ts'
+import { summarize } from '../app/report.ts'
 import { signatures, ranges, files, alignment } from '../scripts/manifest.mjs'
 
 function create() {
@@ -111,6 +113,20 @@ for (let id = 0; id < 2; id++) {
   assert.equal(ds.other, id ? 'out' : 'in')
   assert.equal(ds.defaults.offset, id ? 0 : 795)
   assert.equal(ds.defaults.reverse, !!id)
+  const report = await inspectScan(e, ds.defaults)
+  assert.deepEqual(report.counts, id ? { soft: 2, low: 1 } : { low: 4 })
+  assert.equal(report.omitted, 0)
+  const img = summarize(report, 'image'),
+    z = summarize(report, 'height')
+  assert.equal(img.valid, 4096 * 95950)
+  assert.equal(z.received, 4096 * 95950)
+  assert.equal(z.valid, id ? 169185697 : 169735659)
+  assert.equal(z.kept, id ? 130565153 : 131322265)
+  assert.deepEqual(
+    position(ds, report, 'height', report.findings[0].start),
+    id ? { frame: 52, row: 210 } : { frame: 133, row: 660 },
+  )
+  console.log(ds.name, 'inspection', report.counts, 'raw returns', z.valid, 'after filter', z.kept)
   for (const side of ['left', 'right'])
     for (const center of BANDS) {
       const box = grille(ds, side, center)

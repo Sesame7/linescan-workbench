@@ -144,8 +144,8 @@ export class Viewport {
       right: Math.min(this.cols, Math.ceil(this.col + w)),
     }
   }
-  jump(line: number) {
-    if (this.along / this.scale > this.ds.rows * 10)
+  jump(line: number, autoZoom = true) {
+    if (autoZoom && this.along / this.scale > this.ds.rows * 10)
       this.zoomTo(Math.max(this.minimum, this.along / (this.ds.rows * 5)))
     this.line = clamp(line + 0.5, 0, this.lines)
     this.constrain()

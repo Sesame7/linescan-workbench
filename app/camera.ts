@@ -179,6 +179,15 @@ export class Camera {
       size: clamp(density * 2.4 * Math.pow(this.zoom, 0.64), 1.8, 8) * this.size,
     }
   }
+  project(index: number, pose: Pose): XY {
+    const i = index * 3,
+      m = pose.matrix,
+      p = this.positions
+    return {
+      x: pose.cx + (p[i] * m[0] + p[i + 1] * m[1] + p[i + 2] * m[2]) * pose.scale,
+      y: pose.cy - (p[i] * m[3] + p[i + 1] * m[4] + p[i + 2] * m[5]) * pose.scale,
+    }
+  }
   pick(point: XY, pose: Pose) {
     const p = this.positions,
       m = pose.matrix

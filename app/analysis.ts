@@ -39,6 +39,22 @@ export interface Peaks {
   weak: number[]
   score: number
 }
+/** Compare consecutive main peaks only. Weak boundary candidates do not anchor a spacing. */
+export function peakGaps(peaks: Peaks) {
+  const { pitch, main } = peaks
+  return main.slice(1).map((to, i) => {
+    const from = main[i],
+      gap = to - from
+    const deviation = (100 * (gap - pitch)) / pitch
+    return {
+      from,
+      to,
+      gap,
+      deviation,
+      review: main.length >= 3 && Math.abs(gap - pitch) > Math.max(1, 0.15 * pitch),
+    }
+  })
+}
 function percentile(sorted: number[], q: number) {
   const x = (sorted.length - 1) * q,
     i = Math.floor(x)

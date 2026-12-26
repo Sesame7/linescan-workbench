@@ -8,6 +8,8 @@ import { closeMenu, onDrawer } from './shell.ts'
 import { dataInfo, displayOptions } from './sidebar.ts'
 import { Scene } from './scene.ts'
 import { Measure } from './measure.ts'
+import { Review } from './review.ts'
+import { Ruler } from './ruler.ts'
 import { snapshot } from './capture.ts'
 
 export class Workspace {
@@ -19,6 +21,8 @@ export class Workspace {
   grid?: GridView
   scene?: Scene
   measure?: Measure
+  review: Review
+  ruler: Ruler
   settings: Options
   mode: View
   latest?: Probe
@@ -70,7 +74,9 @@ export class Workspace {
       this.grid = new GridView(client, ds, this.settings, {
         probe: p => (this.latest = p),
         section: line => this.measure?.section(line),
-        region: box => this.measure?.box(box),
+        pick: (at, channel) => this.ruler.pickGrid(at, channel),
+        drawing: () => this.ruler.clear(),
+        region: box => (this.ruler.active ? this.ruler.box(box) : this.measure?.box(box)),
         moved: () => {},
         fault: s => {
           this.faults.add(s)
@@ -79,6 +85,8 @@ export class Workspace {
       })
       this.measure = new Measure(this)
     }
+    this.review = new Review(this)
+    this.ruler = new Ruler(this)
     this.setMode(this.mode, true)
     this.updateIssues()
   }
@@ -143,6 +151,8 @@ export class Workspace {
       void this.scene.show()
     }
     this.measure?.mode()
+    this.review.mode()
+    this.ruler.mode()
     this.legend()
     if (onDrawer(btn('display'))) displayOptions(this, true)
   }
@@ -169,10 +179,10 @@ export class Workspace {
     $('warning').textContent =
       this.mode === 'passes'
         ? '配准位置为估计值'
-        : this.mode === 'cloud' && this.grid
+        : this.mode === 'cloud' && this.grid && !this.ds.reference
           ? this.settings.pitch === this.ds.defaults.pitch
-            ? '扫描行距未标定'
-            : '采用自定行距'
+            ? '点云按估计行距显示'
+            : '点云按自定行距显示'
           : ''
   }
   apply(reset = true) {
@@ -180,6 +190,8 @@ export class Workspace {
     this.grid?.changed(reset)
     this.scene?.update()
     this.measure?.refresh()
+    this.review.refresh()
+    this.ruler.refresh()
   }
   info(force = false) {
     dataInfo(this, force)
@@ -251,9 +263,13 @@ export class Workspace {
     else this.grid?.zoom(factor)
   }
   key(key: string) {
-    if (key === 'escape' && this.measure?.active && !this.measure.single) this.measure.show('none')
+    if (this.ruler.active && key === 'backspace') this.ruler.undo()
+    else if (this.ruler.active && key === 'delete') this.ruler.clear()
+    else if (key === 'escape' && this.ruler.active) this.ruler.close()
+    else if (key === 'escape' && this.review.active) this.review.close()
+    else if (key === 'escape' && this.measure?.active && !this.measure.single) this.measure.show('none')
     else if (['=', '+', '-'].includes(key)) this.zoom(key === '-' ? 1 / 1.3 : 1.3)
-    else if (['f', '0', '1', 's', 'j', 'p', 'r'].includes(key)) {
+    else if (['f', '0', '1', 's', 'j', 'p', 'r', 'q', 'm'].includes(key)) {
       const id = (
         {
           f: 'fit',
@@ -263,6 +279,8 @@ export class Workspace {
           j: 'frameButton',
           p: 'togglePlot',
           r: 'analyze',
+          q: 'quality',
+          m: 'ruler',
         } as Record<string, string>
       )[key]
       if (!btn(id).hidden) btn(id).click()

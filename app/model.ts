@@ -29,6 +29,8 @@ export interface Raster {
   record?: { frame: number; row: number; scanLine: number }
   invalid?: number
   inverted?: boolean
+  /** Explicit grayscale maximum in a source header, e.g. PGM maxval. */
+  white?: number
   note?: string
 }
 export interface Points {
@@ -93,6 +95,7 @@ export interface Options extends Limits {
   height?: Stretch
 }
 export interface Dataset extends Group {
+  reference?: boolean
   streamLines?: number
   usedFiles?: number
   /** width across the sensor, rows per frame */
@@ -182,7 +185,15 @@ export interface Cloud {
   sampled: number
 }
 export interface Methods {
-  index: { args: { items: Input[]; demo?: boolean }; result: Index }
+  plane: {
+    args: { settings: Options; box: Bounds; axes: import('./scale.ts').Axes }
+    result: import('./geometry.ts').PlaneResult
+  }
+  inspect: {
+    args: { settings: Options; criteria: import('./inspection.ts').Criteria }
+    result: import('./inspection.ts').Report
+  }
+  index: { args: { items: Input[]; demo?: boolean; reference?: boolean }; result: Index }
   open: {
     args: {
       id: number

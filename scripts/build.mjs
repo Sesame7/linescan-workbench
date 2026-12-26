@@ -34,10 +34,15 @@ const bundle = async entry => {
   return result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script')
 }
 const [app, worker] = await Promise.all([bundle('main'), bundle('worker')])
-const styles = await transform((await read('app/style.css')) + '\n' + (await read('app/controls.css')), {
-  loader: 'css',
-  minify: !debug,
-})
+const styles = await transform(
+  (await Promise.all(['style', 'controls', 'tools'].map(name => read('app/' + name + '.css')))).join(
+    '\n',
+  ),
+  {
+    loader: 'css',
+    minify: !debug,
+  },
+)
 const licenses = await Promise.all(
   ['tiff', 'fast-png', 'iobuffer', 'fflate'].map(
     async pkg => pkg + '\n' + (await read('node_modules/' + pkg + '/LICENSE')),
