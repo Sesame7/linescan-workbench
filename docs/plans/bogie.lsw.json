@@ -1,6 +1,6 @@
 {
   "schema": "linescan-workbench/plan-2",
-  "version": "0.15.0",
+  "version": "0.18.0",
   "input": {
     "cols": 720,
     "image": "BMP · 抽样",

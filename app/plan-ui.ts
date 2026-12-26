@@ -89,16 +89,24 @@ function summary(ws: Workspace, p: Plan) {
       ['基准', references[baseline] + (level === undefined ? '' : ' · ' + level + ' ' + p.unit)],
     )
     if (a.spec.ridge) pairs.push(...ridgeDetails(a.spec.ridge))
-    if (peer)
-      pairs.push(
-        ['参考件', peer.name + (peer.reverse ? ' · 反向' : '')],
-        ['偏移', peer.dx + ' 列 · ' + peer.dy + ' 行'],
-        ['搜索半径', peer.radius ? peer.radius + ' px' : '手动'],
-      )
+    if (peer) {
+      pairs.push(['参考件', peer.name + (peer.reverse ? ' · 反向' : '')])
+      if (peer.pass) pairs.push(['定位', '过车配准'])
+      else
+        pairs.push(
+          ['偏移', peer.dx + ' 列 · ' + peer.dy + ' 行'],
+          ['搜索半径', peer.radius ? peer.radius + ' px' : '手动'],
+        )
+      if (peer.block)
+        pairs.push([
+          '比较',
+          peer.block + ' × ' + peer.block + ' 中位数' + (peer.center ? ' · 扣除中位差' : ''),
+        ])
+    }
     pairs.push(
       [signs[sign], tolerance === null ? '自动筛查' : tolerance + ' ' + p.unit],
-      ['最小面积', minimum + ' px'],
-      ['最低有效率', minValid + '%'],
+      [peer?.block ? '最小连片' : '最小面积', minimum + (peer?.block ? ' 块' : ' px')],
+      [peer?.block ? '最低可比率' : '最低有效率', minValid + '%'],
     )
   } else if (a.kind === 'pattern') {
     const { box, rule, sampleBand, channel } = a.spec

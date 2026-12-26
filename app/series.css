@@ -607,7 +607,6 @@
   width: auto;
   margin-top: 0;
 }
-#dReference small,
 .dScale,
 .dMatch,
 .dCoverage {
@@ -689,8 +688,15 @@
   background: var(--paper);
   overflow-wrap: anywhere;
 }
-#dAt span:nth-child(even) {
+#dAt span:nth-child(even):not(.dPeerAt),
+#dAt .dPeerAt ~ span:last-child {
   text-align: right;
+}
+#dAt .dPeerAt {
+  grid-column: 1 / -1;
+}
+#dAt .dPeerAt + span {
+  text-align: left;
 }
 #dReport .sHeadline span {
   overflow-wrap: anywhere;

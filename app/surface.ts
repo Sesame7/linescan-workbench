@@ -3,6 +3,7 @@ import type { Scale } from './scale.ts'
 import type { Engine } from './data.ts'
 import { checkedBox, readWindow, pace, median, type Progress } from './window.ts'
 import { checkedPeer, compare, type Peer, type Match } from './compare.ts'
+import { blockCenter, compareBlocks, toSource, type BlockPairs } from './blocks.ts'
 import { profileBase, trendBase } from './background.ts'
 import { components } from './regions.ts'
 import { evaluateMask, type Overlap } from './masks.ts'
@@ -46,6 +47,7 @@ export interface Surface {
   maskIssue?: string
   spec: SurfaceSpec
   match?: Match
+  blocks?: BlockPairs
   unit: string
   pixelArea?: number
   valid: number
@@ -101,25 +103,35 @@ export function checkedSurface(ds: Dataset, q: SurfaceSpec): SurfaceSpec {
     check(Number.isFinite(q.level), '请输入基准值')
     spec.level = q.level
   }
-  if (baseline === 'peer') spec.peer = checkedPeer(q.peer!)
+  if (baseline === 'peer') {
+    spec.peer = checkedPeer(q.peer!)
+    if (spec.peer.block)
+      check(
+        Math.min(box.right - box.left, box.bottom - box.top) >= spec.peer.block,
+        '选区不足一个完整分块',
+      )
+  }
   if (isRidge(baseline)) spec.ridge = checkedRidge(q.ridge, box, baseline === 'ridgeY')
   return spec
 }
 
 export function surfaceStatus(s: Surface) {
-  const incomplete = !s.valid || s.valid * 100 < s.spec.minValid * s.total
+  const uncertain = !!s.match?.pass && (s.match.score === null || s.match.score < 0.7)
+  const incomplete = uncertain || !s.valid || s.valid * 100 < s.spec.minValid * s.total
   const limited = s.spec.tolerance !== null
-  const rejected = limited && s.count > 0
-  const title = rejected
-    ? '超限'
-    : incomplete
-      ? '测量不完整'
-      : !limited
-        ? s.count
-          ? '有候选'
-          : '未设限'
-        : '正常'
-  return { title, rejected, incomplete, limited }
+  const rejected = !uncertain && limited && s.count > 0
+  const title = uncertain
+    ? '配准待复核'
+    : rejected
+      ? '超限'
+      : incomplete
+        ? '测量不完整'
+        : !limited
+          ? s.count
+            ? '有候选'
+            : '未设限'
+          : '正常'
+  return { title, rejected, incomplete, limited, uncertain }
 }
 export async function inspectSurface(
   engine: Engine,
@@ -132,7 +144,7 @@ export async function inspectSurface(
   const unit = surfaceUnit(channel, scale)
   const mul = channel === 'height' ? (scale.z ?? 1) : 1
   const pixelArea =
-    scale.column && scale.pitch && !(channel === 'height' && (ds.paired || ds.axis))
+    !spec.peer?.block && scale.column && scale.pitch && !(channel === 'height' && (ds.paired || ds.axis))
       ? scale.column * scale.pitch
       : undefined
   const tick = pace(progress)
@@ -143,23 +155,42 @@ export async function inspectSurface(
     from: 0,
     to: 0.24,
   })
-  const { width, data: delta } = a,
-    total = delta.length
   const margin = spec.ridge?.radius ?? 0
   const transverse = baseline === 'ridgeX'
-  const abs = spec.tolerance === null ? new Float64Array(a.valid) : undefined
+  const abs =
+    spec.tolerance === null
+      ? new Float64Array(
+          spec.peer?.block
+            ? Math.ceil(a.width / spec.peer.block) * Math.ceil(a.height / spec.peer.block)
+            : a.valid,
+        )
+      : undefined
   const ridge = spec.ridge
     ? await ridgeResponse(a, baseline === 'ridgeY', spec.ridge, abs, tick)
     : undefined
-  let base: (col: number, row: number) => number, match: Match | undefined
+  let base: (col: number, row: number) => number,
+    match: Match | undefined,
+    blocks: BlockPairs | undefined
   if (ridge) base = () => 0
   else if (baseline === 'peer') {
     const ref = await compare(engine, channel, settings, a, spec.peer!, tick)
     base = ref.base
     match = ref.match
+    if (match.block)
+      blocks = await compareBlocks(
+        a,
+        ref.b,
+        match,
+        !!match.pass && channel === 'height' && !!ds.paired,
+        mul,
+        tick,
+      )
   } else if (baseline === 'fixed') base = () => spec.level! / mul
   else if (baseline === 'plane') base = await trendBase(a, tick)
   else base = await profileBase(a, baseline === 'row', tick)
+  const width = blocks?.width ?? a.width,
+    delta = blocks ? new Float64Array(blocks.current.length) : a.data,
+    total = delta.length
   let valid = 0,
     min = Infinity,
     max = -Infinity,
@@ -171,16 +202,16 @@ export async function inspectSurface(
     if ((k & 65535) === 0) await tick(0.62 + (0.11 * k) / total)
     const col = k % width,
       row = Math.floor(k / width)
-    const v = delta[k],
-      z = base(col, row)
+    const v = blocks ? blocks.current[k] : delta[k],
+      z = blocks ? blocks.reference[k] : base(col, row)
     if (!Number.isFinite(z) || !Number.isFinite(v)) {
       delta[k] = NaN
       const pos = transverse ? row : col
       if (pos >= margin && pos < (transverse ? a.height : width) - margin)
-        firstMissing ??= { col: box.left + col, line: box.top + row }
+        firstMissing ??= blocks ? blockCenter(blocks, k) : { col: box.left + col, line: box.top + row }
       continue
     }
-    const d = (v - z) * mul
+    const d = blocks ? v - z - blocks.offset : (v - z) * mul
     check(Number.isFinite(d), '偏差超出数值范围')
     if (abs && !ridge) abs[valid] = Math.abs(d)
     delta[k] = d
@@ -192,17 +223,29 @@ export async function inspectSurface(
     squares += d * d
   }
   check(Number.isFinite(squares) && Number.isFinite(mean), '统计量超出数值范围')
-  const epsilon = Number.EPSILON * 128 * mag * mul
+  const epsilon = Number.EPSILON * 128 * mag * (blocks ? 1 : mul)
   const threshold =
     spec.tolerance ??
     (ridge ? ridge.threshold * mul : valid ? (6 * median(abs!, valid)) / 0.67448975 : NaN)
-  const parts = await components(delta, spec, threshold, epsilon, tick)
-  const assessment = await evaluateMask(engine, box, delta, parts.mask)
+  const parts = await components(
+    delta,
+    blocks ? { ...spec, box: { left: 0, right: width, top: 0, bottom: blocks.height } } : spec,
+    threshold,
+    epsilon,
+    tick,
+  )
+  if (blocks) toSource(blocks, parts.spots)
+  const assessment = blocks
+    ? ds.annotation
+      ? { maskIssue: '分块结果不参与逐像素掩膜核对' }
+      : {}
+    : await evaluateMask(engine, box, delta, parts.mask)
   await tick(1, true)
   return {
     spec,
     unit,
     match,
+    blocks,
     pixelArea,
     total,
     valid,

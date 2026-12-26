@@ -1,13 +1,13 @@
 {
   "schema": "linescan-workbench/suite-1",
-  "version": "0.15.0",
+  "version": "0.18.0",
   "name": "部件复测 · IN",
   "tasks": [
     {
       "name": "部件 1",
       "plan": {
         "schema": "linescan-workbench/plan-2",
-        "version": "0.15.0",
+        "version": "0.18.0",
         "input": {
           "cols": 4096,
           "image": "BMP · 8",
@@ -18,7 +18,8 @@
           "points": null,
           "ordinate": null,
           "preset": "in",
-          "raw": null
+          "raw": null,
+          "first": 52
         },
         "settings": {
           "reverse": true,
@@ -212,7 +213,7 @@
       "name": "部件 2",
       "plan": {
         "schema": "linescan-workbench/plan-2",
-        "version": "0.15.0",
+        "version": "0.18.0",
         "input": {
           "cols": 4096,
           "image": "BMP · 8",
@@ -223,7 +224,8 @@
           "points": null,
           "ordinate": null,
           "preset": "in",
-          "raw": null
+          "raw": null,
+          "first": 52
         },
         "settings": {
           "reverse": true,

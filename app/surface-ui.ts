@@ -1,5 +1,5 @@
 import { $, all, btn, comma, download, esc, fmt, icon, pressed, toast } from './ui.ts'
-import { clamp, recordAt, message, type Bounds, type Location } from './model.ts'
+import { clamp, recordAt, groupLabel, message, type Bounds, type Location } from './model.ts'
 import { aborted } from './client.ts'
 import { closeDrawer, closeMenu, onDrawer } from './shell.ts'
 import { calibrate } from './calibrate.ts'
@@ -13,7 +13,9 @@ import {
   type Surface,
   type Spot,
 } from './surface.ts'
-import { surfaceCSV } from './surface-output.ts'
+import { surfaceCSV, blocksCSV } from './surface-output.ts'
+import { peerPosition } from './compare.ts'
+import { blockAt } from './blocks.ts'
 import { ridgeDetails } from './ridge.ts'
 import { surfaceForm } from './surface-form.ts'
 import { FeaturePanel } from './feature-ui.ts'
@@ -48,7 +50,10 @@ function reviewLayer(s: Surface) {
 const size = 24
 function surfaceLayer(s: Surface, heat: boolean) {
   const peak = Math.max(Math.abs(s.min), Math.abs(s.max)) || 1
+  const w = s.spec.box.right - s.spec.box.left,
+    b = s.blocks
   return rasterLayer(s.spec.box, (rgba, k, i) => {
+    if (b) i = Math.floor(i / w / b.step) * b.width + Math.floor((i % w) / b.step)
     const d = s.delta[i]
     if (!Number.isFinite(d)) {
       rgba[k] = 153
@@ -80,6 +85,7 @@ export class SurfacePanel {
     this.ws = ws
     const on = (id: string, f: () => void) => $(id).addEventListener('click', f, { signal: ws.signal })
     on('surfaceOpen', () => this.toggle())
+    on('passDiff', () => this.toggle())
     on('surfaceClose', () => this.close(true))
     on('surfaceScale', () => this.calibrate())
     select('surfaceType').addEventListener(
@@ -104,7 +110,7 @@ export class SurfacePanel {
     return this.ws.grid!
   }
   get available() {
-    return !!this.grid && !['cloud', 'passes'].includes(this.ws.mode) && this.ws.ds.kind !== 'profile'
+    return !!this.grid && this.ws.mode !== 'cloud' && this.ws.ds.kind !== 'profile'
   }
   get caption() {
     if (this.feature) return this.feature.caption
@@ -113,7 +119,9 @@ export class SurfacePanel {
     const p = s.spots[this.selected]
     return [
       '表面偏差',
-      references[s.spec.baseline],
+      s.blocks
+        ? s.blocks.step + ' × ' + s.blocks.step + ' 中位数' + (s.match?.center ? ' · 已扣中位差' : '')
+        : references[s.spec.baseline],
       surfaceStatus(s).title + ' · ' + s.count + ' 处',
       '有效 ' + fmt((100 * s.valid) / s.total, 2) + '%',
       p
@@ -195,6 +203,34 @@ export class SurfacePanel {
     closeMenu()
     closeDrawer()
     const { ds, measure, review, ruler } = this.ws
+    if (this.ws.mode === 'passes') {
+      const target = this.ws.index.groups.find(g => g.id === ds.otherId)
+      if (!target) return
+      const a = this.grid.view.area
+      const channel = ds.defaults.height && ds.otherHeight ? 'height' : 'image'
+      const step = channel === 'height' ? 5 : 1
+      const span = (n: number) => Math.min(1600, n < step ? n : n - (n % step))
+      const width = span(a.right - a.left),
+        height = span(a.bottom - a.top)
+      const left = Math.floor((a.left + a.right - width) / 2),
+        top = Math.floor((a.top + a.bottom - height) / 2)
+      spec ??= {
+        ...defaultSurface(),
+        channel,
+        box: { left, right: left + width, top, bottom: top + height },
+        baseline: 'peer',
+        peer: {
+          name: groupLabel(target),
+          pass: true,
+          reverse: true,
+          dx: 0,
+          dy: 0,
+          radius: 0,
+          ...(step > 1 && { block: step }),
+        },
+      }
+      this.ws.setMode(ds.defaults.height ? 'compare' : 'image')
+    }
     const box = measure!.tool === 'region' ? this.grid.overlays.box : undefined
     const channel = measure!.active ? measure!.source : this.grid.channel
     if (!spec && !box && this.draft && (this.ws.mode === 'compare' || this.draft.channel === channel))
@@ -349,19 +385,28 @@ export class SurfacePanel {
   private report(job: SurfaceJob, s: Surface) {
     this.stop()
     this.done = { job, s }
-    const { spec: q, match: m, spots, overlap: o } = s,
-      { title, rejected, incomplete, limited } = surfaceStatus(s)
+    const { spec: q, match: m, spots, overlap: o, blocks } = s,
+      { title, rejected, incomplete, limited, uncertain } = surfaceStatus(s)
+    const amount = blocks ? ' 块' : ' px'
     const style = rejected ? 'over' : incomplete || !limited ? 'warn' : 'ok'
     const body = $('surfaceBody')
     $('surfaceExport').hidden = false
     const label = m ? esc(m.name) : references[q.baseline]
-    const shift = m
-      ? `<div class="dMatch">偏移 ${m.dx} 列 · ${m.dy} 行${m.reverse ? ' · 反向' : ''} <b>${m.score === null ? '手动' : '相关 ' + fmt(m.score, 4)}</b></div>`
-      : ''
+    const shift = m?.pass
+      ? `<div class="dMatch">过车配准 · 估计<b>灰度相关 ${m.score === null ? '—' : fmt(m.score, 3)}</b></div>`
+      : m
+        ? `<div class="dMatch">偏移 ${m.dx} 列 · ${m.dy} 行${m.reverse ? ' · 反向' : ''} <b>${m.score === null ? '手动' : '相关 ' + fmt(m.score, 4)}</b></div>`
+        : ''
     const limit = (limited ? '限值 ' : '筛查 ') + fmt(s.threshold, 4) + ' ' + s.unit
     const warnings = [
       s.maskIssue && esc(s.maskIssue),
-      incomplete ? '有效数据不足' : null,
+      uncertain
+        ? '灰度相关不足，差值仅供复核'
+        : incomplete
+          ? s.valid
+            ? '低于设定的 ' + q.minValid + '%'
+            : '没有可比数据'
+          : null,
       s.count > spots.length ? '仅列出峰值前 ' + spots.length + ' 处' : null,
     ].filter(Boolean)
     body.innerHTML = `<div id="dReport">
@@ -369,8 +414,9 @@ export class SurfacePanel {
      <div class="sSummary"><strong class="${style}" id="dVerdict">${title}</strong><span>${comma(s.count)} 处</span><button id="dEdit">${icon('tune')}调整</button></div>
      <div class="sHeadline"><span>${label}</span><small>${limit}</small></div>
      ${shift}
+     ${blocks ? `<div class="dMatch">${blocks.step} × ${blocks.step} 中位数<b>${m?.center ? '已扣' : '中位差'} ${signed(blocks.median)}</b></div>` : ''}
      <div class="sStats"><div>最小<b>${signed(s.min)}</b></div><div>均方根<b>${fmt(s.rms, 4)}</b></div><div>最大<b>${signed(s.max)}</b></div></div>
-     <div class="dCoverage">有效 ${fmt((100 * s.valid) / s.total, 2)}% ${q.ridge ? ' · 两侧各 ' + q.ridge.radius + ' px 未比较' : ''} ${s.firstMissing ? `<button id="dGap" title="${where(s.firstMissing)}">定位缺测</button>` : ''}</div>
+     <div class="dCoverage">${blocks ? '可比 ' + comma(s.valid) + ' 块' : '有效'} ${fmt((100 * s.valid) / s.total, 2)}% ${q.ridge ? ' · 两侧各 ' + q.ridge.radius + ' px 未比较' : ''} ${s.firstMissing ? `<button id="dGap" title="${where(s.firstMissing)}">定位缺测</button>` : ''}</div>
      ${warnings.length ? `<p class="dWarning">${warnings.join(' · ')}</p>` : ''}
     </div>
     <div class="sTabs"><button data-layer="spots">标记</button><button data-layer="heat">偏差图</button>${o ? '<button data-layer="compare" title="对照参考掩膜">核对</button>' : ''}<button data-layer="off">原图</button></div>
@@ -391,7 +437,7 @@ export class SurfacePanel {
     <div class="dScale"><span>负偏差</span><i></i><span>正偏差</span></div>
     <div id="dList"></div>
     <div id="dAt" hidden></div>
-    <div class="sFoot"><button id="dSave">保存方案</button><button id="dDetails">检测详情 ${icon('down')}</button></div>
+    <div class="sFoot"><button id="dSave">保存方案</button>${blocks ? '<button id="dBlocks">逐块 CSV</button>' : ''}<button id="dDetails">检测详情 ${icon('down')}</button></div>
     <dl id="dMore" hidden></dl></div>`
     body.scrollTop = 0
     if ($('dGap'))
@@ -401,6 +447,22 @@ export class SurfacePanel {
         this.at(s)
       }
     $('dEdit').onclick = () => this.edit(q)
+    if (blocks) {
+      const button = btn('dBlocks')
+      button.onclick = async () => {
+        const task = (this.task = new AbortController())
+        button.disabled = true
+        try {
+          const csv = await blocksCSV(this.ws.ds, job, s, task.signal)
+          if (!task.signal.aborted) download(csv, this.ws.baseName + '-blocks.csv')
+        } catch (e) {
+          if (!task.signal.aborted) toast(message(e))
+        } finally {
+          if (this.task === task) this.task = undefined
+          button.disabled = false
+        }
+      }
+    }
     $('dSave').onclick = () => $('savePlan').click()
     $('dDetails').onclick = () => {
       const dl = $('dMore')
@@ -415,12 +477,20 @@ export class SurfacePanel {
         ['基准', references[q.baseline] + (q.level !== undefined ? ' · ' + q.level : '')],
         ['平均偏差', fmt(s.mean, 5) + ' ' + s.unit],
         ['峰谷差', fmt(s.max - s.min, 5) + ' ' + s.unit],
-        ['最小面积', q.minimum + ' px'],
+        [blocks ? '最小连片' : '最小面积', q.minimum + amount],
         ...(q.ridge ? ridgeDetails(q.ridge) : []),
-        ['标记', comma(s.flagged) + ' px'],
-        ['剔除小区', comma(s.small) + ' px'],
+        ['标记', comma(s.flagged) + amount],
+        ['剔除小区', comma(s.small) + amount],
         ['可比较', comma(s.valid) + ' / ' + comma(s.total)],
-        ['最低有效率', q.minValid + '%'],
+        [blocks ? '最低可比率' : '最低有效率', q.minValid + '%'],
+        ...(blocks
+          ? [
+              ['边缘不足整块', comma(blocks.partial) + ' 块'],
+              ['最低采样', blocks.interleaved ? '30% · 隔列覆盖 80%' : '80%'],
+              ['原始中位差', signed(blocks.median) + ' ' + s.unit],
+              ['扣除量', signed(blocks.offset) + ' ' + s.unit],
+            ]
+          : []),
         ...(o
           ? [
               ['参考掩膜', this.ws.ds.annotation!],
@@ -486,7 +556,7 @@ export class SurfacePanel {
         .slice(start, start + size)
         .map(
           (p, i) =>
-            `<button data-spot="${start + i}"><span>${where(p)}</span><small>${comma(p.count)} px</small><b class="${p.peak > 0 ? 'positive' : 'negative'}">${signed(p.peak)}</b></button>`,
+            `<button data-spot="${start + i}"><span>${where(p)}</span><small>${comma(p.count)}${s.blocks ? ' 块' : ' px'}</small><b class="${p.peak > 0 ? 'positive' : 'negative'}">${signed(p.peak)}</b></button>`,
         )
         .join('') +
       (spots.length > size
@@ -516,7 +586,18 @@ export class SurfacePanel {
     const r = recordAt(ds, p.line, s.spec.channel === 'height' ? this.done!.job.settings.offset : 0)
     const loc =
       ds.frames > 1 && !ds.streamLines ? '帧 ' + r.frame + ' · 行 ' + r.row + ' · 列 ' + p.col : where(p)
-    const area = s.pixelArea ? fmt(s.pixelArea * p.count, 4) + ' mm²' : p.count + ' px'
+    const area = s.pixelArea
+      ? fmt(s.pixelArea * p.count, 4) + ' mm²'
+      : p.count + (s.blocks ? ' 块' : ' px')
     el.innerHTML = `<strong>${loc}</strong><span>${area}</span><span>${b.right - b.left} × ${b.bottom - b.top} px</span><span>均值 ${signed(p.mean)} ${s.unit}</span>`
+    if (s.match) {
+      const ref = peerPosition(s.match, p.col, p.line)
+      el.innerHTML += `<span class="dPeerAt">参考帧 ${ref.frame} · 行 ${ref.row} · 列 ${ref.col}</span>`
+    }
+    if (s.blocks) {
+      const a = s.blocks,
+        k = blockAt(a, p)
+      el.innerHTML += `<span>当前 ${fmt(a.current[k], 4)} · ${a.count[k]} 点</span><span>参考 ${fmt(a.reference[k], 4)} · ${a.refCount[k]} 点</span>`
+    }
   }
 }

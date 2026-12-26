@@ -75,6 +75,7 @@ export class Workspace {
     $('overview').hidden = true
     $('togglePlot').hidden = true
     $('analyze').hidden = true
+    $('passDiff').hidden = true
     $('dimensions').textContent = sizeText(ds)
     $('panels').classList.remove('selecting')
     readout([])
@@ -217,6 +218,7 @@ export class Workspace {
       this.cloudArea = undefined
     }
     this.mode = mode
+    $('passDiff').hidden = mode !== 'passes'
     for (const el of all('[data-view]')) pressed(el, el.dataset.view === mode)
     const cloud = mode === 'cloud'
     $('process').hidden = !cloud

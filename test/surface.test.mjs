@@ -6,7 +6,7 @@ import { readWindow, median } from '../app/window.ts'
 import { inspectSurface, surfaceStatus, defaultSurface } from '../app/surface.ts'
 import { stripSurface } from '../app/strip.ts'
 import { makePlan, readPlan } from '../app/plan.ts'
-import { surfaceCSV } from '../app/surface-output.ts'
+import { surfaceCSV, blocksCSV } from '../app/surface-output.ts'
 import { cell } from '../app/csv.ts'
 import { peerPosition } from '../app/compare.ts'
 
@@ -262,4 +262,123 @@ test('many disconnected candidates keep complete totals with bounded detail and 
   assert.equal(cell(-1.25), '-1.25')
   assert.equal(cell('=5'), "'=5")
   assert.equal(cell('a,b"c'), '"a,b""c"')
+})
+
+function paired(a, b) {
+  a.engine.groups = [
+    { id: 0, name: 'A' },
+    { id: 1, name: 'B' },
+  ]
+  b.engine.active.id = 1
+  a.engine.select = async () => b.engine
+  const peer = { name: 'B', dx: 0, dy: 0, radius: 0, reverse: false, block: 5, center: true }
+  const spec = { ...a.spec, baseline: 'peer', peer, tolerance: 0.5 }
+  const job = { settings: a.settings, scale, spec }
+  return { job, peer, run: (p = {}) => a.run({ ...spec, peer: { ...peer, ...p } }, scale) }
+}
+
+test('median blocks preserve source centres, scaled raw medians, opposite rows and edge coverage', async () => {
+  const a = sample(21, 22, (x, y) =>
+    x === 0 && y === 0 ? 10000 : 108 + (x >= 5 && x < 15 && y >= 10 && y < 15 ? 12 : 0),
+  )
+  const b = sample(21, 22, () => 100)
+  const { run, job } = paired(a, b)
+  const s = await run()
+  assert.deepEqual(
+    [s.total, s.valid, s.blocks.partial, s.count, s.flagged, s.pixelArea],
+    [25, 16, 9, 1, 2, undefined],
+  )
+  near(s.blocks.median, 0.8)
+  near(s.spots[0].mean, 1.2)
+  assert.deepEqual(s.spots[0].box, { left: 5, top: 10, right: 15, bottom: 15 })
+  assert.deepEqual([s.spots[0].col, s.spots[0].line], [7, 12])
+  assert.deepEqual(s.firstMissing, { col: 20, line: 2 })
+  assert.ok(surfaceStatus(s).incomplete && surfaceStatus(s).rejected)
+  const [header, peak] = (await surfaceCSV(a.engine.active, job, s).text())
+    .trim()
+    .split(/\r?\n/)
+    .map(x => x.split(','))
+  assert.equal(header.length, peak.length)
+  assert.equal(peak[header.indexOf('blocks')], '2')
+  near(Number(peak[header.indexOf('raw_difference')]), 2)
+  const rows = (await (await blocksCSV(a.engine.active, job, s)).text())
+    .trim()
+    .split(/\r?\n/)
+    .map(x => x.split(','))
+  assert.equal(rows.length, 26)
+  assert.ok(rows.every(r => r.length === rows[0].length))
+  assert.equal(rows[1][rows[0].indexOf('current_points')], '25')
+  assert.equal(rows[5][rows[0].indexOf('full')], 'false')
+  const reverse = await run({ reverse: true, center: undefined })
+  near(reverse.max, 2)
+  assert.equal(peerPosition(reverse.match, 7, 12).row, 9)
+})
+
+test('paired blocks require sufficient coverage on both sides and a minimum of nine to centre', async () => {
+  const a = sample(15, 15, () => 4),
+    b = sample(15, 15, (x, y) => (x < 2 && y < 5 ? NaN : 5))
+  const { run } = paired(a, b)
+  const s = await run({ center: undefined })
+  assert.equal(s.valid, 8)
+  assert.equal(s.blocks.refCount[0], 15)
+  assert.ok(Number.isNaN(s.delta[0]))
+  await assert.rejects(() => run(), /不足 9/)
+  await assert.rejects(() => run({ block: 4 }), /分块/)
+  await assert.rejects(() => run({ block: undefined }), /分块/)
+  await assert.rejects(() => run({ pass: true }), /手动偏移/)
+  await assert.rejects(() => run({ pass: true, reverse: true }), /过车/)
+  await assert.rejects(() => run({ block: 31 }), /选区不足/)
+})
+
+test('a registered pass with weak texture requires review even when a fixed limit is exceeded', async () => {
+  const a = sample(20, 20, () => 10),
+    b = sample(20, 20, () => 0)
+  const { run } = paired(a, b)
+  const gray = mono(new Uint8Array(400).fill(82), 20, 20, 'image')
+  for (const { engine: e } of [a, b]) {
+    const layer = e.layer
+    e.layer = async (f, ch) => (ch === 'image' ? gray : layer(f, ch))
+    e.active.defaults.image = { type: 'BMP', rgb: false }
+  }
+  Object.assign(a.engine.active, { presets: 'out', other: 'in', otherId: 1 })
+  b.engine.active.presets = 'in'
+  a.engine.match = (frame, row, col) => ({ frame: 7, row: 19 - row, col })
+  const s = await run({ pass: true, reverse: true, center: undefined })
+  assert.equal(s.match.score, null)
+  assert.equal(s.count, 1)
+  const state = surfaceStatus(s)
+  assert.ok(state.uncertain && state.incomplete && !state.rejected)
+  assert.deepEqual(peerPosition(s.match, 6, 3), { col: 6, line: 16, frame: 7, row: 16 })
+})
+
+test('regional plans fail closed in older readers and leave original peer formats intact', async () => {
+  const e = new Engine(),
+    idx = await e.index([], false, false, false, true),
+    ds = await e.open({ id: 1 })
+  const peer = {
+    name: idx.groups[0].name,
+    dx: 0,
+    dy: 0,
+    radius: 14,
+    reverse: false,
+    block: 5,
+    center: true,
+  }
+  const spec = {
+    ...stripSurface(),
+    baseline: 'peer',
+    peer,
+    box: { left: 32, right: 257, top: 16, bottom: 751 },
+  }
+  const plan = makePlan(ds, ds.defaults, scale, { kind: 'surface', spec })
+  assert.ok(plan.schema.endsWith('plan-3'))
+  assert.deepEqual(readPlan(JSON.stringify(plan), ds), plan)
+  assert.throws(() => readPlan(JSON.stringify(plan).replace('plan-3', 'plan-2'), ds), /版本/)
+  const s = await inspectSurface(e, { settings: ds.defaults, spec, scale })
+  assert.deepEqual([s.match.dx, s.match.dy, s.valid, s.count, s.rms], [-4, -7, s.total, 0, 0])
+  const [header, summary] = (await surfaceCSV(ds, { spec, settings: ds.defaults, scale }, s).text())
+    .trimEnd()
+    .split(/\r?\n/)
+    .map(x => x.split(','))
+  assert.equal(header.length, summary.length)
 })

@@ -69,9 +69,19 @@ export function description(p: Plan) {
   if (a.kind === 'surface')
     return [
       a.spec.peer?.name ?? references[a.spec.baseline],
+      ...(a.spec.peer?.pass ? ['过车配准'] : []),
+      ...(a.spec.peer?.block
+        ? [
+            a.spec.peer.block +
+              ' × ' +
+              a.spec.peer.block +
+              ' 中位数' +
+              (a.spec.peer.center ? ' · 扣除中位差' : ''),
+          ]
+        : []),
       signs[a.spec.sign],
       a.spec.tolerance === null ? '自动筛查' : a.spec.tolerance + ' ' + p.unit,
-      '最少 ' + a.spec.minimum + ' px',
+      '最少 ' + a.spec.minimum + (a.spec.peer?.block ? ' 块' : ' px'),
       ...(a.spec.ridge
         ? ['背景距 ' + a.spec.ridge.radius + ' px', '跨度 ≥ ' + a.spec.ridge.span + ' px']
         : []),

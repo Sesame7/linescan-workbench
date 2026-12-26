@@ -370,7 +370,7 @@ export class Engine {
       })
     }
     const { width: cols, height: rows } = parsed
-    let other: Dataset['other']
+    let other: Dataset['other'], otherId: number | undefined, otherHeight: boolean | undefined
     if (
       isLR &&
       this.calibration &&
@@ -399,6 +399,8 @@ export class Engine {
         )
         if (overlaps) {
           other = want
+          otherId = candidate.info.id
+          otherHeight = peer.some(p => p.height && p.x)
           break
         }
         this.other.clear()
@@ -499,6 +501,8 @@ export class Engine {
       gaps,
       listed,
       other,
+      otherId,
+      otherHeight,
       format: parsed.format,
       embedded:
         parsed.acquisition && (parsed.acquisition.clock || parsed.acquisition.encoder)
@@ -530,7 +534,7 @@ export class Engine {
     if (channel !== 'image') check(raster.channels === 1, '第 ' + frame + ' 帧缺少单通道数值')
     return raster
   }
-  private match(frame: number, row: number, col: number) {
+  match(frame: number, row: number, col: number) {
     const source = this.active.presets
     check(
       (source === 'in' || source === 'out') && this.warp && this.active.other,

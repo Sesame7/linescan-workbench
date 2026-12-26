@@ -213,6 +213,10 @@ for (let id = 0; id < 2; id++) {
   if (id) assert.throws(() => readPlan(planText, ds), /方向/)
   else {
     const p = readPlan(planText, ds)
+    const legacy = JSON.parse(planText)
+    delete legacy.input.first
+    assert.deepEqual(readPlan(JSON.stringify(legacy), ds), p)
+    assert.throws(() => readPlan(planText, { ...ds, first: ds.first + 1 }), /起始帧/)
     assert.equal(p.action.rule.metric, 'mean')
     assert.equal(p.action.rule.high, null)
     assert.equal(p.action.rule.low, null)

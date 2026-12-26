@@ -1,6 +1,6 @@
 {
   "schema": "linescan-workbench/plan-1",
-  "version": "0.4.0",
+  "version": "0.18.0",
   "input": {
     "cols": 4096,
     "image": "BMP · 8",
@@ -11,7 +11,8 @@
     "points": null,
     "ordinate": null,
     "preset": "out",
-    "raw": null
+    "raw": null,
+    "first": 32
   },
   "settings": {
     "reverse": false,

@@ -151,6 +151,8 @@ export interface Dataset extends Group {
   ordinate?: Raster['ordinate']
   record?: Raster['record']
   other?: 'out' | 'in'
+  otherId?: number
+  otherHeight?: boolean
 }
 export interface Location {
   line: number

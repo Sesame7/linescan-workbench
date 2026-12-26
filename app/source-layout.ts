@@ -13,6 +13,7 @@ export function layout(ds: Dataset) {
     ordinate: ds.ordinate ?? null,
     preset: ds.reference ? 'reference' : ds.gauge ? 'gauge' : ds.strip ? 'strip' : ds.presets,
     raw: ds.raw ?? null,
+    ...((ds.presets === 'in' || ds.presets === 'out') && { first: ds.first }),
   }
 }
 export const object = (v: unknown): v is Record<string, unknown> =>
@@ -32,6 +33,7 @@ export function compatible(a: ReturnType<typeof layout>, ds: Dataset, name = '�
     name + '的通道或数值格式与当前数据不符',
   )
   check(a.preset === b.preset, name + '所属的采集方向或样件类型不符')
+  if (a.first !== undefined) check(a.first === ds.first, name + '的过车起始帧不符')
   if (b.raw) {
     const x = b.raw
     check(

@@ -95,7 +95,18 @@ export async function evaluate(
   progress: Progress = () => {},
 ): Promise<Summary> {
   const ds = e.active
-  const p = readPlan(JSON.stringify(candidate), ds)
+  const q = candidate.action
+  const peer = q.kind === 'surface' && q.spec.baseline === 'peer' ? q.spec.peer : undefined
+  const own = peer && e.groups.filter(g => groupLabel(g) === peer.name)
+  const reference = own?.length === 1 && own[0].id === ds.id
+  const other =
+    ds.otherId !== undefined && ds.other === candidate.input.preset && peer?.pass && reference
+  // Opposite passes have different origins and direction. Validate the task
+  // against the selected source before treating its named peer as a reference.
+  const p = readPlan(
+    JSON.stringify(candidate),
+    other ? (await e.select({ id: ds.otherId! })).active : ds,
+  )
   const { action: a, scale } = p,
     settings = { ...ds.defaults, ...p.settings }
   const details = bytes > 0
@@ -165,14 +176,10 @@ export async function evaluate(
     }
   }
   if (a.kind === 'surface') {
-    if (
-      a.spec.peer?.name === groupLabel(ds) &&
-      e.groups.filter(g => groupLabel(g) === groupLabel(ds)).length === 1
-    )
-      return { status: 'skip', note: '参考件自身' }
+    if (reference) return { status: 'skip', note: '参考件自身' }
     const job = { settings, scale, spec: a.spec }
     const s = await inspectSurface(e, job, progress)
-    const { rejected, incomplete, limited } = surfaceStatus(s)
+    const { rejected, incomplete, limited, uncertain } = surfaceStatus(s)
     const first = s.spots[0] ?? s.firstMissing
     return {
       status: rejected
@@ -193,15 +200,23 @@ export async function evaluate(
       mean: s.mean,
       valid: s.valid,
       total: s.total,
-      over: limited ? s.count : undefined,
+      over: limited && !uncertain ? s.count : undefined,
       col: first?.col,
       ...position(ds, first?.line, a.spec.channel === 'height' ? settings.offset : 0),
       note: combined([
-        s.count + (limited ? ' 处超限' : ' 处候选'),
-        s.valid < s.total && s.total - s.valid + ' px 未比较',
+        s.count + (limited && !uncertain ? ' 处超限' : ' 处候选'),
+        s.blocks &&
+          s.blocks.step +
+            ' × ' +
+            s.blocks.step +
+            ' 分块' +
+            (s.match?.center ? ' · 已扣中位差 ' + Number(s.blocks.offset.toFixed(5)) : ' '),
+        s.valid < s.total && s.total - s.valid + (s.blocks ? ' 块未比较' : ' px 未比较'),
         s.overlap && `命中 ${s.overlap.hit} / 误报 ${s.overlap.extra} / 漏检 ${s.overlap.missed} px`,
         s.maskIssue,
-        s.match && '偏移 ' + s.match.dx + ' 列 ' + s.match.dy + ' 行',
+        s.match?.pass
+          ? (uncertain ? '配准待复核' : '过车配准') + ' · 灰度相关 ' + (s.match.score?.toFixed(3) ?? '—')
+          : s.match && '偏移 ' + s.match.dx + ' 列 ' + s.match.dy + ' 行',
       ]),
       csv: details ? surfaceCSV(ds, job, s) : undefined,
     }

@@ -1,0 +1,247 @@
+{
+  "schema": "linescan-workbench/suite-1",
+  "version": "0.18.0",
+  "name": "过车高度差 · OUT",
+  "tasks": [
+    {
+      "name": "行 9415",
+      "plan": {
+        "schema": "linescan-workbench/plan-3",
+        "version": "0.18.0",
+        "input": {
+          "cols": 4096,
+          "image": "BMP · 8",
+          "height": "TIFF · 32F",
+          "rgb": false,
+          "paired": true,
+          "axis": false,
+          "points": null,
+          "ordinate": null,
+          "preset": "out",
+          "raw": null,
+          "first": 32
+        },
+        "settings": {
+          "reverse": false,
+          "scan": true,
+          "offset": 795,
+          "pitch": 0.25,
+          "step": 1,
+          "floor": 950,
+          "ceiling": 1650,
+          "missing": -1
+        },
+        "scale": {},
+        "allLines": false,
+        "action": {
+          "kind": "surface",
+          "spec": {
+            "box": {
+              "left": 1730,
+              "right": 1920,
+              "top": 9320,
+              "bottom": 9510
+            },
+            "channel": "height",
+            "baseline": "peer",
+            "sign": "both",
+            "tolerance": null,
+            "minimum": 5,
+            "minValid": 95,
+            "peer": {
+              "name": "in",
+              "reverse": true,
+              "dx": 0,
+              "dy": 0,
+              "radius": 0,
+              "pass": true,
+              "block": 5,
+              "center": true
+            }
+          }
+        },
+        "unit": "原始单位"
+      }
+    },
+    {
+      "name": "行 18570",
+      "plan": {
+        "schema": "linescan-workbench/plan-3",
+        "version": "0.18.0",
+        "input": {
+          "cols": 4096,
+          "image": "BMP · 8",
+          "height": "TIFF · 32F",
+          "rgb": false,
+          "paired": true,
+          "axis": false,
+          "points": null,
+          "ordinate": null,
+          "preset": "out",
+          "raw": null,
+          "first": 32
+        },
+        "settings": {
+          "reverse": false,
+          "scan": true,
+          "offset": 795,
+          "pitch": 0.25,
+          "step": 1,
+          "floor": 950,
+          "ceiling": 1650,
+          "missing": -1
+        },
+        "scale": {},
+        "allLines": false,
+        "action": {
+          "kind": "surface",
+          "spec": {
+            "box": {
+              "left": 1718,
+              "right": 1908,
+              "top": 18475,
+              "bottom": 18665
+            },
+            "channel": "height",
+            "baseline": "peer",
+            "sign": "both",
+            "tolerance": null,
+            "minimum": 5,
+            "minValid": 95,
+            "peer": {
+              "name": "in",
+              "reverse": true,
+              "dx": 0,
+              "dy": 0,
+              "radius": 0,
+              "pass": true,
+              "block": 5,
+              "center": true
+            }
+          }
+        },
+        "unit": "原始单位"
+      }
+    },
+    {
+      "name": "行 34991",
+      "plan": {
+        "schema": "linescan-workbench/plan-3",
+        "version": "0.18.0",
+        "input": {
+          "cols": 4096,
+          "image": "BMP · 8",
+          "height": "TIFF · 32F",
+          "rgb": false,
+          "paired": true,
+          "axis": false,
+          "points": null,
+          "ordinate": null,
+          "preset": "out",
+          "raw": null,
+          "first": 32
+        },
+        "settings": {
+          "reverse": false,
+          "scan": true,
+          "offset": 795,
+          "pitch": 0.25,
+          "step": 1,
+          "floor": 950,
+          "ceiling": 1650,
+          "missing": -1
+        },
+        "scale": {},
+        "allLines": false,
+        "action": {
+          "kind": "surface",
+          "spec": {
+            "box": {
+              "left": 1605,
+              "right": 1795,
+              "top": 34896,
+              "bottom": 35086
+            },
+            "channel": "height",
+            "baseline": "peer",
+            "sign": "both",
+            "tolerance": null,
+            "minimum": 5,
+            "minValid": 95,
+            "peer": {
+              "name": "in",
+              "reverse": true,
+              "dx": 0,
+              "dy": 0,
+              "radius": 0,
+              "pass": true,
+              "block": 5,
+              "center": true
+            }
+          }
+        },
+        "unit": "原始单位"
+      }
+    },
+    {
+      "name": "行 49701",
+      "plan": {
+        "schema": "linescan-workbench/plan-3",
+        "version": "0.18.0",
+        "input": {
+          "cols": 4096,
+          "image": "BMP · 8",
+          "height": "TIFF · 32F",
+          "rgb": false,
+          "paired": true,
+          "axis": false,
+          "points": null,
+          "ordinate": null,
+          "preset": "out",
+          "raw": null,
+          "first": 32
+        },
+        "settings": {
+          "reverse": false,
+          "scan": true,
+          "offset": 795,
+          "pitch": 0.25,
+          "step": 1,
+          "floor": 950,
+          "ceiling": 1650,
+          "missing": -1
+        },
+        "scale": {},
+        "allLines": false,
+        "action": {
+          "kind": "surface",
+          "spec": {
+            "box": {
+              "left": 2005,
+              "right": 2195,
+              "top": 49606,
+              "bottom": 49796
+            },
+            "channel": "height",
+            "baseline": "peer",
+            "sign": "both",
+            "tolerance": null,
+            "minimum": 5,
+            "minValid": 95,
+            "peer": {
+              "name": "in",
+              "reverse": true,
+              "dx": 0,
+              "dy": 0,
+              "radius": 0,
+              "pass": true,
+              "block": 5,
+              "center": true
+            }
+          }
+        },
+        "unit": "原始单位"
+      }
+    }
+  ]
+}

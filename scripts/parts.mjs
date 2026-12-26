@@ -3,6 +3,9 @@ import { openAsBlob } from 'node:fs'
 import { Engine } from '../app/data.ts'
 import { Registration } from '../app/register.ts'
 import { makePlan } from '../app/plan.ts'
+import { inspectSurface, defaultSurface, surfaceStatus } from '../app/surface.ts'
+import { groupLabel } from '../app/model.ts'
+import { evaluate } from '../app/batch.ts'
 import { learnFeature, locateFeatures } from '../app/feature.ts'
 import { suiteOf, toJSON } from '../app/suite.ts'
 import { signatures, alignment, ranges, files } from './manifest.mjs'
@@ -99,5 +102,51 @@ if (process.argv.includes('--sample')) {
       tasks.push({ name: '部件 ' + (index + 1), plan: plan(source, s) })
     }
     await save('bolt-' + source.presets, suiteOf('部件复测 · ' + source.presets.toUpperCase(), tasks))
+    const comparison = []
+    for (const [index, b] of [
+      targets[0],
+      { col: 1813, line: 18570 },
+      { col: 1700, line: 34991 },
+      { col: 2100, line: 49701 },
+    ].entries()) {
+      const p = reverse ? reg.map('out', b.line, b.col) : b
+      const col = Math.round(p.col),
+        line = Math.round(p.line)
+      const peer = {
+        name: groupLabel(groups.find(g => g.id === source.otherId)),
+        dx: 0,
+        dy: 0,
+        radius: 0,
+        pass: true,
+        block: 5,
+        reverse: true,
+        center: true,
+      }
+      const spec = {
+        ...defaultSurface(),
+        baseline: 'peer',
+        channel: 'height',
+        box: { left: col - 95, right: col + 95, top: line - 95, bottom: line + 95 },
+        peer,
+      }
+      const s = await inspectSurface(engine, { spec, scale: {}, settings: source.defaults })
+      assert.equal(s.total, 1444)
+      assert.equal(s.valid, (reverse ? [1355, 1354, 1444, 1444] : [1352, 1356, 1444, 1444])[index])
+      const expected = [-2.33, -1.195, 1.4, 0.51][index] * (reverse ? -1 : 1)
+      assert.ok(Math.abs(s.blocks.median - expected) < 0.003)
+      assert.ok(s.match.score > 0.85)
+      assert.equal(surfaceStatus(s).incomplete, index < 2)
+      console.log(source.presets, line, s.valid, s.blocks.median, s.match.score)
+      comparison.push({
+        name: '行 ' + line,
+        plan: { ...makePlan(source, source.defaults, {}, { kind: 'surface', spec }), version },
+      })
+    }
+    const reference = await engine.select({ id: source.otherId })
+    assert.equal((await evaluate(reference, comparison[0].plan, 0)).status, 'skip')
+    await save(
+      'compare-' + source.presets,
+      suiteOf('过车高度差 · ' + source.presets.toUpperCase(), comparison),
+    )
   }
 }

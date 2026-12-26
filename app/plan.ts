@@ -18,13 +18,17 @@ import { checkedFeature, type FeatureSpec } from './feature.ts'
 
 const schema = 'linescan-workbench/plan-1'
 const extended = 'linescan-workbench/plan-2'
+const regional = 'linescan-workbench/plan-3'
 const formatFor = (a: PlanAction) =>
-  windowAction(a) ||
-  a.kind === 'timing' ||
-  (a.kind === 'series' && (a.spec.edges || a.spec.tracking || a.rule.metric.endsWith('_residual'))) ||
-  (a.kind === 'processing' && a.params.rule)
-    ? extended
-    : schema
+  a.kind === 'surface' && (a.spec.peer?.pass || a.spec.peer?.block)
+    ? regional
+    : windowAction(a) ||
+        a.kind === 'timing' ||
+        (a.kind === 'series' &&
+          (a.spec.edges || a.spec.tracking || a.rule.metric.endsWith('_residual'))) ||
+        (a.kind === 'processing' && a.params.rule)
+      ? extended
+      : schema
 export type PlanAction =
   | { kind: 'feature'; spec: FeatureSpec }
   | { kind: 'pattern'; spec: PatternSpec }
@@ -38,7 +42,7 @@ export function windowAction(a: PlanAction): a is Extract<PlanAction, { spec: { 
   return a.kind === 'feature' || a.kind === 'surface' || a.kind === 'alignment' || a.kind === 'pattern'
 }
 export interface Plan {
-  schema: typeof schema | typeof extended
+  schema: typeof schema | typeof extended | typeof regional
   version: string
   input: ReturnType<typeof layout>
   settings: Settings
@@ -57,7 +61,7 @@ export function documentOf(text: string) {
     throw new Error('无法解析检测方案 JSON')
   }
   check(
-    object(data) && (data.schema === schema || data.schema === extended),
+    object(data) && (data.schema === schema || data.schema === extended || data.schema === regional),
     '无法识别此检测方案或版本不兼容',
   )
   check(object(data.input) && object(data.action) && object(data.settings) && object(data.scale), issue)
@@ -218,6 +222,11 @@ export function readPlan(text: string, ds: Dataset): Plan {
   const settings = checkedSettings(data.settings, ds),
     scale = checkedScale(data.scale)
   const result = readAction(ds, data.action, scale, settings, data.allLines)
+  if (result.action.kind === 'surface' && result.action.spec.peer?.pass)
+    check(
+      data.input.first === ds.first && (ds.presets === 'out' || ds.presets === 'in'),
+      '过车方案缺少正确的起始帧',
+    )
   check(data.unit === result.unit, '方案单位与标定不符')
   check(data.schema === formatFor(result.action), '检测方案格式与版本不符')
   return {
