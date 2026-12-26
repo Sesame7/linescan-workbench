@@ -316,6 +316,17 @@ export class Workspace {
       box: area ?? this.grid.view.area,
     }
   }
+  get hasCurrentPlan() {
+    return this.surface.active
+      ? (this.surface.feature?.canSave ?? true)
+      : !!(
+          this.measure?.patternSpec ||
+          this.series.active ||
+          this.sync.canSave ||
+          this.process.canSavePlan ||
+          this.review.active
+        )
+  }
   prepare(id: string) {
     if (id === 'saveMenu') {
       const native = this.extraction
@@ -333,14 +344,7 @@ export class Workspace {
         const { left, right, top, bottom } = native.box
         $('saveNative').title = right - left + ' × ' + (bottom - top)
       }
-      $('savePlan').hidden = !(
-        this.measure?.patternSpec ||
-        this.series.active ||
-        this.surface.active ||
-        this.sync.canSave ||
-        this.process.canSavePlan ||
-        this.review.active
-      )
+      $('savePlan').hidden = !this.hasCurrentPlan
       $('saveCloud').hidden = this.mode !== 'cloud'
       $('saveCloud').innerHTML =
         icon('cloud') + (this.scene?.mesh ? '导出三角网 PLY' : '导出当前点云 PLY')

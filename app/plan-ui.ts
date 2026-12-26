@@ -11,10 +11,12 @@ import { dimensions } from './part-rule.ts'
 
 import { names } from './suite.ts'
 import { patternDescription } from './pattern.ts'
+import { featureDescription, heightUnit } from './feature.ts'
 export function currentPlan(ws: Workspace) {
   let action: PlanAction
   if (ws.series.active) action = { kind: 'series', ...ws.series.selection() }
   else if (ws.measure?.patternSpec) action = { kind: 'pattern', spec: ws.measure.patternSpec }
+  else if (ws.surface.feature) action = { kind: 'feature', spec: ws.surface.feature.selection() }
   else if (ws.surface.active) action = { kind: 'surface', spec: ws.surface.selection() }
   else if (ws.sync.canSave) action = ws.sync.action()
   else if (ws.process.canSavePlan) action = { kind: 'processing', ...ws.process.recipe }
@@ -69,6 +71,15 @@ function summary(ws: Workspace, p: Plan) {
         ['原值阈值', String(edges.level ?? '自动')],
         ['最小对比度', String(edges.contrast)],
       )
+  } else if (a.kind === 'feature') {
+    const { channel, box, model } = a.spec
+    pairs.push(
+      ['模板', (channel === 'height' ? '高度' : '灰度') + ' · ' + model.width + ' × ' + model.height],
+      ['列', box.left + ' – ' + (box.right - 1)],
+      ['扫描行', p.allLines ? '全部' : box.top + ' – ' + (box.bottom - 1)],
+      ['条件', featureDescription(a.spec) + (a.spec.height ? ' ' + heightUnit(p.scale) : '')],
+      ['方案内容', '含归一化模板特征'],
+    )
   } else if (a.kind === 'surface') {
     const { channel, box, baseline, peer, sign, tolerance, level, minimum, minValid } = a.spec
     pairs.push(
@@ -188,6 +199,7 @@ export function applyPlan(
   ws.apply()
   if (a.kind === 'series') ws.series.open({ spec: a.spec, rule: a.rule }, true, locate)
   else if (a.kind === 'pattern') ws.measure!.loadPattern(a.spec, locate !== undefined)
+  else if (a.kind === 'feature') ws.surface.openFeature(a.spec, true, locate !== undefined)
   else if (a.kind === 'surface') ws.surface.open(a.spec, true, audit ?? locate !== undefined)
   else if (a.kind === 'alignment') ws.sync.open(a.spec, true, locate)
   else if (a.kind === 'timing') ws.sync.openTiming(a.spec, true, locate)

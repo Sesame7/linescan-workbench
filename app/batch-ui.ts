@@ -264,13 +264,7 @@ export function openBatch(ws: Workspace, open: Follow, text?: string) {
   function edit() {
     state.editing = true
     error(null)
-    const hasCurrent =
-      !!ws.measure?.patternSpec ||
-      ws.series.active ||
-      ws.surface.active ||
-      ws.sync.canSave ||
-      ws.process.canSavePlan ||
-      ws.review.active
+    const hasCurrent = ws.hasCurrentPlan
     $('batchMain').innerHTML = `<div class="batchScroll batchEditor">
       <div class="batchInputs"><label>方案名称<input id="batchName" maxlength="64" value="${esc(state.name)}"></label>
          <label>检测范围<select id="batchScope"></select></label></div>

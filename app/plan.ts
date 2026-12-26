@@ -13,19 +13,19 @@ import { checkedPartRule } from './part-rule.ts'
 import { checkAlignment, type AlignmentSpec } from './alignment.ts'
 import { checkTiming, type TimingSpec } from './timing.ts'
 import { checkPattern, type PatternSpec } from './pattern.ts'
+import { checkedFeature, type FeatureSpec } from './feature.ts'
 
 const schema = 'linescan-workbench/plan-1'
 const extended = 'linescan-workbench/plan-2'
 const formatFor = (a: PlanAction) =>
-  a.kind === 'surface' ||
-  a.kind === 'alignment' ||
+  windowAction(a) ||
   a.kind === 'timing' ||
-  a.kind === 'pattern' ||
   (a.kind === 'series' && (a.spec.edges || a.spec.tracking || a.rule.metric.endsWith('_residual'))) ||
   (a.kind === 'processing' && a.params.rule)
     ? extended
     : schema
 export type PlanAction =
+  | { kind: 'feature'; spec: FeatureSpec }
   | { kind: 'pattern'; spec: PatternSpec }
   | { kind: 'timing'; spec: TimingSpec }
   | { kind: 'alignment'; spec: AlignmentSpec }
@@ -33,6 +33,9 @@ export type PlanAction =
   | { kind: 'series'; spec: SweepSpec; rule: Rule }
   | { kind: 'inspection'; criteria: Criteria }
   | { kind: 'processing'; params: Parameters; area: Bounds | null }
+export function windowAction(a: PlanAction): a is Extract<PlanAction, { spec: { box: Bounds } }> {
+  return a.kind === 'feature' || a.kind === 'surface' || a.kind === 'alignment' || a.kind === 'pattern'
+}
 export interface Plan {
   schema: typeof schema | typeof extended
   version: string
@@ -147,14 +150,19 @@ function readAction(
     const fields = fieldsFor(ds, channel, tool, scale)
     unit = checkRule(rule, fields).unit
     checked = { kind: 'series', spec, rule }
-  } else if (action.kind === 'surface' || action.kind === 'alignment' || action.kind === 'pattern') {
+  } else if (windowAction(action)) {
     check(object(action.spec) && object(action.spec.box), issue)
     const box = { ...action.spec.box }
     if (allLines) {
       check(box.top === 0 && Number.isSafeInteger(box.bottom) && box.bottom > 0, '方案的整段范围无效')
       box.bottom = lineCount(ds)
     }
-    if (action.kind === 'pattern') {
+    if (action.kind === 'feature') {
+      check(!action.spec.local || !allLines, '预定位置不能随扫描长度变化')
+      const spec = checkedFeature(ds, { ...action.spec, box })
+      checked = { kind: 'feature', spec }
+      unit = spec.local ? '%' : '个'
+    } else if (action.kind === 'pattern') {
       checked = { kind: 'pattern', spec: checkPattern(ds, { ...action.spec, box }) }
       unit = '个'
     } else if (action.kind === 'alignment') {
@@ -211,14 +219,16 @@ function readAction(
   return { action: checked, unit }
 }
 
-/** Deliberately omit paths, data, display stretch and previous decisions.
+/** Omit paths, raw pixels, display stretch and previous decisions.
+ * A feature plan includes the normalised block descriptor of the chosen template.
  * Only a complete acquisition is allowed to adapt to a different recording length. */
 export function makePlan(ds: Dataset, opts: Options, cal: Scale, action: PlanAction): Plan {
   const settings = checkedSettings(opts, ds),
     scale = checkedScale(cal)
   const allLines =
     (action.kind === 'series' && action.spec.start === 0 && action.spec.end === lineCount(ds)) ||
-    ((action.kind === 'surface' || action.kind === 'alignment' || action.kind === 'pattern') &&
+    (windowAction(action) &&
+      (action.kind !== 'feature' || !action.spec.local) &&
       action.spec.box.top === 0 &&
       action.spec.box.bottom === lineCount(ds))
   const validated = readAction(ds, action, scale, settings, allLines)
@@ -237,11 +247,7 @@ export function readPlan(text: string, ds: Dataset): Plan {
   compatible(data.input, ds)
   check(
     typeof data.allLines === 'boolean' &&
-      (!data.allLines ||
-        data.action.kind === 'series' ||
-        data.action.kind === 'surface' ||
-        data.action.kind === 'pattern' ||
-        data.action.kind === 'alignment'),
+      (!data.allLines || data.action.kind === 'series' || windowAction(data.action)),
     issue,
   )
   const settings = checkedSettings(data.settings, ds),

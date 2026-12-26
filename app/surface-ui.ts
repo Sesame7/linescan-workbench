@@ -16,6 +16,9 @@ import {
 import { surfaceCSV } from './surface-output.ts'
 import { ridgeDetails } from './ridge.ts'
 import { surfaceForm } from './surface-form.ts'
+import { FeaturePanel } from './feature-ui.ts'
+import type { FeatureSpec } from './feature.ts'
+import { select } from './box-fields.ts'
 import { stripSurface } from './strip.ts'
 import { outline, rasterLayer } from './overlay.ts'
 import type { Workspace } from './workspace.ts'
@@ -62,6 +65,8 @@ function surfaceLayer(s: Surface, heat: boolean) {
   })
 }
 export class SurfacePanel {
+  feature?: FeaturePanel
+  private previous?: { panel: FeaturePanel; signature: string }
   private ws: Workspace
   private draft?: SurfaceSpec
   private form?: ReturnType<typeof surfaceForm>
@@ -77,7 +82,17 @@ export class SurfacePanel {
     on('surfaceOpen', () => this.toggle())
     on('surfaceClose', () => this.close(true))
     on('surfaceScale', () => this.calibrate())
+    select('surfaceType').addEventListener(
+      'change',
+      () => {
+        if (!this.active) return
+        if (select('surfaceType').value === 'feature') this.openFeature()
+        else this.edit(this.draft!)
+      },
+      { signal: ws.signal },
+    )
     on('surfaceExport', () => {
+      if (this.feature) return this.feature.export()
       if (this.done) {
         const { s, job } = this.done
         download(surfaceCSV(ws.ds, job, s), ws.baseName + '-surface.csv')
@@ -92,6 +107,7 @@ export class SurfacePanel {
     return !!this.grid && !['cloud', 'passes'].includes(this.ws.mode) && this.ws.ds.kind !== 'profile'
   }
   get caption() {
+    if (this.feature) return this.feature.caption
     const s = this.done?.s
     if (!s) return
     const p = s.spots[this.selected]
@@ -120,6 +136,7 @@ export class SurfacePanel {
   refresh() {
     if (!this.active || this.signature === this.key()) return
     this.signature = this.key()
+    if (this.feature) return this.feature.refresh()
     if (!this.form) {
       this.edit(this.draft!)
       this.error('数据参数已更改，请重新检测')
@@ -135,8 +152,18 @@ export class SurfacePanel {
     $('surfaceExport').hidden = $('surfaceScale').hidden = true
     this.grid.setTool('none')
   }
+  private suspendFeature() {
+    if (!this.feature) return
+    this.previous = this.feature.suspend()
+      ? { panel: this.feature, signature: this.signature }
+      : undefined
+    this.feature = undefined
+  }
   close(back = false) {
     if (!this.active) return
+    const origin = this.feature?.origin
+    const channel = this.feature?.channel
+    this.suspendFeature()
     if (this.form)
       try {
         this.draft = this.form.read()
@@ -150,8 +177,8 @@ export class SurfacePanel {
     if (back && this.returnRegion && this.draft) {
       const m = this.ws.measure!
       m.show('region')
-      if (m.source !== this.draft.channel) m.useSource(this.draft.channel)
-      m.box(this.draft.box)
+      if (m.source !== (channel ?? this.draft.channel)) m.useSource(channel ?? this.draft.channel)
+      m.box(origin ?? this.draft.box)
     }
   }
   toggle() {
@@ -159,7 +186,8 @@ export class SurfacePanel {
     else this.open()
   }
   escape() {
-    if (this.task) this.edit(this.draft!)
+    if (this.feature?.busy) this.feature.edit()
+    else if (this.task) this.edit(this.draft!)
     else this.close(true)
   }
   open(spec?: SurfaceSpec, run = false, locate: boolean | import('./scores.ts').ReviewFilter = false) {
@@ -208,6 +236,30 @@ export class SurfacePanel {
         }
       })
   }
+  openFeature(s?: FeatureSpec, run = false, locate = false) {
+    if (!this.available) return
+    if (!this.active) this.open(s ? { ...defaultSurface(), channel: s.channel, box: s.box } : undefined)
+    if (this.form)
+      try {
+        this.draft = this.form.read()
+      } catch {}
+    const channel = s?.channel ?? this.draft!.channel
+    const box = s?.box ?? this.grid.overlays.box ?? this.draft!.box
+    if (onDrawer(btn('surfaceScale'))) closeDrawer()
+    this.stop()
+    this.feature?.close()
+    select('surfaceType').value = 'feature'
+    const last = this.previous
+    const reuse =
+      !s &&
+      last &&
+      this.signature === last.signature &&
+      (this.ws.mode === 'compare' || last.panel.channel === channel) &&
+      (!this.returnRegion ||
+        (Object.keys(box) as (keyof Bounds)[]).every(k => last.panel.origin[k] === box[k]))
+    this.feature = reuse ? last.panel : new FeaturePanel(this.ws, box, channel)
+    this.feature.start(s, run, locate)
+  }
   private calibrate() {
     try {
       const { ruler, ds } = this.ws,
@@ -234,9 +286,12 @@ export class SurfacePanel {
     }
   }
   box(box: Bounds) {
+    if (this.feature) return this.feature.box(box)
     this.form?.box(box)
   }
   private edit(spec: SurfaceSpec) {
+    this.suspendFeature()
+    select('surfaceType').value = 'surface'
     this.stop()
     this.draft = spec
     $('surfaceScale').hidden = false

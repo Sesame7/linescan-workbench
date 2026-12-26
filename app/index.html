@@ -195,8 +195,8 @@
         <div class="plotbar">
           <div id="plotTools"></div>
           <output id="plotStats"></output>
-          <button id="surfaceOpen" title="表面偏差 (D)" aria-label="表面偏差" hidden>
-            <i data-i="layers"></i><span>表面偏差</span>
+          <button id="surfaceOpen" title="表面偏差与部件定位 (D)" aria-label="区域检测" hidden>
+            <i data-i="layers"></i><span>区域检测</span>
           </button>
           <button id="seriesOpen" title="沿扫描行连续测量 (B)" aria-label="连续测量" hidden>
             <i data-i="trend"></i><span>连续测量</span>
@@ -226,11 +226,16 @@
         </div>
         <div id="syncBody"></div>
       </aside>
-      <aside id="surface" class="analysisPane" aria-label="表面偏差" hidden>
+      <aside id="surface" class="analysisPane" aria-label="区域检测" hidden>
         <div class="reviewHead">
-          <strong>表面偏差</strong>
+          <strong
+            ><select id="surfaceType" aria-label="区域检测类型">
+              <option value="surface">表面偏差</option>
+              <option value="feature">部件定位</option>
+            </select></strong
+          >
           <button id="surfaceScale" aria-label="表面偏差标定">标定</button>
-          <button id="surfaceExport" class="icon" title="导出偏差 CSV" aria-label="导出偏差 CSV" hidden>
+          <button id="surfaceExport" class="icon" title="导出检测 CSV" aria-label="导出检测 CSV" hidden>
             <i data-i="save"></i>
           </button>
           <button id="surfaceClose" class="icon" title="结束表面检测 (Esc)" aria-label="结束表面检测">

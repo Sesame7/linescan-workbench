@@ -381,6 +381,60 @@
   }
 }
 
+#surfaceType {
+  font-weight: 600;
+  background-color: transparent;
+  border-color: transparent;
+  padding-left: 0;
+  min-width: 96px;
+}
+#surfaceType:hover {
+  background-color: var(--paper);
+}
+.featureHeader {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.featureHeader strong {
+  margin-right: auto;
+  font-weight: 500;
+}
+#fPreview {
+  image-rendering: pixelated;
+  border-radius: 3px;
+}
+.featureHeader button,
+#fShowAll {
+  color: var(--accent);
+  font-size: 12px;
+}
+#fLearn {
+  margin-top: 18px;
+  width: 100%;
+}
+#surfaceForm .pair {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.featureMore {
+  font-size: 13px;
+  color: var(--muted);
+}
+.featureMore summary {
+  cursor: pointer;
+}
+.featureMore label {
+  margin-top: 10px;
+  color: var(--ink);
+}
+#dList .dWarning {
+  white-space: nowrap;
+  color: #985712;
+}
+
 #syncForm .sChecks {
   gap: 12px;
 }

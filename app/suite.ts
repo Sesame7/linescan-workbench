@@ -10,6 +10,7 @@ export const maxTasks = 32
 export const maxCases = 5000
 const maxBytes = 512 * 1024
 export const names = {
+  feature: '部件定位',
   pattern: '周期判定',
   timing: '采集时序',
   alignment: '通道对齐',
@@ -35,6 +36,7 @@ export const titleOf = (p: Plan) => {
   const a = p.action
   if (a.kind === 'series') return seriesTools[a.spec.tool]
   if (a.kind === 'surface') return references[a.spec.baseline] + '偏差'
+  if (a.kind === 'feature') return a.spec.local ? '指定部件' : '部件计数'
   if (a.kind === 'processing' && a.params.rule)
     return '区域' + dimensions[a.params.rule.metric].replace(/^区域/, '')
   return names[a.kind]

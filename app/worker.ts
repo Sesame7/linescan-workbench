@@ -13,6 +13,7 @@ import { getRegion } from './analysis.ts'
 import { inspectScan } from './inspection.ts'
 import { sweep } from './sweep.ts'
 import { inspectSurface } from './surface.ts'
+import { learnFeature, locateFeatures } from './feature.ts'
 import { runGroup } from './batch.ts'
 import { alignChannels } from './alignment.ts'
 import { inspectTiming } from './timing.ts'
@@ -60,6 +61,10 @@ async function handle(req: RequestMessage) {
       return send(await alignChannels(engine, req.args, progress))
     case 'batch':
       return send(await runGroup(engine, req.args, progress))
+    case 'learnFeature':
+      return send(await learnFeature(engine, req.args, progress))
+    case 'locateFeatures':
+      return send(await locateFeatures(engine, req.args, progress))
     case 'surface': {
       const result = await inspectSurface(engine, req.args, progress)
       return send(result, [

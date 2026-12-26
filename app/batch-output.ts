@@ -8,7 +8,8 @@ import { references, signs } from './surface.ts'
 import { dimensions } from './part-rule.ts'
 import { seriesTools } from './series.ts'
 import { patternDescription } from './pattern.ts'
-import type { Plan } from './plan.ts'
+import { windowAction, type Plan } from './plan.ts'
+import { featureDescription, heightUnit } from './feature.ts'
 import {
   decision,
   tally,
@@ -31,6 +32,8 @@ export function limits(low: number | null, high: number | null, unit: string) {
 }
 export function description(p: Plan) {
   const a = p.action
+  if (a.kind === 'feature')
+    return featureDescription(a.spec) + (a.spec.height ? ' ' + heightUnit(p.scale) : '')
   if (a.kind === 'pattern') return patternDescription(a.spec.rule)
   if (a.kind === 'timing')
     return [
@@ -101,7 +104,7 @@ const signature = (s: Suite) => {
     const a = p.action
     if (!p.allLines) continue
     if (a.kind === 'series') a.spec.end = 0
-    if (a.kind === 'surface' || a.kind === 'alignment' || a.kind === 'pattern') a.spec.box.bottom = 0
+    if (windowAction(a)) a.spec.box.bottom = 0
   }
   return JSON.stringify(q)
 }

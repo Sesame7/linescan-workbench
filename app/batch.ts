@@ -10,6 +10,8 @@ import { regionCSV } from './region-output.ts'
 import { grade, interval, INVALID, type Grade } from './series.ts'
 import { seriesCSV } from './series-output.ts'
 import { inspectSurface, surfaceStatus } from './surface.ts'
+import { locateFeatures, heightUnit } from './feature.ts'
+import { featureCSV } from './feature-output.ts'
 import { surfaceCSV } from './surface-output.ts'
 import { countsOf } from './scores.ts'
 import { inspectScan, causes } from './inspection.ts'
@@ -132,6 +134,34 @@ export async function evaluate(
         ? await seriesCSV(ds, job, s, g, (d, t) => progress(0.8 * t + 0.2 * d, t))
         : undefined,
       detailSkipped: !canSave,
+    }
+  }
+  if (a.kind === 'feature') {
+    const job = { settings, scale, spec: a.spec }
+    const f = await locateFeatures(e, job, progress)
+    const hit = f.items.find(item => item.issue) ?? f.items[0]
+    const line = hit?.line ?? Math.floor((a.spec.box.top + a.spec.box.bottom) / 2)
+    const col = hit?.col ?? Math.floor((a.spec.box.left + a.spec.box.right) / 2)
+    const value = a.spec.local ? (f.best === undefined ? undefined : 100 * f.best) : f.items.length
+    return {
+      status: f.status,
+      metric: a.spec.local ? '最大相似度' : '部件数量',
+      unit: p.unit,
+      mean: value,
+      min: value,
+      max: value,
+      valid: f.valid,
+      total: f.total,
+      col,
+      ...position(ds, line, a.spec.channel === 'height' ? settings.offset : 0),
+      note: combined([
+        f.title,
+        f.items.length + ' 处',
+        hit?.distance !== undefined && '偏移 ' + Number(hit.distance.toFixed(2)) + ' px',
+        hit?.height !== undefined && '高差 ' + Number(hit.height.toFixed(4)) + ' ' + heightUnit(scale),
+        f.incomplete && '数据不完整',
+      ]),
+      csv: details ? featureCSV(ds, job, f) : undefined,
     }
   }
   if (a.kind === 'surface') {

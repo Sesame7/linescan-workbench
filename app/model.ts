@@ -241,6 +241,8 @@ export interface Methods {
   align: { args: import('./alignment.ts').AlignmentJob; result: import('./alignment.ts').Alignment }
   batch: { args: import('./suite.ts').BatchJob; result: import('./suite.ts').BatchGroup }
   surface: { args: import('./surface.ts').SurfaceJob; result: import('./surface.ts').Surface }
+  learnFeature: { args: import('./feature.ts').WindowJob; result: import('./matcher.ts').Template }
+  locateFeatures: { args: import('./feature.ts').FeatureJob; result: import('./feature.ts').PartsFound }
   refine: {
     args: import('./refinement.ts').RefineJob
     result: import('./refinement.ts').Refinement
