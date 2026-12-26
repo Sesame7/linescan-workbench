@@ -14,6 +14,7 @@ import {
   type Spot,
 } from './surface.ts'
 import { surfaceCSV } from './surface-output.ts'
+import { ridgeDetails } from './ridge.ts'
 import { surfaceForm } from './surface-form.ts'
 import { stripSurface } from './strip.ts'
 import { outline, rasterLayer } from './overlay.ts'
@@ -161,7 +162,7 @@ export class SurfacePanel {
     if (this.task) this.edit(this.draft!)
     else this.close(true)
   }
-  open(spec?: SurfaceSpec, run = false, locate = false) {
+  open(spec?: SurfaceSpec, run = false, locate: boolean | import('./scores.ts').ReviewFilter = false) {
     if (!this.available) return
     closeMenu()
     closeDrawer()
@@ -192,6 +193,15 @@ export class SurfacePanel {
     if (run)
       void this.run().then(() => {
         if (locate && this.done) {
+          if (typeof locate === 'string' && this.done.s.overlap) {
+            document.querySelector<HTMLButtonElement>('[data-layer=compare]')?.click()
+            document
+              .querySelector<HTMLButtonElement>(
+                locate === 'alarm' ? '[data-match="2"]' : '[data-match="3"]',
+              )
+              ?.click()
+            return
+          }
           if (this.done.s.spots.length)
             document.querySelector<HTMLButtonElement>('[data-spot="0"]')?.click()
           else $('dGap')?.click()
@@ -307,7 +317,7 @@ export class SurfacePanel {
      <div class="sHeadline"><span>${label}</span><small>${limit}</small></div>
      ${shift}
      <div class="sStats"><div>最小<b>${signed(s.min)}</b></div><div>均方根<b>${fmt(s.rms, 4)}</b></div><div>最大<b>${signed(s.max)}</b></div></div>
-     <div class="dCoverage">有效 ${fmt((100 * s.valid) / s.total, 2)}% ${s.firstMissing ? `<button id="dGap" title="${where(s.firstMissing)}">定位缺测</button>` : ''}</div>
+     <div class="dCoverage">有效 ${fmt((100 * s.valid) / s.total, 2)}% ${q.ridge ? ' · 两侧各 ' + q.ridge.radius + ' px 未比较' : ''} ${s.firstMissing ? `<button id="dGap" title="${where(s.firstMissing)}">定位缺测</button>` : ''}</div>
      ${warnings.length ? `<p class="dWarning">${warnings.join(' · ')}</p>` : ''}
     </div>
     <div class="sTabs"><button data-layer="spots">标记</button><button data-layer="heat">偏差图</button>${o ? '<button data-layer="compare" title="对照参考掩膜">核对</button>' : ''}<button data-layer="off">原图</button></div>
@@ -353,6 +363,7 @@ export class SurfacePanel {
         ['平均偏差', fmt(s.mean, 5) + ' ' + s.unit],
         ['峰谷差', fmt(s.max - s.min, 5) + ' ' + s.unit],
         ['最小面积', q.minimum + ' px'],
+        ...(q.ridge ? ridgeDetails(q.ridge) : []),
         ['标记', comma(s.flagged) + ' px'],
         ['剔除小区', comma(s.small) + ' px'],
         ['可比较', comma(s.valid) + ' / ' + comma(s.total)],
@@ -366,7 +377,7 @@ export class SurfacePanel {
           : []),
         ...(m?.score != null ? [['匹配采样', m.pairs + ' / ' + m.total]] : []),
       ]
-      dl.innerHTML = details.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')
+      dl.innerHTML = details.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')
       dl.scrollIntoView({ block: 'nearest' })
     }
     const layers = all('[data-layer]', body)

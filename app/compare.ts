@@ -2,6 +2,7 @@ import type { Engine } from './data.ts'
 import {
   check,
   clamp,
+  groupLabel,
   lineCount,
   type Dataset,
   type Bounds,
@@ -179,7 +180,7 @@ export async function compare(
   peer: Peer,
   tick: Pace,
 ) {
-  const matches = engine.groups.filter(g => g.name === peer.name)
+  const matches = engine.groups.filter(g => groupLabel(g) === peer.name)
   check(matches.length === 1, '请在本次打开的数据中提供唯一的基准组')
   const id = matches[0].id
   const current = engine.active

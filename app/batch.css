@@ -286,6 +286,20 @@
 #batchDialog .batchPrevious {
   color: var(--accent);
 }
+#batchGroups.oneTask section + section {
+  margin-top: 0;
+  border-top: 1px solid var(--line);
+}
+.batchLabels.noTrend span:nth-child(2),
+.noTrend .batchSpark {
+  display: none;
+}
+@media (min-width: 741px) {
+  .batchLabels.noTrend,
+  #batchGroups.noTrend .batchRow {
+    grid-template-columns: 1.15fr 1fr 1.8fr 18px;
+  }
+}
 @media (max-width: 740px) {
   .batchInfo,
   .batchEditor {
@@ -358,4 +372,52 @@
   #batchFilters button {
     padding: 0 7px;
   }
+}
+
+#batchMasks {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 6px;
+}
+#batchMasks summary {
+  cursor: pointer;
+  padding-block: 4px;
+}
+#batchMasks > div {
+  overflow: auto;
+  max-height: min(22vh, 170px);
+}
+#batchMasks table {
+  white-space: nowrap;
+  text-align: right;
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+#batchMasks td,
+#batchMasks th {
+  padding: 4px 6px;
+  font-weight: 400;
+}
+#batchMasks td:first-child,
+#batchMasks th:first-child {
+  text-align: left;
+  white-space: normal;
+  min-width: 84px;
+  overflow-wrap: anywhere;
+}
+#batchMasks small {
+  display: block;
+}
+#batchMasks th {
+  background: var(--paper);
+  position: sticky;
+  top: 0;
+}
+#batchMasks td {
+  color: var(--ink);
+}
+#batchMasks button {
+  height: 28px;
+  font-size: 12px;
 }

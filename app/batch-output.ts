@@ -1,6 +1,8 @@
 import { pack } from './pack.ts'
 import { check } from './model.ts'
 import { row, csvBlob } from './csv.ts'
+import { imageResult, scoreColumns, scoreCells } from './scores.ts'
+import { evaluationCSV, evaluationTable } from './mask-report.ts'
 import { esc, fmt } from './ui.ts'
 import { references, signs } from './surface.ts'
 import { dimensions } from './part-rule.ts'
@@ -67,6 +69,9 @@ export function description(p: Plan) {
       signs[a.spec.sign],
       a.spec.tolerance === null ? '自动筛查' : a.spec.tolerance + ' ' + p.unit,
       '最少 ' + a.spec.minimum + ' px',
+      ...(a.spec.ridge
+        ? ['背景距 ' + a.spec.ridge.radius + ' px', '跨度 ≥ ' + a.spec.ridge.span + ' px']
+        : []),
     ].join(' · ')
   if (a.kind === 'inspection')
     return [
@@ -174,6 +179,7 @@ export function change(r: Summary, old?: Comparison, i = 0, j = 0) {
   )
 }
 export function summaryCSV(run: Run, old?: Comparison) {
+  const audited = run.groups.some(g => g.items.some(r => r.score || r.maskIssue))
   const lines = [
     row([
       'time_utc',
@@ -203,6 +209,7 @@ export function summaryCSV(run: Run, old?: Comparison) {
       'condition',
       'detail_csv',
       'workbench_version',
+      ...(audited ? ['mask_result', ...scoreColumns, 'mask_error'] : []),
       ...(old ? ['previous_time_utc', 'previous_status', 'previous_mean', 'delta_mean'] : []),
     ]),
   ]
@@ -240,6 +247,7 @@ export function summaryCSV(run: Run, old?: Comparison) {
           description(plan),
           r.csv ? detailName(i, j) : '',
           run.version,
+          ...(audited ? [imageResult(r.score), ...scoreCells(r.score), r.maskIssue] : []),
           ...(old
             ? [
                 old.time,
@@ -272,25 +280,33 @@ const countText = (run: Run) =>
     .filter(([, n]) => n)
     .map(([key, n]) => `${badge(key as Decision)} ${n}`)
     .join('　')
-function reportRows(run: Run, i: number, old?: Comparison) {
-  const g = run.groups[i]
-  const rows = g.items
-    .map((r, j) => {
-      const item = run.suite.tasks[j]
-      const coverage = r.total ? fmt((100 * r.valid!) / r.total, 2) + '%' : ''
-      return `<tr><td>${esc(item.name)}<small>${esc(r.metric ?? '')}${r.unit ? ' · ' + esc(r.unit) : ''}</small></td>
-    <td>${badge(r.status)}<small>${esc(r.note)}</small></td>
-    <td class="num">${fmt(r.min, 5)}</td><td class="num">${fmt(r.mean, 5)}</td><td class="num">${fmt(r.max, 5)}</td>
-    <td>${coverage || '—'}<small>${esc(location(r))}</small></td><td>${spark(r)}</td>
-    ${old ? '<td>' + esc(change(r, old, i, j) || '—') + '</td>' : ''}</tr>`
+function reportRows(run: Run, old?: Comparison) {
+  const single = run.suite.tasks.length === 1
+  const trends = run.groups.some(g => g.items.some(r => r.trend?.length))
+  const table = (title: string, body: string) => `<section><h3>${title}</h3>
+ <table class="measures"><thead><tr><th>${single ? '数据组' : '检测项'}</th><th>结果</th><th class="num">最小</th><th class="num">均值</th><th class="num">最大</th><th>有效率 / 定位</th>${trends ? '<th>趋势</th>' : ''}${old ? '<th>历史对照</th>' : ''}</tr></thead><tbody>${body}</tbody></table></section>`
+  const html = run.groups
+    .map((g, i) => {
+      const body = g.items
+        .map((r, j) => {
+          const item = run.suite.tasks[j]
+          const coverage = r.total ? fmt((100 * r.valid!) / r.total, 2) + '%' : ''
+          return `<tr><td>${esc(single ? g.name : item.name)}<small>${esc(r.metric ?? '')}${r.unit ? ' · ' + esc(r.unit) : ''}</small></td>
+     <td>${badge(r.status)}<small>${esc(r.note)}</small></td>
+     <td class="num">${fmt(r.min, 5)}</td><td class="num">${fmt(r.mean, 5)}</td><td class="num">${fmt(r.max, 5)}</td>
+     <td>${coverage || '—'}<small>${esc(location(r))}</small></td>${trends ? `<td>${spark(r)}</td>` : ''}
+     ${old ? '<td>' + esc(change(r, old, i, j) || '—') + '</td>' : ''}</tr>`
+        })
+        .join('')
+      return single ? body : table(`${i + 1}. ${esc(g.name)} ${badge(decision(g.items))}`, body)
     })
     .join('')
-  return `<section><h3>${i + 1}. ${esc(g.name)} ${badge(decision(g.items))}</h3>
-    <table class="measures"><thead><tr><th>检测项</th><th>结果</th><th class="num">最小</th><th class="num">均值</th><th class="num">最大</th><th>有效率 / 定位</th><th>趋势</th>${old ? '<th>历史对照</th>' : ''}</tr></thead><tbody>${rows}</tbody></table></section>`
+  return single ? table(esc(run.suite.tasks[0].name), html) : html
 }
 export const skipped = (run: Run) =>
   run.groups.reduce((s, g) => s + g.items.filter(r => r.detailSkipped).length, 0)
 export function reportHTML(run: Run, old?: Comparison) {
+  const masks = evaluationTable(run)
   const heading = esc(run.suite.name)
   const rules = run.suite.tasks
     .map(
@@ -312,7 +328,8 @@ export function reportHTML(run: Run, old?: Comparison) {
   <header><small>LineScan Workbench　v${esc(run.version)}　·　${esc(run.time)}</small>
   <h1>${heading}　检测报告</h1><strong>${run.groups.length} 组 / ${run.suite.tasks.length} 项</strong>　　 ${countText(run)}
   ${old ? '<p>历史对照　' + esc(old.time) + '　·　Δ 为本次均值减去上次均值</p>' : ''}</header>
-  ${run.groups.map((_, i) => reportRows(run, i, old)).join('')}
+  ${masks ? `<section><h3>参考掩膜核对</h3>${masks}</section>` : ''}
+  ${reportRows(run, old)}
   <section><h3>检测条件</h3><table><thead><tr><th>检测项</th><th>类型</th><th>条件</th></tr></thead><tbody>${rules}</tbody></table></section>
   <footer>行列从 0 开始。趋势按原始行序显示各段最小值至最大值。单组内任一项超限即标为超限，其他未完成或需复核项独立保留。${omitted ? '有 ' + omitted + ' 项仅留摘要。' : ''}</footer></html>`
 }
@@ -328,6 +345,8 @@ export async function archive(
     ['run.json', new Blob([historyText(run)])],
   ]
   if (old) files.push(['previous.json', new Blob([JSON.stringify(old)])])
+  const masks = evaluationCSV(run)
+  if (masks) files.push(['evaluation.csv', masks])
   run.groups.forEach((g, i) =>
     g.items.forEach((r, j) => {
       if (r.csv) files.push([detailName(i, j), r.csv])

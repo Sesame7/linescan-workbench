@@ -1,4 +1,4 @@
-import { check, lineCount, message, recordAt, type Dataset, type Options } from './model.ts'
+import { check, groupLabel, lineCount, message, recordAt, type Dataset, type Options } from './model.ts'
 import type { Engine } from './data.ts'
 import { readPlan, type Plan } from './plan.ts'
 import { sweep } from './sweep.ts'
@@ -11,6 +11,7 @@ import { grade, interval, INVALID, type Grade } from './series.ts'
 import { seriesCSV } from './series-output.ts'
 import { inspectSurface, surfaceStatus } from './surface.ts'
 import { surfaceCSV } from './surface-output.ts'
+import { countsOf } from './scores.ts'
 import { inspectScan, causes } from './inspection.ts'
 import { inspectionCSV } from './report.ts'
 import { makeCloud } from './cloud.ts'
@@ -134,7 +135,10 @@ export async function evaluate(
     }
   }
   if (a.kind === 'surface') {
-    if (a.spec.peer?.name === ds.name && e.groups.filter(g => g.name === ds.name).length === 1)
+    if (
+      a.spec.peer?.name === groupLabel(ds) &&
+      e.groups.filter(g => groupLabel(g) === groupLabel(ds)).length === 1
+    )
       return { status: 'skip', note: '参考件自身' }
     const job = { settings, scale, spec: a.spec }
     const s = await inspectSurface(e, job, progress)
@@ -151,6 +155,8 @@ export async function evaluate(
               : 'info'
             : 'ok',
       metric: a.spec.channel === 'image' ? '灰度偏差' : '高度偏差',
+      score: countsOf(s.overlap),
+      maskIssue: s.maskIssue,
       unit: s.unit,
       min: s.min,
       max: s.max,

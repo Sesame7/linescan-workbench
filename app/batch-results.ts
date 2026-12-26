@@ -1,4 +1,6 @@
 import { check, message } from './model.ts'
+import { evaluationTable, evaluationCSV } from './mask-report.ts'
+import { imageResult, type ReviewFilter } from './scores.ts'
 import { $, btn, all, esc, icon, fmt, input, pressed, download } from './ui.ts'
 import {
   decision,
@@ -22,38 +24,50 @@ import {
   type Comparison,
 } from './batch-output.ts'
 
-export type Follow = (args: Choice, t: Item, line?: number) => void
+export type Follow = (args: Choice, t: Item, line?: number, audit?: ReviewFilter) => void
 export interface ResultState {
   run: Run
   old?: Comparison
   page: number
-  filter: 'all' | Decision
+  filter: 'all' | Decision | ReviewFilter
 }
 export function renderResults(state: ResultState, follow: Follow, edit: () => void, pack: () => void) {
   const { run, old } = state
   const counts = tally(run),
     name = run.suite.name
-  const tile = (s: Decision | 'all', n: number) =>
-    `<button data-filter="${s}">${s === 'all' ? '全部' : statusText[s]} <b>${n}</b></button>`
+  const labels = { ...statusText, all: '全部', unmatched: '未命中', alarm: '无前景误报' }
+  const single = run.suite.tasks.length === 1
+  const trends = run.groups.some(g => g.items.some(r => r.trend?.length))
+  const heading =
+    single && run.suite.tasks[0].name !== name ? name + ' · ' + run.suite.tasks[0].name : name
+  const tile = (s: ResultState['filter'], n: number) =>
+    `<button data-filter="${s}">${labels[s]} <b>${n}</b></button>`
+  const table = evaluationTable(run)
+  const maskFilter = (s: ReviewFilter) => {
+    const count = run.groups.filter(g => g.items.some(it => imageResult(it.score) === s)).length
+    return count ? tile(s, count) : ''
+  }
   const missing = skipped(run)
-  const head = `<div class="batchLine"><strong>${esc(name)}</strong><div class="batchActions">
+  const head = `<div class="batchLine"><strong>${esc(heading)}</strong><div class="batchActions">
     <input hidden type="file" id="historyFile" accept=".json">
     <button id="compareHistory" title="载入报告包中的 run.json">${old ? '清除对照' : '历史对照'}</button><button id="batchEdit">${icon('tune')}调整方案</button>
   </div></div>
   <div id="batchFilters">${tile('all', run.groups.length)}${Object.entries(counts)
     .filter(([, n]) => n)
     .map(([s, n]) => tile(s as Decision, n))
-    .join('')}</div>
+    .join('')}${table ? maskFilter('unmatched') + maskFilter('alarm') : ''}</div>
+    ${table ? `<details id="batchMasks"><summary>参考掩膜核对</summary><div>${table}</div><button id="batchMaskCSV">核对 CSV</button></details>` : ''}
   ${old ? `<small>对照 ${esc(new Date(old.time).toLocaleString())} · Δ 均值变化 · ${old.groups.filter(Boolean).length} 组匹配</small>` : ''}
   ${missing ? `<small class="dWarning">${missing} 项明细超出存档上限，已保留汇总。</small>` : ''}`
   $('batchMain').innerHTML =
-    `<div class="batchInfo">${head}<div class="batchLabels"><span>检测项</span><span>逐行趋势</span><span>均值 / 范围</span><span>结果</span></div></div><div class="batchScroll" id="batchGroups"></div>`
+    `<div class="batchInfo">${head}<div class="batchLabels ${trends ? '' : 'noTrend'}"><span>${single ? '数据组' : '检测项'}</span><span>逐行趋势</span><span>均值 / 范围</span><span>结果</span></div></div><div class="batchScroll ${trends ? '' : 'noTrend'} ${single ? 'oneTask' : ''}" id="batchGroups"></div>`
   $('batchFoot').innerHTML = `<div id="batchPages"></div><div class="batchActions">
     <button id="batchCSV">汇总 CSV</button>
     <button id="batchHTML">报告 HTML</button>
     <button class="solid" id="batchZip">${icon('save')}报告包</button>
   </div>`
   $('batchEdit').onclick = edit
+  if (table) $('batchMaskCSV').onclick = () => download(evaluationCSV(run)!, name + '-evaluation.csv')
   $('compareHistory').onclick = () => {
     if (old) {
       state.old = undefined
@@ -87,9 +101,14 @@ export function renderResults(state: ResultState, follow: Follow, edit: () => vo
     )
   $('batchZip').onclick = pack
   const pages = () => {
+    const audit = state.filter === 'unmatched' || state.filter === 'alarm' ? state.filter : undefined
     const items = run.groups
       .map((g, i) => ({ g, i, d: decision(g.items) }))
-      .filter(g => state.filter === 'all' || state.filter === g.d)
+      .filter(({ g, d }) =>
+        audit
+          ? g.items.some(it => imageResult(it.score) === audit)
+          : state.filter === 'all' || state.filter === d,
+      )
     const size = Math.max(3, Math.min(24, Math.floor(90 / run.suite.tasks.length)))
     const a = state.page * size,
       el = $('batchGroups')
@@ -97,12 +116,23 @@ export function renderResults(state: ResultState, follow: Follow, edit: () => vo
       .slice(a, a + size)
       .map(
         ({ g, i, d }) => `<section data-group-index="${i}">
-      <div class="batchGroup"><strong>${esc(g.name)}</strong><b class="batchStatus ${d}">${statusText[d]}</b></div>
+      ${single ? '' : `<div class="batchGroup"><strong>${esc(g.name)}</strong><b class="batchStatus ${d}">${statusText[d]}</b></div>`}
       ${g.items
         .map((r, j) => {
           const t = run.suite.tasks[j],
             view = r.status !== 'error' && r.status !== 'skip'
-          const detail = [r.note, location(r)].filter(Boolean).join(' · ')
+          const result = imageResult(r.score)
+          const auditLabel =
+            result === 'unmatched'
+              ? '未命中'
+              : result === 'alarm'
+                ? '无前景误报'
+                : result === 'unscored'
+                  ? '无法核对'
+                  : ''
+          const detail = r.score
+            ? `命中 ${r.score.hit} / 误报 ${r.score.extra} / 漏检 ${r.score.missed} px`
+            : [r.note, location(r)].filter(Boolean).join(' · ')
           const value = r.mean === undefined ? '' : asValue(r.mean, r.unit)
           const range =
             r.min !== undefined && r.max !== undefined && r.max !== r.min
@@ -112,10 +142,10 @@ export function renderResults(state: ResultState, follow: Follow, edit: () => vo
             ? ' <small class="batchPrevious">' + esc(change(r, old, i, j) || '无对应记录') + '</small>'
             : ''
           return `<button class="batchRow" data-check="${i}-${j}" ${view ? 'title="打开并复测"' : 'disabled'}>
-          <span><strong>${esc(t.name)}</strong><small>${esc(r.metric ?? names[t.plan.action.kind])}</small></span>
+          <span><strong>${esc(single ? g.name : t.name)}</strong>${single ? '' : `<small>${esc(r.metric ?? names[t.plan.action.kind])}</small>`}</span>
           <span class="batchSpark ${r.status}">${spark(r)}</span>
           <span><b>${value ? esc(value) : ''}</b><small>${esc(range)}</small></span>
-          <span><b class="batchStatus ${r.status}">${statusText[r.status]}</b><small>${esc(detail)}</small>${previous}</span>
+          <span><b class="batchStatus ${r.status}">${statusText[r.status]}</b>${auditLabel ? ` <b class="batchStatus review">· ${auditLabel}</b>` : ''}<small>${esc(detail)}</small>${previous}</span>
           ${view ? icon('next') : ''}</button>`
         })
         .join('')}</section>`,
@@ -125,7 +155,13 @@ export function renderResults(state: ResultState, follow: Follow, edit: () => vo
     for (const b of all<HTMLButtonElement>('[data-check]', el))
       b.onclick = () => {
         const [i, j] = b.dataset.check!.split('-').map(Number)
-        follow(run.groups[i].args, run.suite.tasks[j], run.groups[i].items[j].line)
+        const item = run.groups[i].items[j]
+        follow(
+          run.groups[i].args,
+          run.suite.tasks[j],
+          item.line,
+          imageResult(item.score) === audit ? audit : undefined,
+        )
       }
     for (const b of all('[data-filter]', $('batchFilters'))) {
       pressed(b, b.dataset.filter === state.filter)

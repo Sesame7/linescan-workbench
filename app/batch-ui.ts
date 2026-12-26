@@ -1,4 +1,4 @@
-import { check, message } from './model.ts'
+import { check, groupLabel, message } from './model.ts'
 import type { Workspace } from './workspace.ts'
 import { $, input, btn, esc, all, icon, download, toast } from './ui.ts'
 import { aborted, canceled, type Client } from './client.ts'
@@ -110,13 +110,13 @@ function scopes(ws: Workspace, state: State) {
     const options = $('batchOptions')
     const show = () => {
       const filter = input('batchSearch').value.trim().toLowerCase()
-      const data = ws.index.groups.filter(g => g.name.toLowerCase().includes(filter))
+      const data = ws.index.groups.filter(g => groupLabel(g).toLowerCase().includes(filter))
       options.innerHTML =
         data
           .slice(0, 300)
           .map(
             g =>
-              `<label><input type="checkbox" data-target="${g.id}" ${state.selected.has(g.id) ? 'checked' : ''}><span>${esc(g.name)}</span></label>`,
+              `<label><input type="checkbox" data-target="${g.id}" ${state.selected.has(g.id) ? 'checked' : ''}><span>${esc(groupLabel(g))}</span></label>`,
           )
           .join('') + (data.length > 300 ? '<small>仅显示前 300 项</small>' : '')
       for (const el of all<HTMLInputElement>('[data-target]', options))
@@ -174,9 +174,9 @@ export function openBatch(ws: Workspace, open: Follow, text?: string) {
     dialog.close()
     dialog.replaceChildren()
   }
-  const follow: Follow = (args, t, line) => {
+  const follow: Follow = (args, t, line, audit) => {
     close()
-    open(args, t, line)
+    open(args, t, line, audit)
   }
   const cancel = () => {
     if (token) token.abort()

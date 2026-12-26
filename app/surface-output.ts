@@ -2,6 +2,7 @@ import { recordAt, version, type Dataset } from './model.ts'
 import { peerPosition } from './compare.ts'
 import { surfaceStatus, type Surface, type SurfaceJob } from './surface.ts'
 import { csvBlob, row } from './csv.ts'
+import { scoreColumns, scoreCells } from './scores.ts'
 
 export function surfaceCSV(ds: Dataset, job: SurfaceJob, s: Surface) {
   const { spec: q, match: m } = s,
@@ -69,21 +70,8 @@ export function surfaceCSV(ds: Dataset, job: SurfaceJob, s: Surface) {
       'overlap_samples',
       'total_samples',
       'workbench_version',
-      ...(o || s.maskIssue
-        ? [
-            'reference_mask',
-            'hit_pixels',
-            'false_positive_pixels',
-            'false_negative_pixels',
-            'true_negative_pixels',
-            'unknown_pixels',
-            'unknown_foreground',
-            'precision',
-            'recall',
-            'iou',
-            'mask_error',
-          ]
-        : []),
+      ...(q.ridge ? ['background_distance_px', 'min_span_px'] : []),
+      ...(o || s.maskIssue ? ['reference_mask', ...scoreColumns, 'mask_error'] : []),
     ]),
   ]
   const shared = [
@@ -128,21 +116,8 @@ export function surfaceCSV(ds: Dataset, job: SurfaceJob, s: Surface) {
     m?.pairs,
     m?.total,
     version,
-    ...(o || s.maskIssue
-      ? [
-          ds.annotation,
-          o?.hit,
-          o?.extra,
-          o?.missed,
-          o?.clear,
-          o?.unknown,
-          o?.unknownTarget,
-          o?.precision,
-          o?.recall,
-          o?.iou,
-          s.maskIssue,
-        ]
-      : []),
+    ...(q.ridge ? [q.ridge.radius, q.ridge.span] : []),
+    ...(o || s.maskIssue ? [ds.annotation, ...scoreCells(o), s.maskIssue] : []),
   ]
   for (const [i, p] of s.spots.entries()) {
     const { col, line, box: b } = p

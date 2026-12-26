@@ -285,6 +285,24 @@ export function groupFiles(files: RecordFile[]) {
   entries.forEach((e, i) => (e.info.id = i))
   return entries
 }
+function distinguishNames(groups: Group[]) {
+  const byName = new Map<string, Group[]>()
+  for (const g of groups) {
+    const list = byName.get(g.name) ?? []
+    list.push(g)
+    byName.set(g.name, list)
+  }
+  for (const list of byName.values()) {
+    if (list.length < 2) continue
+    const paths = list.map(g => g.path.split('/').filter(Boolean))
+    let common = 0
+    while (paths[0][common] && paths.every(p => p[common] === paths[0][common])) common++
+    for (const [i, g] of list.entries()) {
+      const parts = paths[i].slice(common)
+      if (parts.length) g.caption = [...parts, g.name].join(' · ')
+    }
+  }
+}
 export async function catalog(items: Input[]): Promise<{ index: Index; entries: Entry[] }> {
   check(items.length <= 30000, '一次最多选择 30,000 个文件')
   const files: RecordFile[] = []
@@ -395,5 +413,7 @@ export async function catalog(items: Input[]): Promise<{ index: Index; entries: 
       notes.push('时序文件未能唯一匹配，可在采集校对中单独打开')
   }
   check(entries.length, notes[0] || '未找到可读取的图像、轮廓或点云')
-  return { index: { groups: entries.map(e => e.info), total, skipped, notes }, entries }
+  const groups = entries.map(e => e.info)
+  distinguishNames(groups)
+  return { index: { groups, total, skipped, notes }, entries }
 }

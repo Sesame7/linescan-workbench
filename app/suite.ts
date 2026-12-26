@@ -1,4 +1,4 @@
-import { check, version, type Dataset, type Methods } from './model.ts'
+import { check, groupLabel, version, type Dataset, type Methods } from './model.ts'
 import { readPlan, documentOf, rawLayout, planText, type Plan } from './plan.ts'
 import { seriesTools } from './series.ts'
 import { dimensions } from './part-rule.ts'
@@ -123,6 +123,8 @@ export const statusText = {
   skip: '基准件',
 }
 export interface Summary {
+  score?: import('./scores.ts').PixelCounts
+  maskIssue?: string
   status: Decision
   note: string
   metric?: string
@@ -209,19 +211,19 @@ export function targetsFor(
   selected: Set<number>,
 ) {
   if (scope === 'current')
-    return [{ name: ds.name + (args.solo != null ? ' · 帧 ' + args.solo : ''), args }]
+    return [{ name: groupLabel(ds) + (args.solo != null ? ' · 帧 ' + args.solo : ''), args }]
   if (scope === 'frames') {
     check(ds.frames > 1 && !ds.streamLines, '当前数据不能按帧运行')
     check(ds.last - ds.first + 1 <= maxCases, '单批最多 5000 帧')
     return Array.from({ length: ds.last - ds.first + 1 }, (_, k) => ({
-      name: ds.name + ' · 帧 ' + (ds.first + k),
+      name: groupLabel(ds) + ' · 帧 ' + (ds.first + k),
       args: { ...args, solo: ds.first + k },
     }))
   }
   return index.groups
     .filter(g => scope === 'all' || selected.has(g.id))
     .map(g => ({
-      name: g.name,
+      name: groupLabel(g),
       args: {
         id: g.id,
         raw: g.rawBytes ? args.raw : undefined,

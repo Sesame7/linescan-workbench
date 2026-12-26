@@ -9,7 +9,7 @@ const storedSpots = 1000
  * including when the ranked inspection list reaches its fixed storage cap. */
 export async function components(
   delta: Float64Array | Uint8Array,
-  spec: Pick<SurfaceSpec, 'box' | 'sign' | 'minimum'>,
+  spec: Pick<SurfaceSpec, 'box' | 'sign' | 'minimum'> & Partial<Pick<SurfaceSpec, 'baseline' | 'ridge'>>,
   threshold: number,
   epsilon: number,
   tick: Pace,
@@ -75,7 +75,8 @@ export async function components(
         }
       }
     }
-    if (stop < minimum) {
+    const span = spec.baseline === 'ridgeY' ? y1 - y0 + 1 : x1 - x0 + 1
+    if (stop < minimum || (spec.ridge && span < spec.ridge.span)) {
       small += stop
       for (let i = 0; i < stop; i++) mask[queue[i]] = 0
       continue

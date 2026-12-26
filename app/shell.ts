@@ -1,5 +1,5 @@
 import { $, q, all, btn, icon, esc, input, bytes, pressed } from './ui.ts'
-import { clamp, version, type Index, type Group } from './model.ts'
+import { clamp, groupLabel, version, type Index, type Group } from './model.ts'
 let menu: HTMLElement | undefined, anchor: HTMLElement | undefined
 let drawerOwner: HTMLElement | undefined
 export function closeMenu() {
@@ -154,11 +154,12 @@ export function title(group?: Group, count = 0) {
   if (!group) document.body.classList.remove('has-modes')
   $('landing').hidden = !!group
   $('workspace').hidden = !group
-  $('fileTitle').textContent = group?.name || ''
-  btn('switcher').title = group?.name || ''
+  const name = group ? groupLabel(group) : ''
+  $('fileTitle').textContent = name
+  btn('switcher').title = name
   btn('switcher').disabled = count < 2
   q('i', $('switcher')).hidden = count < 2
-  document.title = (group ? group.name + ' · ' : '') + 'LineScan Workbench'
+  document.title = (name ? name + ' · ' : '') + 'LineScan Workbench'
 }
 export function about() {
   showDrawer(

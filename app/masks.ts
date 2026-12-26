@@ -6,6 +6,7 @@ import { components } from './regions.ts'
 import { pace, type Progress } from './window.ts'
 import { csvBlob, row } from './csv.ts'
 import { sha256 } from './digest.ts'
+import { scorePixels, type PixelCounts } from './scores.ts'
 
 export type MaskSummary = {
   id: number
@@ -26,13 +27,7 @@ export interface Masks {
   entries: MaskSummary[]
   current?: Uint8Array
 }
-export interface Overlap {
-  hit: number
-  extra: number
-  missed: number
-  clear: number
-  unknown: number
-  unknownTarget: number
+export interface Overlap extends PixelCounts {
   precision?: number
   recall?: number
   iou?: number
@@ -104,19 +99,8 @@ export function overlap(
       } else clear++
     }
   }
-  const ratio = (d: number) => (d ? hit / d : undefined)
-  return {
-    hit,
-    extra,
-    missed,
-    clear,
-    unknown,
-    unknownTarget,
-    precision: ratio(hit + extra),
-    recall: ratio(hit + missed),
-    iou: ratio(hit + extra + missed),
-    map,
-  }
+  const counts = { hit, extra, missed, clear, unknown, unknownTarget }
+  return { ...counts, ...scorePixels(counts), map }
 }
 export async function evaluateMask(e: Engine, box: Bounds, delta: Float64Array, detected: Uint8Array) {
   if (!e.annotation) return {}

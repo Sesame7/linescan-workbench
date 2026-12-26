@@ -60,6 +60,8 @@ export function measuredZ(p: Points, i: number) {
 }
 export type Input = { path: string; file: File }
 export interface Group {
+  /** A relative label to distinguish identical filenames in different directories. */
+  caption?: string
   annotation?: string
   timing?: string
   rawBytes?: number
@@ -74,6 +76,7 @@ export interface Group {
   array?: boolean
   issues: string[]
 }
+export const groupLabel = (g: Group) => g.caption ?? g.name
 export interface Index {
   groups: Group[]
   skipped: number

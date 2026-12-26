@@ -82,14 +82,14 @@ function loadRecipe(ws: Workspace, plan: string) {
   if (isSuite(plan)) openBatch(ws, follow, plan)
   else previewPlan(ws, plan)
 }
-async function follow(args: Choice, t: Item, line?: number) {
+async function follow(args: Choice, t: Item, line?: number, audit?: import('./scores.ts').ReviewFilter) {
   if (!current) return
   const source = current
   const next = await change(args)
   if (!next || next.client !== source.client) return
   try {
     const p = readPlan(JSON.stringify(t.plan), next.ds)
-    applyPlan(next, p, line)
+    applyPlan(next, p, line, audit)
   } catch (e) {
     toast(message(e))
   }

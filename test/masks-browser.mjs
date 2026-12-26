@@ -63,7 +63,60 @@ export async function exerciseMasks(page, { click, open, waitText, save, size, v
   await waitText('#scoreKey', '漏检 25')
   await click('#surfaceClose')
   await size(1366, 900)
+  const tests = {}
+  for (const [k, img, truth] of [
+    ['A', b, mask],
+    ['B', b, null],
+    ['C', a, mask],
+    ['D', a, null],
+  ]) {
+    tests[k + '/piece.pgm'] = img
+    tests[k + '/piece_label.pgm'] = truth ?? pgm(200, 140, () => 0)
+  }
+  await open(
+    { name: 'score.zip', mimeType: 'application/zip', buffer: Buffer.from(zipSync(tests)) },
+    'A · piece.pgm',
+  )
+  await page.keyboard.press('n')
+  await click('#maskTest')
+  assert.equal(await visible('#dRidge'), false)
+  await page.selectOption('#dBase', 'ridgeX')
+  assert.ok(await visible('#dRidge'))
+  await page.selectOption('#dSign', 'negative')
+  await page.fill('#dBackground', '12')
+  await page.fill('#dMin', '200')
+  await page.fill('#dLimit', '22')
+  await page.fill('#dSpan', '60')
+  await page.fill('#dValid', '80')
+  await click('#dRun')
+  await waitText('#dVerdict', '超限')
+  await page.keyboard.press('a')
+  await click('#batchRun')
+  await waitText('#batchMasks', '参考掩膜核对')
+  await click('#batchMasks summary')
+  await waitText('#batchMasks', '4 / 4')
+  await waitText('[data-filter=unmatched]', '1')
+  await waitText('[data-filter=alarm]', '1')
+  await size(360, 720)
+  await size(1366, 900)
+  await photograph('mask-batch')
+  const evaluation = await readFile(await save('#batchMaskCSV', 'evaluation.csv'), 'utf8')
+  assert.match(evaluation, /横向线纹偏差,4,0,0,2,1,1,1,1,0,/)
+  await click('[data-filter=unmatched]')
+  await waitText('#batchGroups', 'C · piece.pgm')
+  assert.equal(await page.locator('[data-group-index]').count(), 1)
+  await click('[data-check="2-0"]')
+  await waitText('#fileTitle', 'C · piece.pgm')
+  await page.waitForSelector('#overlapReport')
+  await waitText('#scoreKey', '漏检 475')
+  await page.keyboard.press('a')
+  await click('[data-filter=alarm]')
+  await click('[data-check="1-0"]')
+  await waitText('#fileTitle', 'B · piece.pgm')
+  await page.waitForSelector('#overlapReport')
+  await waitText('#scoreKey', '命中 0')
+  await click('#surfaceClose')
   console.log(
-    'Mask pairing, scan, negative and invalid masks, pixel-level verification, CSV and layout OK',
+    'Mask pairing, duplicates, local contrast, pixel and batch scores, audit filters, CSV and layout OK',
   )
 }

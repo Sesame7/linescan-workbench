@@ -3,7 +3,7 @@ import { mkdir, readdir, lstat, readFile, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { Engine } from '../app/data.ts'
-import { check, message, version } from '../app/model.ts'
+import { check, groupLabel, message, version } from '../app/model.ts'
 import {
   firstLayout,
   targetsFor,
@@ -15,6 +15,7 @@ import {
 } from '../app/suite.ts'
 import { runGroup } from '../app/batch.ts'
 import { simulate } from './simulate.mjs'
+import { evaluationCSV } from '../app/mask-report.ts'
 import { archive, historyText, reportHTML, summaryCSV, readHistory } from '../app/batch-output.ts'
 
 const usage = `LineScan Workbench ${version}
@@ -112,7 +113,7 @@ export async function cli({ signatures, alignment, ranges }, args = process.argv
       q.sample === 'strip',
     )
     if (q.list) {
-      for (const g of index.groups) console.log([g.id + 1, g.name, g.kind, g.files].join('\t'))
+      for (const g of index.groups) console.log([g.id + 1, groupLabel(g), g.kind, g.files].join('\t'))
       console.log('忽略 ' + index.skipped + ' 个文件')
       return
     }
@@ -127,7 +128,7 @@ export async function cli({ signatures, alignment, ranges }, args = process.argv
         try {
           args.raw = firstLayout(text, g.rawBytes)
         } catch {}
-      return { name: g.name, args }
+      return { name: groupLabel(g), args }
     })
     let suite, first, error
     for (const t of targets)
@@ -165,6 +166,8 @@ export async function cli({ signatures, alignment, ranges }, args = process.argv
       )
     await save('report.html', reportHTML(run, old))
     await save('summary.csv', summaryCSV(run, old))
+    const masks = evaluationCSV(run)
+    if (masks) await save('evaluation.csv', masks)
     await save('run.json', historyText(run))
     if (!q.compact) await save('report.zip', await archive(run, old))
     console.log(dir)

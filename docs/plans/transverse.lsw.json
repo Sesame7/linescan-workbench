@@ -1,0 +1,162 @@
+{
+  "schema": "linescan-workbench/suite-1",
+  "version": "0.14.0",
+  "name": "横向暗纹筛查对照",
+  "tasks": [
+    {
+      "name": "逐列中位",
+      "plan": {
+        "schema": "linescan-workbench/plan-2",
+        "version": "0.14.0",
+        "input": {
+          "cols": 500,
+          "image": "JPEG · 8",
+          "height": null,
+          "rgb": false,
+          "paired": false,
+          "axis": false,
+          "points": null,
+          "ordinate": null,
+          "preset": "",
+          "raw": null
+        },
+        "settings": {
+          "reverse": false,
+          "scan": false,
+          "offset": 0,
+          "pitch": 1,
+          "step": 1,
+          "floor": null,
+          "ceiling": null,
+          "missing": null
+        },
+        "scale": {},
+        "allLines": true,
+        "action": {
+          "kind": "surface",
+          "spec": {
+            "box": {
+              "left": 0,
+              "right": 500,
+              "top": 0,
+              "bottom": 1263
+            },
+            "channel": "image",
+            "baseline": "profile",
+            "sign": "both",
+            "tolerance": null,
+            "minimum": 5,
+            "minValid": 95
+          }
+        },
+        "unit": "灰度"
+      }
+    },
+    {
+      "name": "横向暗纹",
+      "plan": {
+        "schema": "linescan-workbench/plan-2",
+        "version": "0.14.0",
+        "input": {
+          "cols": 500,
+          "image": "JPEG · 8",
+          "height": null,
+          "rgb": false,
+          "paired": false,
+          "axis": false,
+          "points": null,
+          "ordinate": null,
+          "preset": "",
+          "raw": null
+        },
+        "settings": {
+          "reverse": false,
+          "scan": false,
+          "offset": 0,
+          "pitch": 1,
+          "step": 1,
+          "floor": null,
+          "ceiling": null,
+          "missing": null
+        },
+        "scale": {},
+        "allLines": true,
+        "action": {
+          "kind": "surface",
+          "spec": {
+            "box": {
+              "left": 0,
+              "right": 500,
+              "top": 0,
+              "bottom": 1263
+            },
+            "channel": "image",
+            "baseline": "ridgeX",
+            "sign": "negative",
+            "tolerance": 18,
+            "minimum": 900,
+            "minValid": 95,
+            "ridge": {
+              "radius": 24,
+              "span": 120
+            }
+          }
+        },
+        "unit": "灰度"
+      }
+    },
+    {
+      "name": "横向暗纹 · 自动筛查",
+      "plan": {
+        "schema": "linescan-workbench/plan-2",
+        "version": "0.14.0",
+        "input": {
+          "cols": 500,
+          "image": "JPEG · 8",
+          "height": null,
+          "rgb": false,
+          "paired": false,
+          "axis": false,
+          "points": null,
+          "ordinate": null,
+          "preset": "",
+          "raw": null
+        },
+        "settings": {
+          "reverse": false,
+          "scan": false,
+          "offset": 0,
+          "pitch": 1,
+          "step": 1,
+          "floor": null,
+          "ceiling": null,
+          "missing": null
+        },
+        "scale": {},
+        "allLines": true,
+        "action": {
+          "kind": "surface",
+          "spec": {
+            "box": {
+              "left": 0,
+              "right": 500,
+              "top": 0,
+              "bottom": 1263
+            },
+            "channel": "image",
+            "baseline": "ridgeX",
+            "sign": "negative",
+            "tolerance": null,
+            "minimum": 900,
+            "minValid": 95,
+            "ridge": {
+              "radius": 24,
+              "span": 120
+            }
+          }
+        },
+        "unit": "灰度"
+      }
+    }
+  ]
+}

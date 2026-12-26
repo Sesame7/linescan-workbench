@@ -6,6 +6,7 @@ import { makePlan, readPlan, type Plan, type PlanAction } from './plan.ts'
 import { closeDrawer, closeMenu } from './shell.ts'
 import type { Workspace } from './workspace.ts'
 import { references, signs } from './surface.ts'
+import { ridgeDetails } from './ridge.ts'
 import { dimensions } from './part-rule.ts'
 
 import { names } from './suite.ts'
@@ -76,6 +77,7 @@ function summary(ws: Workspace, p: Plan) {
       ['扫描行', p.allLines ? '全部' : box.top + ' – ' + (box.bottom - 1)],
       ['基准', references[baseline] + (level === undefined ? '' : ' · ' + level + ' ' + p.unit)],
     )
+    if (a.spec.ridge) pairs.push(...ridgeDetails(a.spec.ridge))
     if (peer)
       pairs.push(
         ['参考件', peer.name + (peer.reverse ? ' · 反向' : '')],
@@ -163,7 +165,12 @@ function summary(ws: Workspace, p: Plan) {
   pairs.push(['标定', scale ? scale + ' mm' : '无'])
   return pairs.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')
 }
-export function applyPlan(ws: Workspace, plan: Plan, locate?: number) {
+export function applyPlan(
+  ws: Workspace,
+  plan: Plan,
+  locate?: number,
+  audit?: import('./scores.ts').ReviewFilter,
+) {
   ws.series.close()
   ws.surface.close()
   ws.sync.close()
@@ -181,7 +188,7 @@ export function applyPlan(ws: Workspace, plan: Plan, locate?: number) {
   ws.apply()
   if (a.kind === 'series') ws.series.open({ spec: a.spec, rule: a.rule }, true, locate)
   else if (a.kind === 'pattern') ws.measure!.loadPattern(a.spec, locate !== undefined)
-  else if (a.kind === 'surface') ws.surface.open(a.spec, true, locate !== undefined)
+  else if (a.kind === 'surface') ws.surface.open(a.spec, true, audit ?? locate !== undefined)
   else if (a.kind === 'alignment') ws.sync.open(a.spec, true, locate)
   else if (a.kind === 'timing') ws.sync.openTiming(a.spec, true, locate)
   else if (a.kind === 'inspection') ws.review.load(a.criteria)

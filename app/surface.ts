@@ -6,11 +6,14 @@ import { checkedPeer, compare, type Peer, type Match } from './compare.ts'
 import { profileBase, trendBase } from './background.ts'
 import { components } from './regions.ts'
 import { evaluateMask, type Overlap } from './masks.ts'
+import { checkedRidge, isRidge, ridgeResponse, type Ridge } from './ridge.ts'
 
 export const references = {
   profile: '逐列中位',
   row: '逐行中位',
   plane: '拟合趋势面',
+  ridgeX: '横向线纹',
+  ridgeY: '纵向线纹',
   fixed: '固定值',
   peer: '参考件',
 }
@@ -21,6 +24,7 @@ export interface SurfaceSpec {
   baseline: keyof typeof references
   level?: number
   peer?: Peer
+  ridge?: Ridge
   sign: keyof typeof signs
   tolerance: number | null
   minimum: number
@@ -98,6 +102,7 @@ export function checkedSurface(ds: Dataset, q: SurfaceSpec): SurfaceSpec {
     spec.level = q.level
   }
   if (baseline === 'peer') spec.peer = checkedPeer(q.peer!)
+  if (isRidge(baseline)) spec.ridge = checkedRidge(q.ridge, box, baseline === 'ridgeY')
   return spec
 }
 
@@ -140,21 +145,27 @@ export async function inspectSurface(
   })
   const { width, data: delta } = a,
     total = delta.length
+  const margin = spec.ridge?.radius ?? 0
+  const transverse = baseline === 'ridgeX'
+  const abs = spec.tolerance === null ? new Float64Array(a.valid) : undefined
+  const ridge = spec.ridge
+    ? await ridgeResponse(a, baseline === 'ridgeY', spec.ridge, abs, tick)
+    : undefined
   let base: (col: number, row: number) => number, match: Match | undefined
-  if (baseline === 'peer') {
+  if (ridge) base = () => 0
+  else if (baseline === 'peer') {
     const ref = await compare(engine, channel, settings, a, spec.peer!, tick)
     base = ref.base
     match = ref.match
   } else if (baseline === 'fixed') base = () => spec.level! / mul
   else if (baseline === 'plane') base = await trendBase(a, tick)
   else base = await profileBase(a, baseline === 'row', tick)
-  const abs = spec.tolerance === null ? new Float64Array(a.valid) : undefined
   let valid = 0,
     min = Infinity,
     max = -Infinity,
     mean = 0,
     squares = 0,
-    mag = 0,
+    mag = ridge?.mag ?? 0,
     firstMissing: Location | undefined
   for (let k = 0; k < total; k++) {
     if ((k & 65535) === 0) await tick(0.62 + (0.11 * k) / total)
@@ -164,12 +175,14 @@ export async function inspectSurface(
       z = base(col, row)
     if (!Number.isFinite(z) || !Number.isFinite(v)) {
       delta[k] = NaN
-      firstMissing ??= { col: box.left + col, line: box.top + row }
+      const pos = transverse ? row : col
+      if (pos >= margin && pos < (transverse ? a.height : width) - margin)
+        firstMissing ??= { col: box.left + col, line: box.top + row }
       continue
     }
     const d = (v - z) * mul
     check(Number.isFinite(d), '偏差超出数值范围')
-    if (abs) abs[valid] = Math.abs(d)
+    if (abs && !ridge) abs[valid] = Math.abs(d)
     delta[k] = d
     valid++
     mag = Math.max(mag, Math.abs(v), Math.abs(z))
@@ -180,7 +193,9 @@ export async function inspectSurface(
   }
   check(Number.isFinite(squares) && Number.isFinite(mean), '统计量超出数值范围')
   const epsilon = Number.EPSILON * 128 * mag * mul
-  const threshold = spec.tolerance ?? (valid ? (6 * median(abs!, valid)) / 0.67448975 : NaN)
+  const threshold =
+    spec.tolerance ??
+    (ridge ? ridge.threshold * mul : valid ? (6 * median(abs!, valid)) / 0.67448975 : NaN)
   const parts = await components(delta, spec, threshold, epsilon, tick)
   const assessment = await evaluateMask(engine, box, delta, parts.mask)
   await tick(1, true)
