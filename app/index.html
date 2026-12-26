@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="color-scheme" content="light" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; worker-src blob:; img-src data: blob:; connect-src 'none'; font-src data:; base-uri 'none'; form-action 'none'"
+    />
+    <title>LineScan Workbench</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,@@ICON@@" />
+    <style>
+      @@CSS@@
+    </style>
+  </head>
+  <body>
+    <input
+      hidden
+      id="fileDialog"
+      type="file"
+      multiple
+      accept=".bmp,.png,.jpg,.jpeg,.webp,.tif,.tiff,.npy,.npz,.pgm,.pfm,.raw,.bin,.r16,.f32,.csv,.tsv,.txt,.asc,.xyz,.xyzrgb,.pts,.ply,.pcd,.las,.obj,.zip"
+    />
+    <input hidden id="directoryDialog" type="file" webkitdirectory multiple />
+    <header id="bar">
+      <div class="start">
+        <div class="brand" aria-label="LineScan Workbench">
+          <svg width="34" height="34" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+            <rect x="1" y="1" width="34" height="34" rx="9" fill="#12665e" />
+            <path
+              d="M7.75 14 18 8.8 28.25 14 18 19.2Z"
+              stroke="#fff"
+              stroke-width="1.8"
+              stroke-linejoin="round"
+            />
+            <path
+              d="m7.75 18.4 10.25 5.2 10.25-5.2"
+              stroke="#c3f6e6"
+              stroke-width="1.8"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+            />
+            <path
+              d="m7.75 22.8 10.25 5.2 10.25-5.2"
+              stroke="#7fd4bf"
+              stroke-width="1.8"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+            />
+          </svg>
+          <div><strong>LineScan</strong><span> Workbench</span></div>
+        </div>
+        <div class="split active-only" id="openCompact">
+          <button data-open="file" aria-label="打开数据" title="打开数据 (Ctrl+O)">
+            <i data-i="folder"></i><span>打开</span>
+          </button>
+          <button
+            class="arrow"
+            data-menu="openMenu"
+            title="打开文件夹或示例"
+            aria-label="更多打开方式"
+            aria-haspopup="menu"
+          >
+            <i data-i="down"></i>
+          </button>
+        </div>
+        <button id="switcher" class="active-only" data-menu="sets" aria-haspopup="menu">
+          <span id="fileTitle"></span><i data-i="down"></i>
+        </button>
+      </div>
+      <nav id="modes" class="active-only" aria-label="查看模式"></nav>
+      <div id="actions">
+        <button id="togglePlot" title="剖面 (P)" hidden><i data-i="wave"></i><span>剖面</span></button>
+        <button id="analyze" title="选区分析 (R)" hidden><i data-i="roi"></i><span>选区</span></button>
+        <span class="rule active-only"></span>
+        <button class="icon active-only" id="display" title="显示设置 (S)" aria-label="显示设置">
+          <i data-i="tune"></i>
+        </button>
+        <button
+          class="icon active-only"
+          data-menu="saveMenu"
+          id="export"
+          title="导出"
+          aria-label="导出"
+          aria-haspopup="menu"
+        >
+          <i data-i="save"></i>
+        </button>
+        <button class="icon" id="info" aria-label="数据与帮助" title="数据与帮助 (I)">
+          <i data-i="info"></i>
+        </button>
+      </div>
+    </header>
+    <main id="landing">
+      <div class="welcome-art">
+        <canvas id="figure" aria-hidden="true"></canvas>
+        <div class="split primary">
+          <button data-open="file" id="openFirst"><i data-i="folder"></i>打开数据</button>
+          <button
+            class="arrow"
+            data-menu="openMenu"
+            aria-label="更多打开方式"
+            title="打开文件夹"
+            aria-haspopup="menu"
+          >
+            <i data-i="down"></i>
+          </button>
+        </div>
+        <button id="trySample" data-open="demo">查看示例<i data-i="next"></i></button>
+      </div>
+    </main>
+    <main id="workspace" hidden>
+      <section id="stage" aria-label="数据视图">
+        <div id="panels">
+          <div class="panel" id="panelA">
+            <canvas id="canvasA" tabindex="0" aria-label="主视图"></canvas>
+            <span class="channel" hidden></span>
+          </div>
+          <div class="panel" id="panelB" hidden>
+            <canvas id="canvasB" tabindex="0" aria-label="对照视图"></canvas>
+            <span class="channel"></span>
+          </div>
+        </div>
+        <div id="scene" hidden>
+          <canvas id="sceneCanvas" tabindex="0" aria-label="三维点云"></canvas>
+          <canvas id="triad" aria-hidden="true"></canvas>
+          <div id="cloudStats"></div>
+        </div>
+        <div id="legend" hidden><span></span><b></b><span></span></div>
+        <div id="warning"></div>
+        <div id="zoomBar" role="group" aria-label="视图控制">
+          <button data-camera="front">正视</button><button data-camera="angle">斜视</button
+          ><button data-camera="top">俯视</button>
+          <span class="rule" data-camera="divider"></span>
+          <button id="zoomOut" title="缩小 (−)" aria-label="缩小"><i data-i="minus"></i></button>
+          <button id="actual" title="原始像素 (1)">100%</button>
+          <button id="zoomIn" title="放大 (+)" aria-label="放大"><i data-i="plus"></i></button>
+          <span class="rule"></span>
+          <button id="fit" title="适应窗口 (F)" aria-label="适应窗口"><i data-i="fit"></i></button>
+        </div>
+        <div id="working" hidden><i class="spinner"></i><span></span></div>
+        <div id="viewError" hidden></div>
+      </section>
+      <div id="overview" hidden><canvas id="strip" tabindex="0" aria-label="整段扫描导航"></canvas></div>
+      <section id="graph" hidden>
+        <div class="plotbar">
+          <div id="plotTools"></div>
+          <output id="plotStats"></output>
+          <button id="plotExport" class="icon" title="导出 CSV" aria-label="导出 CSV">
+            <i data-i="save"></i>
+          </button>
+          <button id="plotClose" class="icon" title="关闭" aria-label="关闭剖面">
+            <i data-i="close"></i>
+          </button>
+        </div>
+        <canvas id="chart" tabindex="0" aria-label="截面曲线"></canvas>
+        <div id="plotError" hidden></div>
+      </section>
+      <footer id="status">
+        <button id="frameButton" data-menu="jump" title="定位原始帧 (J)" hidden></button>
+        <span id="dimensions"></span>
+        <span class="flex"></span>
+        <output id="probe"></output>
+        <button class="status-note" id="issues" hidden></button>
+      </footer>
+    </main>
+    <aside id="drawer" hidden>
+      <div class="drawerHead">
+        <strong></strong
+        ><button id="closeDrawer" aria-label="收起面板" class="icon"><i data-i="close"></i></button>
+      </div>
+      <div id="drawerBody"></div>
+    </aside>
+    <div class="menu" id="openMenu" role="menu" hidden>
+      <button data-open="folder"><i data-i="folders"></i>打开文件夹</button>
+      <button data-open="file"><i data-i="file"></i>选择文件</button>
+      <button data-open="demo" class="active-only"><i data-i="sample"></i>查看示例</button>
+      <hr class="active-only" />
+      <button id="unload" class="active-only"><i data-i="close"></i>关闭数据</button>
+    </div>
+    <div class="menu" id="sets" role="menu" hidden>
+      <input
+        type="search"
+        id="filterGroups"
+        aria-label="筛选数据"
+        placeholder="筛选文件"
+        autocomplete="off"
+      />
+      <div id="setItems"></div>
+    </div>
+    <div class="menu" id="jump" hidden>
+      <div id="locate"></div>
+    </div>
+    <div class="menu" id="saveMenu" role="menu" hidden>
+      <button id="saveImage"><i data-i="image"></i>保存画面 PNG</button>
+      <button id="saveSection"><i data-i="wave"></i>导出截面 CSV</button>
+      <button id="saveCloud"><i data-i="cloud"></i>导出当前点云 PLY</button>
+    </div>
+    <dialog id="rawDialog" aria-label="读取 RAW"></dialog>
+    <div id="loading" hidden role="status">
+      <div><i class="spinner"></i><span></span><button id="cancel">取消</button></div>
+    </div>
+    <div id="dropLayer" hidden>
+      <div><i data-i="folder"></i>打开数据</div>
+    </div>
+    <div id="toast" role="status" hidden>
+      <span></span><button class="icon" aria-label="关闭通知"><i data-i="close"></i></button>
+    </div>
+    <script id="example" type="application/octet-stream">
+      @@SAMPLE@@
+    </script>
+    <script id="engine" type="text/plain">
+      @@WORKER@@
+    </script>
+    <script>
+      @@APP@@
+    </script>
+    <!-- Third-party software licenses
+@@LICENSES@@
+-->
+  </body>
+</html>

@@ -1,0 +1,315 @@
+/** All source coordinates are zero based. Frame IDs keep the original numbering. */
+export type Samples =
+  | Uint8Array
+  | Uint8ClampedArray
+  | Uint16Array
+  | Uint32Array
+  | Int8Array
+  | Int16Array
+  | Int32Array
+  | Float32Array
+  | Float64Array
+export type Scalar = 'image' | 'height'
+export type View = Scalar | 'compare' | 'cloud' | 'passes'
+export type Palette = 'lagoon' | 'heat' | 'mono'
+export type TextMode = 'auto' | 'matrix' | 'xz' | 'xyz'
+export type Kind = 'sequence' | 'image' | 'height' | 'points' | 'table' | 'profile'
+export interface Raster {
+  kind: 'raster'
+  width: number
+  height: number
+  data: Samples
+  // Pixel interleave for color images. Intensities and X/Z are separate scalar buffers.
+  channels: number
+  mode: Scalar
+  format: string
+  axis?: Float64Array
+  mask?: Uint8Array
+  ordinate?: 'gray' | 'range' | 'z' | 'coverage' | 'mean'
+  record?: { frame: number; row: number; scanLine: number }
+  invalid?: number
+  inverted?: boolean
+  note?: string
+}
+export interface Points {
+  kind: 'points'
+  xyz: Float64Array
+  rgb?: Uint8Array
+  format: string
+  total: number
+  rejected: number
+  note?: string
+}
+export type Decoded = Raster | Points
+export type Input = { path: string; file: File }
+export interface Group {
+  rawBytes?: number
+  id: number
+  name: string
+  path: string
+  kind: Kind
+  size: number
+  files: number
+  frames: number
+  text: boolean
+  array?: boolean
+  issues: string[]
+}
+export interface Index {
+  groups: Group[]
+  skipped: number
+  total: number
+  notes: string[]
+}
+export interface Frame {
+  number: number
+  image?: string
+  height?: string
+  x?: string
+}
+export interface Stretch {
+  min: number
+  max: number
+  low: number
+  high: number
+  gamma: number
+  type: string
+  rgb: boolean
+}
+export interface Limits {
+  floor: number | null
+  ceiling: number | null
+  missing: number | null
+}
+export interface Options extends Limits {
+  reverse: boolean
+  scan: boolean
+  offset: number
+  pitch: number
+  step: number
+  palette: Palette
+  shade: boolean
+  image?: Stretch
+  height?: Stretch
+}
+export interface Dataset extends Group {
+  streamLines?: number
+  usedFiles?: number
+  /** width across the sensor, rows per frame */
+  cols: number
+  rows: number
+  first: number
+  last: number
+  listed: Frame[]
+  presets: 'out' | 'in' | 'demo' | ''
+  defaults: Options
+  paired: boolean
+  axis: boolean
+  totalPoints?: number
+  hasColors?: boolean
+  dropped?: number
+  format: string
+  gaps: number
+  cropped?: boolean
+  solo?: number
+  textMode?: TextMode
+  canReinterpret?: boolean
+  ordinate?: Raster['ordinate']
+  record?: Raster['record']
+  other?: 'out' | 'in'
+}
+export interface Location {
+  line: number
+  col: number
+}
+export interface Bounds {
+  left: number
+  right: number
+  top: number
+  bottom: number
+}
+export interface Probe extends Location {
+  frame: number
+  row: number
+  depthFrame: number
+  depthRow: number
+  image?: number[]
+  value?: number
+  x?: number
+  valid?: boolean
+  other?: { frame: number; row: number; col: number; value?: number }
+}
+export interface Section {
+  line: number
+  channel: Scalar
+  values: Float64Array
+  x?: Float64Array
+  valid: Uint8Array
+}
+export interface Region {
+  box: Bounds
+  channel: Scalar
+  along: boolean
+  reversed: boolean
+  data: Float64Array
+  counts: Uint32Array
+  min: number
+  max: number
+  mean: number
+  deviation: number
+  total: number
+  valid: number
+}
+export interface TileJob {
+  frame: number
+  channel: Scalar
+  bin: number
+  thumbnail?: boolean
+  other?: boolean
+  clip?: Bounds
+}
+export interface Cloud {
+  // Triples are in source units, giving stable readouts even for large world coordinates.
+  xyz: Float64Array
+  rgb?: Uint8Array
+  light?: Uint8Array
+  origin?: Uint32Array
+  texture?: { samples: Float64Array; channels: number; inverted: boolean; unmatched: number }
+  step: number
+  total: number
+  low: number
+  high: number
+  sampled: number
+}
+export interface Methods {
+  index: { args: { items: Input[]; demo?: boolean }; result: Index }
+  open: {
+    args: {
+      id: number
+      mode?: TextMode
+      solo?: number
+      full?: boolean
+      raw?: import('./raw.ts').Layout
+      interpret?: Scalar
+    }
+    result: Dataset
+  }
+  tile: { args: { job: TileJob; settings: Options }; result: ImageBitmap }
+  section: { args: { line: number; channel: Scalar; settings: Options }; result: Section }
+  region: {
+    args: { box: Bounds; channel: Scalar; settings: Options; sampleBand: boolean; byLine?: boolean }
+    result: Region
+  }
+  probe: { args: { at: Location; settings: Options; other?: boolean }; result: Probe }
+  cloud: { args: { area: Bounds; settings: Options }; result: Cloud }
+}
+export type Task = keyof Methods
+export type RequestMessage<K extends Task = Task> = {
+  [P in K]: { id: number; kind: P; args: Methods[P]['args'] }
+}[K]
+
+export function lineCount(ds: Dataset) {
+  return ds.streamLines ?? (ds.last - ds.first + 1) * ds.rows
+}
+export function recordAt(ds: Dataset, line: number, lag = 0) {
+  return ds.streamLines ? { frame: 1, row: line + lag } : sourceAt(ds, line, lag)
+}
+export function sourceAt(ds: Dataset, line: number, lag = 0) {
+  const index = Math.floor((line + lag) / ds.rows)
+  return { frame: index + ds.first, row: line + lag - index * ds.rows }
+}
+export function rangeOK(value: number, opts: Limits) {
+  return (
+    Number.isFinite(value) &&
+    value !== opts.missing &&
+    (opts.floor === null || value >= opts.floor) &&
+    (opts.ceiling === null || value <= opts.ceiling)
+  )
+}
+export const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v))
+export function check(ok: unknown, message: string): asserts ok {
+  if (!ok) throw new Error(message)
+}
+export function message(err: unknown) {
+  return err instanceof Error ? err.message : String(err)
+}
+export const MAX_FILE = 256 * 1024 * 1024
+export const MAX_SAMPLES = 64 * 1024 * 1024
+export const MAX_POINTS = 6_000_000
+export function shape(width: number, height: number, channels = 1) {
+  check(
+    Number.isSafeInteger(width) && Number.isSafeInteger(height) && width > 0 && height > 0,
+    '图像尺寸无效',
+  )
+  check(
+    width * height * channels <= MAX_SAMPLES && width <= 1_000_000 && height <= 1_000_000,
+    '单幅图过大，请分段打开',
+  )
+}
+export function mono(
+  data: Samples,
+  width: number,
+  height: number,
+  format: string,
+  mode: Scalar = 'height',
+): Raster {
+  shape(width, height)
+  check(data.length === width * height, '数据长度与尺寸不符')
+  return { kind: 'raster', data, width, height, channels: 1, format, mode }
+}
+export function quantiles(values: number[], a = 0.012, b = 0.988) {
+  if (!values.length) return { min: 0, max: 1, low: 0, high: 1 }
+  values.sort((x, y) => x - y)
+  const min = values[0],
+    max = values[values.length - 1]
+  let low = values[Math.floor((values.length - 1) * a)],
+    high = values[Math.ceil((values.length - 1) * b)]
+  if (low === high) {
+    low = min
+    high = max
+  }
+  if (low === high) {
+    low -= 0.5
+    high += 0.5
+  }
+  return { min, max, low, high }
+}
+export class LRU<T> {
+  private limit: number
+  private bytes = 0
+  private entries = new Map<string, { item: T; size: number }>()
+  private dispose?: (item: T) => void
+  constructor(limit: number, dispose?: (item: T) => void) {
+    this.limit = limit
+    this.dispose = dispose
+  }
+  get(key: string) {
+    const entry = this.entries.get(key)
+    if (entry) {
+      this.entries.delete(key)
+      this.entries.set(key, entry)
+    }
+    return entry?.item
+  }
+  has(key: string) {
+    return this.entries.has(key)
+  }
+  set(key: string, item: T, size: number) {
+    this.remove(key)
+    while (this.entries.size && this.bytes + size > this.limit)
+      this.remove(this.entries.keys().next().value!)
+    this.entries.set(key, { item, size })
+    this.bytes += size
+  }
+  private remove(key: string) {
+    const v = this.entries.get(key)
+    if (v) {
+      this.bytes -= v.size
+      this.dispose?.(v.item)
+      this.entries.delete(key)
+    }
+  }
+  clear() {
+    for (const key of this.entries.keys()) this.remove(key)
+  }
+}

@@ -1,0 +1,90 @@
+import { Engine, type Signatures } from './data.ts'
+import { makeCloud } from './cloud.ts'
+import { check, message, type RequestMessage } from './model.ts'
+import { pixels } from './pixels.ts'
+import { getRegion } from './analysis.ts'
+import type { Calibration } from './register.ts'
+
+declare const __LR_SIGNATURES__: Signatures
+declare const __ALIGNMENT__: Calibration
+declare const __LR_RANGES__: Signatures
+let engine = new Engine(__LR_SIGNATURES__, __ALIGNMENT__, __LR_RANGES__)
+const prepared = new Map<number, Engine>()
+let canceled = new Set<number>()
+async function handle(req: RequestMessage) {
+  const { id } = req
+  function send(value: unknown, transfer: Transferable[] = []) {
+    self.postMessage({ id, value }, { transfer })
+  }
+  switch (req.kind) {
+    case 'index':
+      return send(await engine.index(req.args.items, req.args.demo))
+    case 'open': {
+      const next = await engine.select(req.args)
+      if (canceled.has(id)) return
+      // Keep the previous source until the UI acknowledges this exact, uncanceled selection.
+      prepared.set(id, next)
+      return send(next.active)
+    }
+    case 'probe':
+      return send(await engine.probe(req.args.at, req.args.settings, req.args.other))
+    case 'tile': {
+      const { job, settings } = req.args
+      const raster = job.other
+        ? await engine.registered(job.frame)
+        : await engine.layer(job.frame, job.channel)
+      check(raster, '缺少对应帧')
+      const p = pixels(raster, job, settings)
+      const img = await createImageBitmap(new ImageData(p.data, p.width, p.height))
+      return send(img, [img])
+    }
+    case 'section': {
+      const out = await engine.section(req.args.line, req.args.channel, req.args.settings)
+      return send(out, [out.values.buffer, out.valid.buffer, ...(out.x ? [out.x.buffer] : [])])
+    }
+    case 'region': {
+      const result = await getRegion(engine, req.args)
+      return send(result, [result.data.buffer, result.counts.buffer])
+    }
+    case 'cloud': {
+      const cloud = await makeCloud(engine, req.args.area, req.args.settings, (done, total) => {
+        if (canceled.has(id)) throw new Error('已取消')
+        if (total > 1) self.postMessage({ id, progress: [done, total] })
+      })
+      const transfer: Transferable[] = [cloud.xyz.buffer]
+      if (cloud.origin) transfer.push(cloud.origin.buffer)
+      if (cloud.rgb) transfer.push(cloud.rgb.buffer)
+      if (cloud.light) transfer.push(cloud.light.buffer)
+      if (cloud.texture) transfer.push(cloud.texture.samples.buffer)
+      return send(cloud, transfer)
+    }
+  }
+}
+// Serialize changes of active set with reads. The UI only keeps one current view job in flight.
+let pending = Promise.resolve()
+self.onmessage = ({ data }: { data: RequestMessage | { cancel: number } | { accept: number } }) => {
+  if ('cancel' in data) {
+    if (!prepared.delete(data.cancel)) canceled.add(data.cancel)
+    return
+  }
+  if ('accept' in data) {
+    pending = pending.then(() => {
+      const next = prepared.get(data.accept)
+      if (next) {
+        engine = next
+        prepared.delete(data.accept)
+      }
+    })
+    return
+  }
+  pending = pending.then(async () => {
+    try {
+      if (!canceled.has(data.id)) await handle(data)
+    } catch (error) {
+      self.postMessage({ id: data.id, error: message(error) })
+    } finally {
+      canceled.delete(data.id)
+      if (canceled.size > 100) canceled = new Set()
+    }
+  })
+}

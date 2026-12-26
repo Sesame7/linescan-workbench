@@ -1,0 +1,13 @@
+{
+  "semi": false,
+  "singleQuote": true,
+  "printWidth": 105,
+  "arrowParens": "avoid",
+  "trailingComma": "all",
+  "overrides": [
+    {
+      "files": "app/index.html",
+      "options": { "embeddedLanguageFormatting": "off" }
+    }
+  ]
+}

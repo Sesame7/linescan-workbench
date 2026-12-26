@@ -1,0 +1,519 @@
+import {
+  LRU,
+  check,
+  lineCount,
+  rangeOK,
+  sourceAt,
+  recordAt,
+  MAX_FILE,
+  type Dataset,
+  type Decoded,
+  type Input,
+  type Location,
+  type Methods,
+  type Options,
+  type Raster,
+  type Scalar,
+  type Section,
+  type TextMode,
+} from './model.ts'
+import {
+  catalog,
+  ext,
+  describe,
+  leaf,
+  IMAGE,
+  type Channel,
+  type Entry,
+  type RecordFile,
+  type Slot,
+} from './catalog.ts'
+import { decodeImage } from './images.ts'
+import { textData, arrayAsTable } from './tables.ts'
+import { pcd, ply } from './points.ts'
+import { las } from './las.ts'
+import { scaleFor, rawPixel } from './palette.ts'
+import { example } from './sample.ts'
+import { Registration, type Calibration } from './register.ts'
+import { RAW, rawRaster, streamSlots, type Layout } from './raw.ts'
+
+export type Signatures = Record<string, [string, string]>
+async function decode(file: RecordFile, mode: TextMode, raw?: Layout): Promise<Decoded> {
+  const suffix = ext(file.path)
+  check(file.size <= MAX_FILE, '请单独打开超过 256 MiB 的 RAW 文件')
+  const bytes = await file.read()
+  if (RAW.test(suffix)) {
+    check(raw, '请指定 RAW 文件的行宽与格式')
+    return rawRaster(bytes, raw)
+  }
+  if (suffix === 'npy') return arrayAsTable(await decodeImage(bytes, suffix), mode)
+  if (IMAGE.test(suffix)) return decodeImage(bytes, suffix)
+  if (suffix === 'pcd') return pcd(bytes)
+  if (suffix === 'ply') return ply(bytes)
+  if (suffix === 'las') return las(bytes)
+  check(bytes.byteLength <= 128 * 1024 * 1024, '单个文本超过 128 MiB，请分段打开')
+  return textData(new TextDecoder().decode(bytes), suffix, mode)
+}
+export function channelAt(data: Raster, at: number) {
+  const pos = at * data.channels
+  if (data.channels % 2 === 0 && !data.data[pos + data.channels - 1]) return NaN
+  return data.data[pos]
+}
+export function validAt(r: Raster, x: Raster | undefined, k: number, options: Options, ds: Dataset) {
+  const v = channelAt(r, k)
+  if (v === r.invalid || (r.mask && !r.mask[k]) || !rangeOK(v, options)) return false
+  if (!x) return !ds.paired && (!r.axis || Number.isFinite(r.axis[k % r.width]))
+  const c = channelAt(x, k)
+  return Number.isFinite(c) && c !== x.invalid && (!ds.presets || (c !== -1 && c !== -1e6))
+}
+export class Engine {
+  private entries: Entry[] = []
+  private rasters = new LRU<Raster>(256 * 1024 * 1024)
+  private demo?: Raster[]
+  private signatures: Signatures
+  private slots = new Map<number, Slot>()
+  private mode: TextMode = 'auto'
+  private raw?: Layout
+  active!: Dataset
+  points?: Extract<Decoded, { kind: 'points' }>
+  private calibration?: Calibration
+  private warp?: Registration
+  private other = new Map<number, RecordFile>()
+  private ranges: Signatures
+  constructor(signatures: Signatures = {}, calibration?: Calibration, ranges: Signatures = {}) {
+    this.signatures = signatures
+    this.calibration = calibration
+    this.ranges = ranges
+  }
+  // Resolve a new group independently so a failed import keeps the old viewer usable.
+  async select(options: Methods['open']['args']) {
+    const next = new Engine(this.signatures, this.calibration, this.ranges)
+    next.entries = this.entries
+    next.demo = this.demo
+    await next.open(options)
+    return next
+  }
+  async index(items: Input[], demo?: boolean) {
+    this.rasters.clear()
+    this.points = undefined
+    if (demo) {
+      const result = example()
+      this.demo = result.rasters
+      this.entries = [result.entry]
+      return { groups: [result.entry.info], skipped: 0, total: 3, notes: [] }
+    }
+    this.demo = undefined
+    const { entries, index } = await catalog(items)
+    this.entries = entries
+    return index
+  }
+  private async detect(slots: Slot[]): Promise<Dataset['presets']> {
+    if (this.demo) return 'demo'
+    // A name alone never activates the LR calibration. Match one actual image from the public manifest.
+    const img = slots.find(s => s.image && Object.hasOwn(this.signatures, leaf(s.image.path)))?.image
+    if (!img && globalThis.crypto?.subtle && Object.keys(this.ranges).length) {
+      const r = slots.find(
+        s => s.height?.size === 15570646 && /^\d+_R\.tiff$/i.test(leaf(s.height.path)),
+      )
+      if (!r?.height) return ''
+      const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', await r.height.read()))
+      const hash = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
+      const [dir, frame] = this.ranges[hash] ?? []
+      return frame === String(r.number) && (dir === 'out' || dir === 'in') ? dir : ''
+    }
+    if (!img || img.size !== 3892278 || !globalThis.crypto?.subtle) return ''
+    const [direction, hash] = this.signatures[leaf(img.path)]
+    const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', await img.read()))
+    const actual = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
+    return hash === actual && (direction === 'out' || direction === 'in') ? direction : ''
+  }
+  private async get(file: RecordFile): Promise<Decoded> {
+    if (this.demo) return this.demo[file.key]
+    const cacheKey = this.mode + ':' + file.key
+    const hit = this.rasters.get(cacheKey)
+    if (hit) return hit
+    const result = await decode(file, this.mode, this.raw)
+    if (result.kind === 'raster')
+      this.rasters.set(cacheKey, result, result.data.buffer.byteLength + (result.axis?.byteLength || 0))
+    return result
+  }
+  async open({
+    id,
+    mode = 'auto',
+    solo,
+    full,
+    raw,
+    interpret,
+  }: Methods['open']['args']): Promise<Dataset> {
+    const entry = this.entries[id]
+    check(entry, '找不到该组文件')
+    this.mode = mode
+    this.raw = raw
+    this.rasters.clear()
+    this.other.clear()
+    this.warp = undefined
+    const issues = [...entry.info.issues]
+    const presets = await this.detect(entry.slots)
+    const isLR = presets === 'out' || presets === 'in'
+    const start = presets === 'in' ? 52 : 32,
+      end = presets === 'in' ? 152 : 133
+    const crop =
+      isLR && solo == null && !full && entry.slots.some(s => s.number < start || s.number > end)
+    const chosen = entry.slots.filter(s =>
+      solo != null ? s.number === solo : !crop || (s.number >= start && s.number <= end),
+    )
+    let slots = chosen
+      .map(s => {
+        const copy = { ...s }
+        if (crop && presets === 'out' && s.number === 133) delete copy.image
+        return copy
+      })
+      .filter(s => s.image || s.height || s.x)
+    check(slots.length, '该范围没有可用的帧')
+    let streamLines: number | undefined
+    const usedFiles = slots.reduce(
+      (n, s) => n + Number(!!s.image) + Number(!!s.height) + Number(!!s.x),
+      0,
+    )
+    if (raw && usedFiles === 1) {
+      const s = slots[0],
+        source = (s.image ?? s.height ?? s.x)!
+      const stream = streamSlots(source, raw)
+      if (stream) {
+        this.raw = stream.layout
+        slots = stream.slots
+        streamLines = stream.lines
+      }
+    }
+    const asScalar =
+      interpret ?? (raw && (streamLines || usedFiles === slots.length) ? raw.mode : undefined)
+    if (asScalar && !presets && slots.every(s => !s.x && !!s.image !== !!s.height)) {
+      slots = slots.map(s => ({ number: s.number, [asScalar]: s.image ?? s.height }))
+    }
+    const base: Options = {
+      scan: (!streamLines && slots.length > 1) || !!presets,
+      reverse: presets === 'in',
+      offset: 0,
+      pitch: presets === 'demo' ? 1.25 : presets ? 0.25 : 1,
+      step: 1,
+      palette: 'lagoon',
+      shade: true,
+      missing: null,
+      floor: null,
+      ceiling: null,
+    }
+    const firstSlot = slots[0]
+    let first = firstSlot.number,
+      last = slots.at(-1)!.number
+    const common = {
+      ...entry.info,
+      issues,
+      presets,
+      defaults: base,
+      first,
+      last,
+      paired: false,
+      axis: false,
+      listed: entry.slots.map(describe),
+      gaps: 0,
+      solo,
+      textMode: mode,
+      cropped: crop,
+      usedFiles,
+      streamLines,
+    }
+    this.points = undefined
+    const startup = new Map<number, Decoded>()
+    const firstUsable = async (channel: Channel) => {
+      let lastFailure: unknown
+      for (const s of slots) {
+        const file = s[channel]
+        if (!file) continue
+        try {
+          startup.set(file.key, await this.get(file))
+          return file
+        } catch (e) {
+          if (slots.length === 1) throw e
+          lastFailure = e
+          delete s[channel]
+          if (issues.length < 5) issues.push('无法解码 ' + leaf(file.path) + '，已留空')
+        }
+      }
+      if (lastFailure && !slots.some(s => s.image || s.height)) throw lastFailure
+    }
+    const firstImage = await firstUsable('image')
+    const firstHeight = await firstUsable('height')
+    const primary = firstImage ?? firstHeight ?? firstSlot.x
+    check(primary, '缺少可读取的通道')
+    const parsed = startup.get(primary.key) ?? (await this.get(primary))
+    if (parsed.note) issues.push(parsed.note)
+    if (parsed.kind === 'points') {
+      this.points = parsed
+      this.slots.clear()
+      if (parsed.rejected) issues.push(`已跳过 ${parsed.rejected.toLocaleString()} 个无效点`)
+      return (this.active = {
+        ...common,
+        kind: 'points',
+        cols: 0,
+        rows: 0,
+        totalPoints: parsed.xyz.length / 3,
+        hasColors: !!parsed.rgb,
+        dropped: parsed.rejected,
+        format: parsed.format,
+      })
+    }
+    const { width: cols, height: rows } = parsed
+    let other: Dataset['other']
+    if (
+      isLR &&
+      this.calibration &&
+      solo == null &&
+      !full &&
+      firstImage &&
+      cols === 4096 &&
+      rows === 950
+    ) {
+      const want = presets === 'out' ? 'in' : 'out'
+      for (const candidate of this.entries) {
+        if (
+          candidate === entry ||
+          !candidate.slots.some(s => s.image && this.signatures[leaf(s.image.path)]?.[0] === want)
+        )
+          continue
+        if ((await this.detect(candidate.slots)) !== want) continue
+        const peer = candidate.slots.filter(
+          s => s.image && this.signatures[leaf(s.image.path)]?.[0] === want,
+        )
+        if (!peer.length) continue
+        this.warp = new Registration(this.calibration)
+        for (const s of peer) this.other.set(s.number, s.image!)
+        const overlaps = slots.some(s =>
+          this.other.has(this.warp!.match(want === 'in' ? 'out' : 'in', s.number, 475, 0).frame),
+        )
+        if (overlaps) {
+          other = want
+          break
+        }
+        this.other.clear()
+        this.warp = undefined
+      }
+    }
+    if (!firstHeight && (!firstImage || (!asScalar && !entry.explicit && parsed.mode === 'height'))) {
+      for (const s of slots) {
+        s.height = s.image ?? s.x
+        delete s.image
+        delete s.x
+      }
+    }
+    const hasImage = slots.some(s => s.image)
+    const hasHeight = slots.some(s => s.height)
+    const paired = slots.some(s => s.height && s.x)
+    check(hasImage || hasHeight, '缺少灰度或高度通道')
+    if (hasHeight && hasImage && isLR && solo == null && presets === 'out') {
+      base.offset = 795
+      if (last === 133 && !slots.at(-1)!.image && first < 133) last = 132
+    }
+    this.slots = new Map(slots.map(s => [s.number, s]))
+    if (hasImage) base.image = scaleFor(parsed, 'image', !!presets, null)
+    let axis = false
+    if (hasHeight) {
+      const height = firstHeight && firstHeight !== primary ? startup.get(firstHeight.key)! : parsed
+      check(height.kind === 'raster' && height.channels === 1, '高度通道需要单通道数值图')
+      check(height.width === cols && height.height === rows, '灰度与高度尺寸不同，请分别打开')
+      if (height.note && height !== parsed) issues.push(height.note)
+      base.missing = presets ? -1 : (height.invalid ?? null)
+      if (presets) {
+        base.floor = 950
+        base.ceiling = 1650
+      }
+      base.height = scaleFor(height, 'height', !!presets, base.missing)
+      axis = !!height.axis
+      if (paired) {
+        const x = await firstUsable('x')
+        if (x) {
+          const coord = startup.get(x.key)!
+          check(
+            coord.kind === 'raster' &&
+              coord.channels === 1 &&
+              coord.width === cols &&
+              coord.height === rows,
+            'X 与高度通道的尺寸不符',
+          )
+        }
+      }
+    }
+    const gaps = last - first + 1 - slots.filter(s => s.number <= last).length
+    const absent = slots.filter(s => s.number <= last && hasImage && !s.image).length
+    const lost = slots.filter(s => s.number <= last && hasHeight && !s.height).length
+    const missingX = slots.filter(s => s.height && !s.x).length
+    if (gaps) issues.push(`缺少 ${gaps} 帧，保留空位`)
+    if (absent) issues.push(`${absent} 帧缺少图像`)
+    if (lost) issues.push(`${lost} 帧缺少高度数据`)
+    if (paired && missingX) issues.push(`${missingX} 帧缺少 X，仅显示 R 原值，不计入统计和点云`)
+    if (presets === 'out' && base.offset && !this.slots.get(last + 1)?.height)
+      issues.push('缺少尾帧，末端 795 行没有对应的 R')
+    if (rows === 1 && first === last) base.scan = false
+    const kind =
+      rows === 1 && first === last && hasHeight
+        ? 'profile'
+        : slots.length > 1 || presets === 'demo'
+          ? 'sequence'
+          : hasHeight
+            ? 'height'
+            : 'image'
+    const listed = (streamLines ? slots : entry.slots).map(s => {
+      const row = this.slots.get(s.number)
+      return describe(row ?? s)
+    })
+    const canReinterpret =
+      parsed.channels === 1 &&
+      !presets &&
+      !entry.info.rawBytes &&
+      !entry.info.text &&
+      !paired &&
+      hasImage !== hasHeight &&
+      kind !== 'profile'
+    return (this.active = {
+      ...common,
+      cols,
+      rows,
+      first,
+      last,
+      kind,
+      paired,
+      axis,
+      gaps,
+      listed,
+      other,
+      format: parsed.format,
+      canReinterpret,
+      ordinate: parsed.ordinate,
+      record: parsed.record,
+      name:
+        isLR && /^(\d+_\d+_\d+_\d+-)?(in|out)$/i.test(common.name) ? presets.toUpperCase() : common.name,
+    })
+  }
+  async layer(frame: number, channel: Channel): Promise<Raster | undefined> {
+    const file = this.slots.get(frame)?.[channel]
+    if (!file) return
+    const raster = await this.get(file)
+    const ds = this.active
+    const expected =
+      ds.streamLines && frame === ds.last ? ds.streamLines - (frame - ds.first) * ds.rows : ds.rows
+    check(
+      raster.kind === 'raster' && raster.width === ds.cols && raster.height === expected,
+      '第 ' + frame + ' 帧尺寸与首帧不一致',
+    )
+    if (channel !== 'image') check(raster.channels === 1, '第 ' + frame + ' 帧缺少单通道数值')
+    return raster
+  }
+  private match(frame: number, row: number, col: number) {
+    const source = this.active.presets
+    check(
+      (source === 'in' || source === 'out') && this.warp && this.active.other,
+      '未找到可对照的车侧采集',
+    )
+    return this.warp.match(source, frame, row, col)
+  }
+  private async peer(frame: number) {
+    const source = this.other.get(frame)
+    if (!source) return
+    const r = await this.get(source)
+    check(
+      r.kind === 'raster' &&
+        r.channels === 1 &&
+        r.height === this.active.rows &&
+        r.width === this.active.cols,
+      '对应灰度帧格式不符',
+    )
+    return r
+  }
+  async registered(frame: number): Promise<Raster> {
+    const { cols: width, rows: height } = this.active
+    const data = new Uint16Array(width * height)
+    // A separate sentinel keeps unmatched rows distinct from genuine black pixels.
+    data.fill(256)
+    let active = -1,
+      source: Raster | undefined
+    for (let i = 0; i < height; i++) {
+      const q = this.match(frame, i, 0)
+      if (q.frame !== active) {
+        active = q.frame
+        source = await this.peer(active)
+      }
+      if (!source) continue
+      const start = q.row * width + Math.max(0, q.col),
+        end = (q.row + 1) * width + Math.min(q.col, 0)
+      if (start < end) data.set(source.data.subarray(start, end), i * width + Math.max(0, -q.col))
+    }
+    return {
+      kind: 'raster',
+      width,
+      height,
+      channels: 1,
+      mode: 'image',
+      format: 'BMP',
+      data,
+      invalid: 256,
+    }
+  }
+  async probe(at: Location, options: Options, compare = false) {
+    const { line, col } = at,
+      ds = this.active
+    const { frame, row } = sourceAt(ds, line)
+    const { frame: depthFrame, row: depthRow } = sourceAt(ds, line, options.offset)
+    const a = await this.layer(frame, 'image'),
+      r = compare ? undefined : await this.layer(depthFrame, 'height'),
+      x = r && (await this.layer(depthFrame, 'x'))
+    const other = compare ? this.match(frame, row, col) : undefined
+    if (other && other.col >= 0 && other.col < ds.cols) {
+      const source = await this.peer(other.frame)
+      if (source) other.value = source.data[other.row * ds.cols + other.col]
+    }
+    const k = depthRow * ds.cols + col
+    const record = recordAt(ds, line),
+      depth = recordAt(ds, line, options.offset)
+    return {
+      line,
+      col,
+      ...record,
+      depthFrame: depth.frame,
+      depthRow: depth.row,
+      other,
+      image: a ? rawPixel(a, row * ds.cols + col) : undefined,
+      value: r ? channelAt(r, k) : undefined,
+      x: x ? channelAt(x, k) : r?.axis?.[col],
+      valid: r ? validAt(r, x, k, options, ds) : false,
+    }
+  }
+  async section(line: number, channel: Scalar, settings: Options): Promise<Section> {
+    const ds = this.active
+    check(line >= 0 && line < lineCount(ds), '扫描行在数据范围外')
+    const { frame, row } = sourceAt(ds, line, channel === 'height' ? settings.offset : 0)
+    const r = await this.layer(frame, channel)
+    check(r, '该行没有可用的' + (channel === 'height' ? '高度' : '图像') + '数据')
+    const x = channel === 'height' ? await this.layer(frame, 'x') : undefined
+    const values = new Float64Array(ds.cols),
+      valid = new Uint8Array(ds.cols)
+    const axis = x ? new Float64Array(ds.cols) : r.axis?.slice()
+    for (let i = 0; i < ds.cols; i++) {
+      const k = row * ds.cols + i
+      values[i] =
+        r.channels >= 3
+          ? 0.2126 * r.data[k * r.channels] +
+            0.7152 * r.data[k * r.channels + 1] +
+            0.0722 * r.data[k * r.channels + 2]
+          : channelAt(r, k)
+      const visible = r.channels !== 4 || !!r.data[k * r.channels + 3]
+      valid[i] =
+        visible &&
+        Number.isFinite(values[i]) &&
+        values[i] !== r.invalid &&
+        (channel === 'image' || validAt(r, x, k, settings, ds))
+          ? 1
+          : 0
+      if (x && axis) axis[i] = channelAt(x, k)
+    }
+    return { line, channel, values, x: axis, valid }
+  }
+}

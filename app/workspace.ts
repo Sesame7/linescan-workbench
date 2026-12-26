@@ -1,0 +1,277 @@
+import type { Client } from './client.ts'
+import type { Dataset, Index, Methods, Options, Probe, View } from './model.ts'
+import { clamp, recordAt } from './model.ts'
+import { GridView, busy, viewError, readout, sizeText } from './grid.ts'
+import { $, all, btn, q, pressed, fmt, input, icon, toast } from './ui.ts'
+import { palettes } from './palette.ts'
+import { closeMenu, onDrawer } from './shell.ts'
+import { dataInfo, displayOptions } from './sidebar.ts'
+import { Scene } from './scene.ts'
+import { Measure } from './measure.ts'
+import { snapshot } from './capture.ts'
+
+export class Workspace {
+  ds: Dataset
+  index: Index
+  client: Client
+  args: Methods['open']['args']
+  choose: (options: Methods['open']['args']) => void
+  grid?: GridView
+  scene?: Scene
+  measure?: Measure
+  settings: Options
+  mode: View
+  latest?: Probe
+  private controller = new AbortController()
+  private faults = new Set<string>()
+  get signal() {
+    return this.controller.signal
+  }
+  get baseName() {
+    return this.ds.name.replace(/\.\w+$/, '')
+  }
+  constructor(
+    client: Client,
+    index: Index,
+    ds: Dataset,
+    args: Methods['open']['args'],
+    choose: Workspace['choose'],
+  ) {
+    this.ds = ds
+    this.index = index
+    this.client = client
+    this.args = args
+    this.choose = choose
+    this.settings = structuredClone(ds.defaults)
+    this.mode =
+      ds.kind === 'points'
+        ? 'cloud'
+        : ds.defaults.image
+          ? ds.defaults.height
+            ? 'compare'
+            : 'image'
+          : 'height'
+    $('graph').hidden = true
+    $('frameButton').hidden = true
+    $('panels').hidden = true
+    $('scene').hidden = true
+    $('plotError').hidden = true
+    $('overview').hidden = true
+    $('togglePlot').hidden = true
+    $('analyze').hidden = true
+    $('dimensions').textContent = sizeText(ds)
+    $('panels').classList.remove('selecting')
+    readout([])
+    busy()
+    viewError()
+    this.buildModes()
+    this.bind()
+    if (ds.kind !== 'points') {
+      this.grid = new GridView(client, ds, this.settings, {
+        probe: p => (this.latest = p),
+        section: line => this.measure?.section(line),
+        region: box => this.measure?.box(box),
+        moved: () => {},
+        fault: s => {
+          this.faults.add(s)
+          this.updateIssues()
+        },
+      })
+      this.measure = new Measure(this)
+    }
+    this.setMode(this.mode, true)
+    this.updateIssues()
+  }
+  destroy() {
+    this.controller.abort()
+    this.grid?.destroy()
+    this.scene?.destroy()
+  }
+  get problems() {
+    return [...this.ds.issues, ...this.index.notes, ...this.faults]
+  }
+  private updateIssues() {
+    const issues = this.problems
+    if (this.ds.cropped) issues.unshift('仅车体')
+    const visible = issues.filter(x => !x.startsWith('灰度按') && !x.startsWith('仅显示顶点'))
+    const el = $('issues')
+    el.hidden = !visible.length
+    el.textContent =
+      visible.length === 1 ? visible[0].split(/[，·]/)[0].slice(0, 18) : visible.length + ' 项需留意'
+    el.title = issues.join('\n')
+  }
+  private buildModes() {
+    const { defaults, kind } = this.ds
+    const modes: [View, string][] = []
+    if (defaults.image) modes.push(['image', defaults.image.rgb ? '图像' : '灰度'])
+    if (defaults.height && kind !== 'profile') {
+      modes.push(['height', '高度'])
+      if (defaults.image) modes.push(['compare', this.ds.other ? '双通道' : '对照'])
+    }
+    if (this.ds.other) modes.push(['passes', '两次过车'])
+    if (defaults.height && kind !== 'profile') modes.push(['cloud', '点云'])
+    $('modes').innerHTML =
+      modes.length < 2
+        ? ''
+        : modes.map(([mode, label]) => `<button data-view="${mode}">${label}</button>`).join('')
+    document.body.classList.toggle('has-modes', modes.length > 1)
+    for (const el of all('[data-view]')) el.onclick = () => this.setMode(el.dataset.view as View)
+  }
+  setMode(mode: View, initial = false) {
+    if (!initial && mode === this.mode) return
+    this.mode = mode
+    for (const el of all('[data-view]')) pressed(el, el.dataset.view === mode)
+    const cloud = mode === 'cloud'
+    for (const el of all('[data-camera]')) el.hidden = !cloud
+    btn('actual').title = cloud ? '还原比例 (1)' : '原始像素 (1)'
+    $('zoomBar').hidden = false
+    $('frameButton').hidden = true
+    $('scene').hidden = !cloud
+    const profile = this.ds.kind === 'profile'
+    $('stage').hidden = profile
+    readout([])
+    viewError()
+    busy()
+    if (profile) {
+      this.grid!.hide()
+    } else if (mode !== 'cloud') {
+      this.scene?.hide()
+      this.grid!.show(mode, initial)
+    } else {
+      this.grid?.hide()
+      this.scene ??= new Scene(this)
+      void this.scene.show()
+    }
+    this.measure?.mode()
+    this.legend()
+    if (onDrawer(btn('display'))) displayOptions(this, true)
+  }
+  legend() {
+    const st = this.settings.height ?? this.scene?.range
+    const el = $('legend')
+    const owner = this.mode === 'compare' ? $('panelB') : $('stage')
+    if (el.parentElement !== owner) owner.append(el)
+    el.hidden =
+      this.mode === 'image' ||
+      this.mode === 'passes' ||
+      !st ||
+      this.ds.kind === 'profile' ||
+      !!(this.mode === 'cloud' && this.scene?.nativeColors)
+    if (!el.hidden && st) {
+      const spans = all('span', el)
+      spans[0].textContent = fmt(st.low)
+      spans[1].textContent = fmt(st.high)
+      q('b', el).style.background =
+        'linear-gradient(to right,' +
+        palettes[this.settings.palette].map(c => 'rgb(' + c.join(',') + ')').join(',') +
+        ')'
+    }
+    $('warning').textContent =
+      this.mode === 'passes'
+        ? '配准位置为估计值'
+        : this.mode === 'cloud' && this.grid
+          ? this.settings.pitch === this.ds.defaults.pitch
+            ? '扫描行距未标定'
+            : '采用自定行距'
+          : ''
+  }
+  apply(reset = true) {
+    this.legend()
+    this.grid?.changed(reset)
+    this.scene?.update()
+    this.measure?.refresh()
+  }
+  info(force = false) {
+    dataInfo(this, force)
+  }
+  prepare(id: string) {
+    if (id === 'saveMenu') {
+      $('saveCloud').hidden = this.mode !== 'cloud'
+      btn('saveCloud').disabled = !this.scene?.loaded
+      $('saveSection').hidden = !this.measure?.active
+      btn('saveSection').disabled = !this.measure?.ready
+      $('saveSection').innerHTML =
+        icon('wave') + (this.measure?.tool === 'region' ? '导出选区 CSV' : '导出截面 CSV')
+    } else if (id === 'jump' && this.grid) {
+      const grid = this.grid,
+        ds = this.ds
+      const lag = this.mode === 'height' ? this.settings.offset : 0
+      const loc = recordAt(ds, Math.floor(grid.view.line), lag)
+      const minFrame = recordAt(ds, 0, lag).frame,
+        maxFrame = recordAt(ds, grid.view.lines - 1, lag).frame
+      const rows = ds.streamLines ?? ds.rows
+      const frameBox = ds.streamLines
+        ? ''
+        : `<label class="pair">${lag ? '高度帧' : '原始帧'}<input type="number" id="goFrame" min="${minFrame}" max="${maxFrame}" value="${loc.frame}"></label>`
+      $('locate').innerHTML =
+        frameBox +
+        `<label class="pair">行<input type="number" id="goRow" min="0" max="${rows - 1}" value="${loc.row}"></label>
+        <button class="solid" id="go">定位</button>`
+      const locate = () => {
+        const frame = ds.streamLines
+          ? ds.first
+          : clamp(Math.round(input('goFrame').valueAsNumber || 0), minFrame, maxFrame)
+        const row = clamp(Math.round(input('goRow').valueAsNumber || 0), 0, rows - 1)
+        const line = (frame - ds.first) * ds.rows + row - lag
+        if (line < 0 || line >= grid.view.lines) {
+          toast('所选行不在当前配对范围内')
+          return
+        }
+        grid.go(line)
+        closeMenu()
+      }
+      $('go').onclick = locate
+      $('locate').onkeydown = e => {
+        if (e.key === 'Enter') locate()
+      }
+    }
+  }
+  private bind() {
+    const click = (id: string, f: () => void) =>
+      $(id).addEventListener('click', f, { signal: this.signal })
+    click('display', () => displayOptions(this))
+    click('issues', () => this.info(true))
+    click('zoomIn', () => this.zoom(1.35))
+    click('zoomOut', () => this.zoom(1 / 1.35))
+    click('actual', () =>
+      this.mode === 'cloud' ? this.scene?.fit() : this.grid && this.zoom(1 / this.grid.view.scale),
+    )
+    click('fit', () => (this.mode === 'cloud' ? this.scene?.fit() : this.grid?.fit()))
+    click('saveCloud', () => {
+      closeMenu()
+      this.scene?.save()
+    })
+    click('saveImage', () => {
+      closeMenu()
+      void snapshot(this).catch(e => toast(e.message))
+    })
+  }
+  zoom(factor: number) {
+    if (this.mode === 'cloud') this.scene?.zoom(factor)
+    else this.grid?.zoom(factor)
+  }
+  key(key: string) {
+    if (key === 'escape' && this.measure?.active && !this.measure.single) this.measure.show('none')
+    else if (['=', '+', '-'].includes(key)) this.zoom(key === '-' ? 1 / 1.3 : 1.3)
+    else if (['f', '0', '1', 's', 'j', 'p', 'r'].includes(key)) {
+      const id = (
+        {
+          f: 'fit',
+          '0': 'fit',
+          '1': 'actual',
+          s: 'display',
+          j: 'frameButton',
+          p: 'togglePlot',
+          r: 'analyze',
+        } as Record<string, string>
+      )[key]
+      if (!btn(id).hidden) btn(id).click()
+    } else if (key.startsWith('arrow')) {
+      const dx = Number(key === 'arrowleft') - Number(key === 'arrowright')
+      const dy = Number(key === 'arrowup') - Number(key === 'arrowdown')
+      if (this.mode === 'cloud') this.scene?.rotate(-dx, dy)
+      else this.grid?.pan(dx * 70, dy * 70)
+    } else return false
+    return true
+  }
+}

@@ -1,0 +1,132 @@
+import { clamp } from './model.ts'
+import { palettes } from './palette.ts'
+import { $, q, all, canvas, input, toast, download } from './ui.ts'
+import type { Workspace } from './workspace.ts'
+
+function chartCaption() {
+  const labels: string[] = []
+  for (const id of ['source', 'preset', 'band']) {
+    const select = $<HTMLSelectElement>(id)
+    if (select) labels.push(select.selectedOptions[0].text)
+  }
+  if ($('coverageMin')) labels.push('低于 ' + input('coverageMin').value + '%')
+  if ($('rowNumber')) labels.push($('fromFrame').textContent + ' 行 ' + input('rowNumber').value)
+  if (!labels.length) labels.push($('plotTools').textContent || '选区')
+  return labels.join(' · ').trim()
+}
+
+/** Compose only data, scales and active measurements. Never export menus or the local path. */
+export async function snapshot(ws: Workspace) {
+  const { mode } = ws
+  const ready = () =>
+    mode === 'cloud'
+      ? ws.scene?.loaded
+      : (ws.ds.kind === 'profile' || ws.grid?.ready) &&
+        (!ws.measure?.active || ws.measure.ready || !$('plotError').hidden)
+  const start = performance.now()
+  do {
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+    if (ws.signal.aborted || ws.mode !== mode) return
+    if (!ready() && (!$('viewError').hidden || ws.grid?.failure)) {
+      toast('画面有数据未能读取，无法完整保存')
+      return
+    }
+  } while (!ready() && performance.now() - start < 15000)
+  if (!ready()) {
+    toast('画面尚未加载完整，请稍后再保存')
+    return
+  }
+  // The graph and software-rendered cloud schedule their own drawing frame.
+  await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+  if (ws.signal.aborted || ws.mode !== mode || !ready()) return
+  const chart = canvas('chart'),
+    stage = $('stage'),
+    bounds = stage.getBoundingClientRect()
+  const graph = !!ws.measure?.active
+  const w = Math.round(bounds.width || chart.clientWidth),
+    h = Math.round(bounds.height)
+  const compact = w < 580
+  const bar = compact ? 54 : 38
+  const height = h + (graph ? chart.clientHeight + bar : 0)
+  const surface = document.createElement('canvas')
+  const ratio = Math.min(clamp(devicePixelRatio, 1, 2), Math.sqrt(24_000_000 / (w * height)))
+  surface.width = Math.round(w * ratio)
+  surface.height = Math.round(height * ratio)
+  const ctx = surface.getContext('2d')!
+  ctx.scale(ratio, ratio)
+  ctx.fillStyle = '#101920'
+  ctx.fillRect(0, 0, w, h)
+  const font = '12px "Segoe UI", "Microsoft YaHei", sans-serif'
+  ctx.font = font
+  ctx.textBaseline = 'middle'
+  if (h) {
+    for (const c of all<HTMLCanvasElement>('canvas', stage)) {
+      const p = c.getBoundingClientRect()
+      if (p.width && p.height)
+        ctx.drawImage(c, p.left - bounds.left, p.top - bounds.top, p.width, p.height)
+    }
+    if (ws.mode === 'compare' || ws.mode === 'passes') {
+      const p = $('panelB').getBoundingClientRect()
+      ctx.fillStyle = '#435561'
+      if (p.left > bounds.left + 1) ctx.fillRect(p.left - bounds.left - 1, 0, 1, h)
+      else ctx.fillRect(0, p.top - bounds.top - 1, w, 1)
+    }
+    for (const tag of all('.channel,#legend,#cloudStats,#warning', stage)) {
+      const p = tag.getBoundingClientRect()
+      if (!p.width || !p.height) continue
+      const x = p.left - bounds.left,
+        y = p.top - bounds.top
+      const center = y + p.height / 2
+      ctx.fillStyle = '#142029e6'
+      ctx.beginPath()
+      ctx.roundRect(x, y, p.width, p.height, 6)
+      ctx.fill()
+      ctx.fillStyle = tag.id === 'warning' ? '#f5dfb0' : '#dce6e8'
+      if (tag.id === 'legend') {
+        const scale = q('b', tag).getBoundingClientRect(),
+          left = scale.left - bounds.left
+        const labels = all('span', tag)
+        ctx.fillText(labels[0].textContent!, x + 7, center, left - x - 11)
+        ctx.textAlign = 'right'
+        ctx.fillText(
+          labels[1].textContent!,
+          x + p.width - 7,
+          center,
+          x + p.width - left - scale.width - 11,
+        )
+        ctx.textAlign = 'left'
+        const gradient = ctx.createLinearGradient(left, 0, left + scale.width, 0)
+        const list = palettes[ws.settings.palette]
+        list.forEach((rgb, i) =>
+          gradient.addColorStop(i / (list.length - 1), 'rgb(' + rgb.join(',') + ')'),
+        )
+        ctx.fillStyle = gradient
+        ctx.fillRect(left, center - 3, scale.width, 6)
+      } else ctx.fillText(tag.textContent!, x + 8, center, p.width - 16)
+    }
+  }
+  if (graph) {
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(0, h, w, height - h)
+    ctx.fillStyle = '#254952'
+    ctx.fillText(chartCaption(), 14, h + (compact ? 15 : 19), compact ? w - 28 : w * 0.44)
+    ctx.textAlign = compact ? 'left' : 'right'
+    ctx.fillStyle = '#47646b'
+    ctx.fillText(
+      $('plotStats').textContent || '',
+      compact ? 14 : w - 14,
+      h + (compact ? 36 : 19),
+      compact ? w - 28 : w * 0.51,
+    )
+    ctx.drawImage(chart, 0, h + bar, w, chart.clientHeight)
+    if (!$('plotError').hidden) {
+      ctx.textAlign = 'center'
+      ctx.fillStyle = '#906321'
+      ctx.fillText($('plotError').textContent!, w / 2, h + bar + chart.clientHeight / 2, w - 24)
+    }
+  }
+  surface.toBlob(blob => {
+    if (blob) download(blob, ws.baseName + '-' + mode + '.png')
+    else toast('图片太大，无法保存')
+  })
+}

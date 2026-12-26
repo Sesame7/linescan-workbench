@@ -1,0 +1,273 @@
+import type { Frame, Group, Index, Input, Kind } from './model.ts'
+import { MAX_FILE, check, message } from './model.ts'
+import { zipIndex, type Source } from './zip.ts'
+import { RAW } from './raw.ts'
+
+export const IMAGE = /^(bmp|tif|tiff|png|jpg|jpeg|webp|pgm|pfm|npy)$/i
+export const TEXT = /^(csv|tsv|txt|asc)$/i
+export const CLOUD = /^(ply|pcd|xyz|pts|xyzrgb|obj|las)$/i
+export const ext = (path: string) => path.split('.').pop()!.toLowerCase()
+export const leaf = (path: string) => path.split('/').at(-1)!
+export const parent = (path: string) => path.split('/').slice(0, -1).join('/')
+export const order = new Intl.Collator('zh-Hans', { numeric: true, sensitivity: 'base' })
+export type Channel = 'image' | 'height' | 'x'
+export interface RecordFile extends Source {
+  key: number
+}
+export interface Slot {
+  number: number
+  image?: RecordFile
+  height?: RecordFile
+  x?: RecordFile
+}
+export interface Entry {
+  info: Group
+  slots: Slot[]
+  explicit: boolean
+}
+
+export function describe(slot: Slot): Frame {
+  return { number: slot.number, image: slot.image?.path, height: slot.height?.path, x: slot.x?.path }
+}
+function clean(name: string) {
+  const parts = name.replaceAll('\\', '/').split('/')
+  if (parts.some(p => !p || p.startsWith('.') || p === '__MACOSX' || /[\x00-\x1F]/.test(p))) return ''
+  return parts.join('/')
+}
+function recognized(src: Source) {
+  const suffix = ext(src.path)
+  if (
+    !src.size ||
+    !src.path ||
+    (src.size > MAX_FILE && !(RAW.test(suffix) && src.slice)) ||
+    /(^|\/)(?:radar[-_].*\.txt|SHA256SUMS\.txt|archives\.csv|files\.csv|inventory\.csv|skipped\.csv|readme\.txt)$/i.test(
+      src.path,
+    )
+  )
+    return false
+  return IMAGE.test(suffix) || TEXT.test(suffix) || CLOUD.test(suffix) || RAW.test(suffix)
+}
+function folderTag(folder: string): Channel | undefined {
+  const tag = leaf(folder)
+  if (/^(?:gray|grey|grayscale|intensity|image|images|texture|rgb|2d)$/i.test(tag)) return 'image'
+  if (/^(?:height|heights|depth|range|r|z)$/i.test(tag)) return 'height'
+  if (/^x$/i.test(tag)) return 'x'
+}
+function frameKey(file: RecordFile, siblingFolders: Set<string>) {
+  const path = file.path,
+    folder = parent(path),
+    name = leaf(path)
+  const suffix = ext(name)
+  const isLR = /^LR-[23]D$/i.test(leaf(folder))
+  const channelDir = siblingFolders.has(parent(folder)) ? folderTag(folder) : undefined
+  const dir = isLR || channelDir ? parent(folder) : folder
+  let stem = name.slice(0, -suffix.length - 1)
+  const ts = stem.match(/^(\d+)~\d{4}[-_]/)
+  if (ts) stem = ts[1]
+  let channel: Channel = channelDir ?? 'image'
+  let explicit = !!channelDir
+  const tag = stem.match(/(?:^|[_ .~-])(r|x|z|range|depth|height|gray|grey|intensity|texture|rgb)$/i)
+  if (tag) {
+    channel = /^x$/i.test(tag[1]) ? 'x' : /^(r|z|height|depth|range)$/i.test(tag[1]) ? 'height' : 'image'
+    stem = stem.slice(0, -tag[0].length)
+    explicit = true
+  } else {
+    const prefix = stem.match(/^(r|x|z|range|depth|height|gray|grey|intensity|rgb)[_.-](\d+)$/i)
+    if (prefix) {
+      channel = /^x$/i.test(prefix[1])
+        ? 'x'
+        : /^(r|z|height|depth|range)$/i.test(prefix[1])
+          ? 'height'
+          : 'image'
+      stem = prefix[2]
+      explicit = true
+    }
+  }
+  const match = stem.match(/^(.*?)(\d+)$/)
+  const id = match ? Number(match[2]) : 1
+  const numbered = !!match && Number.isSafeInteger(id) && id <= 2_147_483_647
+  const prefix = (numbered ? match![1] : stem).replace(/[_ .~-]+$/g, '')
+  if ((!IMAGE.test(suffix) && !RAW.test(suffix)) || (match && !numbered)) {
+    return {
+      key: 'single:' + file.key,
+      id: 1,
+      channel: 'image' as Channel,
+      path: folder,
+      label: name,
+      explicit: false,
+    }
+  }
+  const family = explicit || ts || isLR ? 'pair' : suffix
+  const base = JSON.stringify([dir, prefix.toLowerCase(), numbered, RAW.test(suffix)])
+  const key = !numbered && !explicit ? 'single:' + file.key : JSON.stringify([base, family])
+  return {
+    key,
+    id,
+    channel,
+    path: dir,
+    label: prefix || leaf(dir) || '连续扫描',
+    explicit,
+    base,
+    family,
+  }
+}
+function inferKind(file: RecordFile): Kind {
+  const suffix = ext(file.path)
+  return CLOUD.test(suffix)
+    ? 'points'
+    : TEXT.test(suffix)
+      ? 'table'
+      : /^(npy|pfm)$/.test(suffix)
+        ? 'height'
+        : 'image'
+}
+export function groupFiles(files: RecordFile[]) {
+  const pending = new Map<
+    string,
+    { label: string; path: string; explicit: boolean; map: Map<number, Slot> }
+  >()
+  const singles: RecordFile[] = []
+  // Only merge sibling channel folders when an actual range channel and a companion exist.
+  const channels = new Map<string, Set<Channel>>()
+  for (const f of files) {
+    if (!IMAGE.test(ext(f.path)) && !RAW.test(ext(f.path))) continue
+    const dir = parent(f.path),
+      tag = folderTag(dir)
+    if (!tag) continue
+    const root = parent(dir),
+      present = channels.get(root) ?? new Set<Channel>()
+    present.add(tag)
+    channels.set(root, present)
+  }
+  const siblingFolders = new Set(
+    [...channels].filter(([, v]) => v.has('height') && v.size > 1).map(([k]) => k),
+  )
+  const parsed = files.map(file => ({ file, meta: frameKey(file, siblingFolders) }))
+  const pairKeys = new Map<string, string>()
+  for (const { meta } of parsed)
+    if (meta.base && meta.channel === 'height') pairKeys.set(meta.base, meta.key)
+  for (const { file, meta } of parsed) {
+    const { label, path, id, channel, explicit } = meta
+    // A plain numbered intensity image may accompany matching 001_R / 001_X files.
+    const key = (meta.base && pairKeys.get(meta.base)) || meta.key
+    let bucket = pending.get(key)
+    if (!bucket) {
+      bucket = { label, path, explicit, map: new Map() }
+      pending.set(key, bucket)
+    }
+    const row = bucket.map.get(id) ?? { number: id }
+    if (row[channel]) {
+      singles.push(file)
+      continue
+    }
+    row[channel] = file
+    bucket.map.set(id, row)
+    bucket.explicit ||= explicit
+  }
+  const entries: Entry[] = []
+  function add(name: string, path: string, slots: Slot[], explicit: boolean, issue?: string) {
+    const all = slots.flatMap(f => [f.image, f.height, f.x].filter((x): x is RecordFile => !!x))
+    if (!slots.some(f => f.image || f.height)) {
+      for (const f of slots) {
+        f.height = f.x
+        delete f.x
+      }
+    }
+    const kind = slots.length > 1 ? 'sequence' : slots[0].height ? 'height' : inferKind(all[0])
+    if (all.length === 1) name = leaf(all[0].path)
+    else if (slots.length === 1 && slots[0].x && slots[0].height) name = slots[0].number + ' · R/X'
+    const info: Group = {
+      id: 0,
+      name,
+      path,
+      kind,
+      size: all.reduce((n, f) => n + f.size, 0),
+      files: all.length,
+      frames: slots.length,
+      text: TEXT.test(ext(all[0].path)),
+      issues: issue ? [issue] : [],
+    }
+    if (RAW.test(ext(all[0].path))) info.rawBytes = all[0].size
+    if (all.length === 1 && ext(all[0].path) === 'npy') info.array = true
+    entries.push({ info, slots, explicit })
+  }
+  for (const { label, path, explicit, map } of pending.values()) {
+    const slots = Array.from(map.values()).sort((a, b) => a.number - b.number)
+    // A timestamp suffix or a few isolated numbers should not allocate a huge sequence.
+    if (
+      slots.length > 1 &&
+      slots.at(-1)!.number - slots[0].number + 1 > Math.max(slots.length * 8, 32)
+    ) {
+      for (const slot of slots) add(label + ' ' + slot.number, path, [slot], explicit)
+    } else add(label, path, slots, explicit)
+  }
+  for (const file of singles)
+    add(
+      leaf(file.path),
+      parent(file.path),
+      [{ number: 1, image: file }],
+      false,
+      '文件编号重复，已单独列出',
+    )
+  const rank = (e: Entry) =>
+    e.info.rawBytes
+      ? 4
+      : e.info.kind === 'sequence'
+        ? /(?:^|[-_])out$/i.test(leaf(e.info.path))
+          ? 0
+          : 1
+        : /cleaned profiles/i.test(e.info.path)
+          ? 3
+          : 2
+  entries.sort(
+    (a, b) =>
+      rank(a) - rank(b) ||
+      order.compare(a.info.path, b.info.path) ||
+      order.compare(a.info.name, b.info.name),
+  )
+  entries.forEach((e, i) => (e.info.id = i))
+  return entries
+}
+export async function catalog(items: Input[]): Promise<{ index: Index; entries: Entry[] }> {
+  check(items.length <= 30000, '一次最多选择 30,000 个文件')
+  const files: RecordFile[] = []
+  const notes: string[] = []
+  let skipped = 0,
+    total = 0
+  function put(source: Source) {
+    total++
+    const path = clean(source.path)
+    if (!recognized({ ...source, path })) {
+      if (ext(path) === 'laz' && notes.length < 5) notes.push('请先将 LAZ 转换为未压缩 LAS')
+      else if (source.size > MAX_FILE && notes.length < 5) notes.push(leaf(path) + ' 超过 256 MiB')
+      skipped++
+      return
+    }
+    files.push({ ...source, path, key: files.length })
+  }
+  for (const { path, file } of items) {
+    if (['zip', 'npz'].includes(ext(path)) && clean(path)) {
+      try {
+        const members = await zipIndex(file)
+        // Public LR ZIPs share their internal root. Other archives keep their own namespace.
+        const prefix = /^lr-(out|in)-\d+-\d+\.zip$/i.test(leaf(path)) ? parent(path) : path
+        for (const member of members)
+          put({ ...member, path: prefix ? prefix + '/' + member.path : member.path })
+      } catch (err) {
+        skipped++
+        total++
+        if (notes.length < 5) notes.push(leaf(path) + ' · ' + message(err))
+      }
+    } else
+      put({
+        path,
+        size: file.size,
+        read: () => file.arrayBuffer(),
+        slice: (start, end) => file.slice(start, end).arrayBuffer(),
+      })
+    check(total <= 60000 && files.length <= 30000, '文件太多，请选择更小的目录')
+  }
+  const entries = groupFiles(files)
+  check(entries.length, notes[0] || '未找到可读取的图像、轮廓或点云')
+  return { index: { groups: entries.map(e => e.info), total, skipped, notes }, entries }
+}

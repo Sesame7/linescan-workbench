@@ -1,0 +1,280 @@
+import { MAX_POINTS, check, clamp, type Points } from './model.ts'
+
+export class PointWriter {
+  private values: Float64Array
+  private colors?: Uint8Array
+  private count = 0
+  private skipped = 0
+  private format: string
+  constructor(format: string, expected = 2048) {
+    check(
+      Number.isSafeInteger(expected) && expected > 0 && expected <= MAX_POINTS,
+      '点数必须在 1 到 600 万之间',
+    )
+    this.format = format
+    this.values = new Float64Array(expected * 3)
+  }
+  add(x: number, y: number, z: number, r?: number, g?: number, b?: number) {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) {
+      this.skipped++
+      return
+    }
+    const off = this.count * 3
+    if (off === this.values.length) {
+      check(this.count < MAX_POINTS, '点云超过 600 万点，请分段打开')
+      const next = new Float64Array(Math.min(this.count * 2, MAX_POINTS) * 3)
+      next.set(this.values)
+      this.values = next
+      if (this.colors) {
+        const newColors = new Uint8Array(next.length)
+        newColors.set(this.colors)
+        this.colors = newColors
+      }
+    }
+    this.values[off] = x
+    this.values[off + 1] = y
+    this.values[off + 2] = z
+    if (r !== undefined && g !== undefined && b !== undefined && Number.isFinite(r + g + b)) {
+      this.colors ??= new Uint8Array(this.values.length)
+      this.colors[off] = clamp(Math.round(r), 0, 255)
+      this.colors[off + 1] = clamp(Math.round(g), 0, 255)
+      this.colors[off + 2] = clamp(Math.round(b), 0, 255)
+    }
+    this.count++
+  }
+  finish(note?: string): Points {
+    check(this.count > 0, '没有可用的三维坐标')
+    const len = this.count * 3
+    return {
+      kind: 'points',
+      xyz: this.values.subarray(0, len),
+      rgb: this.colors?.subarray(0, len),
+      format: this.format,
+      total: this.count + this.skipped,
+      rejected: this.skipped,
+      note,
+    }
+  }
+}
+type Field = { name: string; type: string; size: number; count: number; byte: number; col: number }
+const plyTypes: Record<string, string> = {
+  char: 'i1',
+  int8: 'i1',
+  uchar: 'u1',
+  uint8: 'u1',
+  short: 'i2',
+  int16: 'i2',
+  ushort: 'u2',
+  uint16: 'u2',
+  int: 'i4',
+  int32: 'i4',
+  uint: 'u4',
+  uint32: 'u4',
+  float: 'f4',
+  float32: 'f4',
+  double: 'f8',
+  float64: 'f8',
+}
+function head(data: ArrayBuffer, stop: RegExp) {
+  const bytes = new Uint8Array(data, 0, Math.min(data.byteLength, 262144))
+  const text = new TextDecoder('latin1').decode(bytes),
+    m = stop.exec(text)
+  check(m, '点云头部不完整')
+  const start = m.index + m[0].length
+  const lines = text
+    .slice(0, start)
+    .trim()
+    .split(/\r?\n/)
+    .map(s => s.trim().toLowerCase().split(/\s+/))
+  return { lines, start }
+}
+function read(v: DataView, p: number, type: string, little: boolean) {
+  switch (type) {
+    case 'u1':
+      return v.getUint8(p)
+    case 'i1':
+      return v.getInt8(p)
+    case 'u2':
+      return v.getUint16(p, little)
+    case 'i2':
+      return v.getInt16(p, little)
+    case 'u4':
+      return v.getUint32(p, little)
+    case 'i4':
+      return v.getInt32(p, little)
+    case 'f4':
+      return v.getFloat32(p, little)
+    case 'f8':
+      return v.getFloat64(p, little)
+    default:
+      throw new Error('点属性类型不支持')
+  }
+}
+function unpackPCD(buffer: ArrayBuffer, start: number, length: number) {
+  const view = new DataView(buffer, start)
+  check(
+    length <= 256 * 1024 * 1024 && view.byteLength >= 8 && view.getUint32(4, true) === length,
+    '压缩点云大小不符',
+  )
+  const packed = view.getUint32(0, true)
+  check(packed <= view.byteLength - 8, 'PCD 压缩数据不完整')
+  const src = new Uint8Array(buffer, start + 8, packed),
+    out = new Uint8Array(length)
+  let i = 0,
+    j = 0
+  while (i < packed) {
+    const code = src[i++]
+    if (code < 32) {
+      const n = code + 1
+      check(i + n <= packed && j + n <= length, 'PCD 压缩段越界')
+      out.set(src.subarray(i, i + n), j)
+      i += n
+      j += n
+    } else {
+      let n = code >> 5
+      if (n === 7) n += src[i++]
+      n += 2
+      let ref = j - ((code & 31) << 8) - 1 - src[i++]
+      check(ref >= 0 && i <= packed && j + n <= length, 'PCD 压缩引用有误')
+      while (n-- > 0) out[j++] = out[ref++]
+    }
+  }
+  check(j === length, 'PCD 压缩数据已截断')
+  return new DataView(out.buffer)
+}
+function vertices(
+  data: ArrayBuffer,
+  kind: string,
+  start: number,
+  format: string,
+  fields: Field[],
+  n: number,
+  note?: string,
+): Points {
+  check(fields.length > 0 && fields.length < 1024, '点属性表异常')
+  const last = fields.at(-1)!,
+    stride = last.byte + last.size * last.count
+  const field = (...names: string[]) => fields.find(f => names.includes(f.name))
+  const x = field('x'),
+    y = field('y'),
+    z = field('z')
+  check(x && y && z, '点云缺少 X、Y 或 Z')
+  const red = field('red', 'r', 'diffuse_red'),
+    green = field('green', 'g', 'diffuse_green'),
+    blue = field('blue', 'b', 'diffuse_blue')
+  const packed = field('rgb', 'rgba')
+  const writer = new PointWriter(kind, n)
+  const buf = new DataView(new ArrayBuffer(4))
+  const little = format !== 'binary_big_endian'
+  const planar = format === 'binary_compressed'
+  const text = format === 'ascii'
+  check(
+    text || planar || ['binary', 'binary_big_endian', 'binary_little_endian'].includes(format),
+    '不支持的点云数据格式',
+  )
+  const view = planar ? unpackPCD(data, start, stride * n) : new DataView(data, start)
+  check(text || view.byteLength >= stride * n, '二进制点云已截断')
+  const ascii = text ? new TextDecoder().decode(new Uint8Array(data, start)) : ''
+  let from = 0,
+    row: string[] = []
+  let i = 0
+  const at = (f: Field) => (planar ? f.byte * n + f.size * f.count * i : i * stride + f.byte)
+  const get = (f: Field) => (text ? Number(row[f.col]) : read(view, at(f), f.type, little))
+  for (; i < n; i++) {
+    if (text) {
+      let str = ''
+      while (!str && from < ascii.length) {
+        const next = ascii.indexOf('\n', from),
+          end = next < 0 ? ascii.length : next
+        str = ascii.slice(from, end).trim()
+        from = end + 1
+        if (str.startsWith('#')) str = ''
+      }
+      row = str.split(/\s+/)
+      check(row.length >= last.col + last.count, '点云第 ' + (i + 1) + ' 行列数不足')
+    }
+    let r, g, b
+    if (red && green && blue) {
+      r = get(red)
+      g = get(green)
+      b = get(blue)
+      const scale = red.type === 'u2' ? 1 / 257 : red.type.startsWith('f') ? 255 : 1
+      r *= scale
+      g *= scale
+      b *= scale
+    } else if (packed) {
+      let rgb
+      if (!text && packed.size === 4) rgb = view.getUint32(at(packed), little)
+      else if (packed.type === 'f4') {
+        buf.setFloat32(0, get(packed))
+        rgb = buf.getUint32(0)
+      } else rgb = get(packed)
+      r = (rgb >>> 16) & 255
+      g = (rgb >>> 8) & 255
+      b = rgb & 255
+    }
+    writer.add(get(x), get(y), get(z), r, g, b)
+  }
+  return writer.finish(note)
+}
+function layout() {
+  const fields: Field[] = []
+  let byte = 0,
+    col = 0
+  const add = (name: string, type: string, count = 1) => {
+    check(
+      !!name &&
+        /^(?:[iu][124]|f[48])$/.test(type) &&
+        Number.isSafeInteger(count) &&
+        count > 0 &&
+        count <= 65536,
+      '不支持该点属性类型',
+    )
+    const size = Number(type[1])
+    fields.push({ name, type, size, count, byte, col })
+    byte += size * count
+    col += count
+  }
+  return { fields, add }
+}
+export function ply(data: ArrayBuffer) {
+  const { lines, start } = head(data, /^end_header[ \t]*\r?\n/im)
+  const { fields, add } = layout()
+  const format = lines.find(x => x[0] === 'format')?.[1]
+  check(lines[0][0] === 'ply' && format, 'PLY 文件头无效')
+  let isVertex = false,
+    count = 0,
+    faces = false
+  for (const [key, a, b] of lines) {
+    if (key === 'element') {
+      isVertex = a === 'vertex'
+      if (isVertex) count = Number(b)
+      else if (Number(b) > 0) {
+        check(count, '请将顶点置于 PLY 数据首段')
+        faces = true
+      }
+    }
+    if (isVertex && key === 'property') add(b, plyTypes[a])
+  }
+  return vertices(
+    data,
+    'PLY',
+    start,
+    format,
+    fields,
+    count,
+    faces ? '仅显示顶点，未加载网格面' : undefined,
+  )
+}
+export function pcd(data: ArrayBuffer) {
+  const { lines, start } = head(data, /^DATA[ \t]+\w+[ \t]*\r?\n/im)
+  const h = Object.fromEntries(lines.map(([key, ...rest]) => [key, rest]))
+  const fields = h.fields || h.field
+  check(fields && h.type && h.size && h.data, 'PCD 文件头缺少必要字段')
+  const n = Number(h.points?.[0] ?? Number(h.width?.[0]) * Number(h.height?.[0] ?? 1))
+  const result = layout()
+  fields.forEach((name: string, i: number) =>
+    result.add(name, h.type[i] + h.size[i], Number(h.count?.[i] ?? 1)),
+  )
+  return vertices(data, 'PCD', start, h.data[0], result.fields, n)
+}

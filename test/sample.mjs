@@ -1,0 +1,193 @@
+/** Optional integration test. Reads the actual LR files, without changing any recordings. */
+import assert from 'node:assert/strict'
+import { openAsBlob, existsSync, globSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { Engine } from '../app/data.ts'
+import { lineCount } from '../app/model.ts'
+import { getRegion, findPeaks, BANDS, grille } from '../app/analysis.ts'
+import { makeCloud } from '../app/cloud.ts'
+import { signatures, ranges, files, alignment } from '../scripts/manifest.mjs'
+
+function create() {
+  return new Engine(signatures, alignment, ranges)
+}
+async function source(path) {
+  return { path: path.replaceAll('\\', '/'), file: await openAsBlob(path) }
+}
+async function load(paths) {
+  const engine = create()
+  const ix = await engine.index(await Promise.all(paths.map(source)))
+  assert.deepEqual(
+    ix.groups.map(g => g.files),
+    [305, 303],
+  )
+  assert.equal(ix.total, 608)
+  return engine
+}
+function close(a, b, tolerance = 1e-6) {
+  assert.ok(Math.abs(a - b) < tolerance, `${a} != ${b}`)
+}
+async function correlate(e, start) {
+  // Non-overlapping 5 x 5 blocks. The unregistered edges outside the common field are omitted.
+  let x = 0,
+    y = 0,
+    x2 = 0,
+    y2 = 0,
+    xy = 0,
+    n = 0
+  for (let f = start; f < start + 15; f++) {
+    const a = await e.layer(f, 'image'),
+      b = await e.registered(f)
+    for (let row = 0; row < 950; row += 5)
+      for (let col = 0; col < 3300; col += 5) {
+        let u = 0,
+          v = 0,
+          common = true
+        for (let i = 0; i < 5; i++)
+          for (let j = 0; j < 5; j++) {
+            const k = (row + i) * 4096 + col + j
+            if (b.data[k] === b.invalid) common = false
+            u += a.data[k]
+            v += b.data[k]
+          }
+        if (common) {
+          x += u
+          y += v
+          x2 += u * u
+          y2 += v * v
+          xy += u * v
+          n++
+        }
+      }
+  }
+  assert.ok(n > 1_700_000)
+  return (n * xy - x * y) / Math.sqrt((n * x2 - x * x) * (n * y2 - y * y))
+}
+async function checkCloud(e) {
+  const ds = e.active
+  const top = (40 - ds.first) * ds.rows
+  const c = await makeCloud(e, { left: 0, right: 3600, top, bottom: top + 15 * ds.rows }, ds.defaults)
+  assert.ok(c.sampled > 300000 && c.sampled <= 1100000)
+  for (const ratio of [0.03, 0.5, 0.95]) {
+    const i = Math.floor(ratio * c.sampled),
+      line = c.origin[i * 2 + 1],
+      col = c.origin[i * 2]
+    const p = await e.probe({ line, col }, ds.defaults)
+    assert.ok(p.valid)
+    assert.equal(c.xyz[i * 3], p.x)
+    assert.equal(c.xyz[i * 3 + 1], p.line * ds.defaults.pitch)
+    assert.equal(c.xyz[i * 3 + 2], p.value)
+    assert.equal(c.texture.samples[i], p.image[0])
+  }
+  console.log(c.sampled, 'sampled points in OUT 40–54, point-to-source round trip OK')
+}
+async function tail(e) {
+  const ds = await e.open({ id: 0 })
+  const at = { line: lineCount(ds) - 1, col: 2018 }
+  const p = await e.probe(at, ds.defaults)
+  assert.deepEqual([p.frame, p.row, p.depthFrame, p.depthRow], [132, 949, 133, 794])
+  assert.equal(p.value, (await e.layer(133, 'height')).data[794 * 4096 + at.col])
+  assert.equal(p.x, (await e.layer(133, 'x')).data[794 * 4096 + at.col])
+  return p
+}
+const paths = files.map(row => 'data/' + row[6])
+assert.ok(paths.every(existsSync), 'Restore the LR recordings first with python tools/restore.py')
+const e = await load(paths)
+const last = await tail(e)
+await checkCloud(e)
+const oracle = existsSync('outputs/grille.csv')
+  ? readFileSync('outputs/grille.csv', 'utf8')
+      .trim()
+      .split(/\r?\n/)
+      .slice(1)
+      .map(row => row.split(','))
+  : undefined
+let rows = 0,
+  weak = 0
+for (let id = 0; id < 2; id++) {
+  const ds = await e.open({ id })
+  assert.equal(lineCount(ds), 95950)
+  assert.equal(ds.presets, id ? 'in' : 'out')
+  assert.equal(ds.other, id ? 'out' : 'in')
+  assert.equal(ds.defaults.offset, id ? 0 : 795)
+  assert.equal(ds.defaults.reverse, !!id)
+  for (const side of ['left', 'right'])
+    for (const center of BANDS) {
+      const box = grille(ds, side, center)
+      const region = await getRegion(e, {
+        box,
+        channel: 'image',
+        settings: ds.defaults,
+        sampleBand: true,
+      })
+      const peaks = findPeaks(region.data)
+      assert.equal(peaks?.main.length, 30)
+      assert.ok(peaks.pitch >= 117 && peaks.pitch <= 121)
+      if (oracle) {
+        const target = oracle.find(
+          row => row[0] === ds.presets && row[1] === side && Number(row[2]) === center,
+        )
+        const offset = id ? (side === 'left' ? 2075 : 6190) : side === 'left' ? 2150 : 6230
+        assert.deepEqual(
+          [peaks.main.length, peaks.weak.length, peaks.pitch, peaks.weak.map(n => n + offset).join(' ')],
+          [+target[4], +target[5], +target[6], target[7]],
+        )
+      }
+      weak += peaks.weak.length
+      rows++
+    }
+  for (const start of id ? [60, 130] : [40, 110]) {
+    const corr = await correlate(e, start)
+    console.log(ds.name, 'frames', start, 'to', start + 14, 'correlation', corr.toFixed(6))
+    assert.ok(corr > 0.97)
+    const p = await e.probe({ line: (start - ds.first) * 950 + 334, col: 1722 }, ds.defaults, true)
+    assert.equal((await e.registered(start)).data[334 * ds.cols + 1722], p.other.value)
+  }
+}
+assert.equal(rows, 48)
+assert.equal(weak, 11)
+console.log(
+  rows,
+  'bands,',
+  weak,
+  'weak edge candidates.',
+  oracle
+    ? 'All locations and pitches agree with the Python reference.'
+    : 'Run python tools/analyze.py for the independent cross-check.',
+)
+const archiveDir = ['work/release', 'work/downloads'].find(
+  dir => globSync(dir + '/lr-*.zip').length === 26,
+)
+if (archiveDir) {
+  const archives = globSync(archiveDir + '/lr-*.zip')
+  const zipped = await load(archives)
+  assert.deepEqual(await tail(zipped), last)
+  console.log('26 LR ZIPs match the loose file index and the OUT tail probe')
+}
+const external = resolve('data/external/profiles-csv.zip')
+if (existsSync(external)) {
+  const engine = create(),
+    ix = await engine.index([await source(external)])
+  let profiles = 0,
+    singles = 0,
+    nan = 0,
+    min = Infinity
+  for (const g of ix.groups) {
+    const d = await engine.open({ id: g.id })
+    if (d.kind === 'profile') {
+      singles++
+      continue
+    }
+    assert.equal(d.format, 'Profile CSV')
+    profiles += d.rows
+    const height = await engine.layer(d.first, 'height')
+    for (const z of height.data)
+      if (Number.isFinite(z)) min = Math.min(min, z)
+      else nan++
+  }
+  console.log('Billet profiles', profiles, 'single sections', singles, 'empty', nan, 'min Z', min)
+  assert.equal(profiles, 6383)
+  assert.equal(singles, 14)
+  assert.equal(nan, 4056953)
+  close(min, -250.002)
+}

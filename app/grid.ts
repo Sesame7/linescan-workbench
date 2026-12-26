@@ -1,0 +1,401 @@
+import type { Client } from './client.ts'
+import {
+  clamp,
+  message,
+  lineCount,
+  type Dataset,
+  type Options,
+  type Scalar,
+  type Probe,
+  type Location,
+  type Bounds,
+} from './model.ts'
+import { $, canvas, fmt, esc, comma, q, btn } from './ui.ts'
+import { Viewport, gesture, type XY } from './view.ts'
+import { Tiles, readableRange, type Overlays } from './tiles.ts'
+
+export function readout(items: (string | undefined)[]) {
+  const html = items
+    .filter(Boolean)
+    .map(text => '<span>' + text + '</span>')
+    .join('')
+  $('status').classList.toggle('empty-probe', !html)
+  $('probe').innerHTML = html
+}
+export const pair = (label: string, value: string | number, active = true) =>
+  `<em>${esc(label)}</em> <strong${active ? '' : ' class="muted"'}>${esc(String(value))}</strong>`
+export function busy(value = '') {
+  $('working').hidden = !value
+  q('#working span').textContent = value
+}
+export function viewError(value = '') {
+  $('viewError').hidden = !value
+  $('viewError').textContent = value
+}
+type Callbacks = {
+  section: (line: number) => void
+  region: (box: Bounds) => void
+  moved: () => void
+  probe: (p: Probe) => void
+  fault: (reason: string) => void
+}
+export class GridView {
+  private client: Client
+  private requestId = 0
+  private running = false
+  private layer: Scalar | 'compare' | 'passes' = 'image'
+  private panels: { surface: HTMLCanvasElement; channel: Scalar; other?: boolean }[] = []
+  private tiles: Tiles
+  private handlers: Callbacks
+  private observed: ResizeObserver
+  private controller = new AbortController()
+  private probing = false
+  private queued?: Location
+  private hoverRevision = 0
+  private dragging?: 'section' | 'box' | 'pan'
+  private origin?: Location
+  private busySince = 0
+  private workingTimer = 0
+  private stripDelta = 0
+  private lastFrame = 0
+  view: Viewport
+  settings: Options
+  overlays: Overlays = {}
+  tool: 'section' | 'region' | 'none' = 'none'
+
+  constructor(client: Client, ds: Dataset, options: Options, callbacks: Callbacks) {
+    this.view = new Viewport(ds, options)
+    this.settings = options
+    this.client = client
+    this.handlers = callbacks
+    this.tiles = new Tiles(this.view, client, () => this.refresh())
+    this.observed = new ResizeObserver(() => this.refresh())
+    this.observed.observe($('stage'))
+    this.observed.observe(canvas('canvasA'))
+    this.bind()
+  }
+  get ready() {
+    return !this.tiles.remaining && !this.tiles.failure
+  }
+  get failure() {
+    return this.tiles.failure
+  }
+  get ds() {
+    return this.view.ds
+  }
+  get channel(): Scalar {
+    return this.layer === 'image' || this.layer === 'passes' ? 'image' : 'height'
+  }
+  get surfaces() {
+    return this.panels
+  }
+  destroy() {
+    this.hide()
+    this.controller.abort()
+    this.observed.disconnect()
+    this.tiles.close()
+  }
+  hide() {
+    this.running = false
+    this.clearHover()
+    cancelAnimationFrame(this.requestId)
+    this.requestId = 0
+    window.clearTimeout(this.workingTimer)
+    this.busySince = 0
+    busy()
+    $('panels').hidden = true
+    $('overview').hidden = true
+  }
+  show(layer: Scalar | 'compare' | 'passes', initial = false) {
+    this.layer = layer
+    this.running = true
+    const peer = layer === 'passes',
+      compare = layer === 'compare' || peer,
+      image = layer !== 'height'
+    $('panels').hidden = false
+    $('panelB').hidden = !compare
+    $('overview').hidden = !this.ds.streamLines && (this.ds.frames < 2 || this.ds.solo != null)
+    q('.channel', $('panelA')).textContent = peer
+      ? this.ds.presets.toUpperCase()
+      : this.ds.defaults.image?.rgb
+        ? '原图'
+        : '灰度'
+    q('.channel', $('panelA')).hidden = !compare
+    q('.channel', $('panelB')).textContent = peer
+      ? this.ds.other!.toUpperCase() + ' · 配准'
+      : this.ds.paired
+        ? '高度 · R'
+        : '高度'
+    this.panels = [{ surface: canvas('canvasA'), channel: image ? 'image' : 'height' }]
+    if (compare)
+      this.panels.push({ surface: canvas('canvasB'), channel: peer ? 'image' : 'height', other: peer })
+    this.arrange()
+    if (initial) this.view.fit(true)
+    this.refresh()
+  }
+  changed(resetTiles = true) {
+    if (resetTiles) this.tiles.clear()
+    this.view.setAxes(this.settings.scan, this.settings.reverse)
+    this.refresh()
+  }
+  private arrange() {
+    const s = $('stage')
+    const horizontal = this.view.scan
+      ? this.view.lines / this.view.cols
+      : this.view.cols / this.view.lines
+    $('panels').classList.toggle('stacked', horizontal > s.clientWidth / Math.max(1, s.clientHeight))
+    const a = canvas('canvasA')
+    if (this.view.w !== a.clientWidth || this.view.h !== a.clientHeight)
+      this.view.resize(a.clientWidth, a.clientHeight)
+  }
+  refresh() {
+    if (!this.running || this.requestId) return
+    this.requestId = requestAnimationFrame(() => {
+      this.requestId = 0
+      if (!this.running) return
+      this.arrange()
+      this.tiles.draw(this.panels, this.settings, this.overlays, !$('overview').hidden)
+      $('panels').setAttribute('aria-busy', String(this.tiles.remaining > 0))
+      const zoom = this.view.scale * 100
+      $('actual').textContent = fmt(zoom, zoom < 10 ? 1 : 0) + '%'
+      btn('zoomIn').disabled = this.view.scale >= this.view.maximum
+      btn('zoomOut').disabled = this.view.scale <= this.view.minimum * 1.00001
+      const fb = btn('frameButton')
+      fb.hidden = !this.ds.streamLines && (this.ds.frames < 2 || this.ds.solo != null)
+      if (!fb.hidden)
+        fb.textContent =
+          (this.ds.streamLines ? '行 ' : '帧 ') +
+          readableRange(this.view, this.layer === 'height' ? 'height' : 'image', this.settings) +
+          '  ⌄'
+      const frame = this.view.centerFrame.frame
+      if (frame !== this.lastFrame) {
+        this.lastFrame = frame
+        this.handlers.moved()
+      }
+      if (this.tiles.failure) this.handlers.fault(this.tiles.failure)
+      if (this.tiles.remaining) {
+        if (!this.busySince) {
+          this.busySince = performance.now()
+          this.workingTimer = window.setTimeout(() => this.refresh(), 260)
+        }
+        if (performance.now() - this.busySince > 240)
+          busy(this.tiles.remaining === 1 ? '读取中' : '读取中 · ' + this.tiles.remaining)
+      } else if (this.busySince) {
+        window.clearTimeout(this.workingTimer)
+        this.busySince = 0
+        busy()
+      }
+    })
+  }
+  setTool(tool: GridView['tool']) {
+    this.tool = tool
+    this.overlays = {}
+    $('panels').classList.toggle('selecting', tool !== 'none')
+    this.refresh()
+  }
+  go(line: number, col?: number) {
+    this.view.jump(line)
+    if (col != null) {
+      this.view.col = col
+      this.view.constrain()
+    }
+    if (this.tool === 'section') this.select(line)
+    this.clearHover()
+    this.hover({ line, col: col ?? Math.min(this.ds.cols - 1, Math.floor(this.view.col)) })
+    this.refresh()
+  }
+  select(line: number) {
+    const next = clamp(Math.round(line), 0, this.view.lines - 1)
+    this.overlays.line = next
+    this.handlers.section(next)
+    this.refresh()
+  }
+  fit() {
+    this.view.fit()
+    this.clearHover()
+    this.refresh()
+  }
+  zoom(factor: number, anchor?: XY) {
+    this.view.zoomTo(this.view.scale * factor, anchor)
+    this.clearHover()
+    this.refresh()
+  }
+  pan(dx: number, dy: number) {
+    this.view.pan(dx, dy)
+    this.clearHover()
+    this.refresh()
+  }
+  private async inspect() {
+    if (this.probing || !this.queued) return
+    this.probing = true
+    const at = this.queued
+    this.queued = undefined
+    const revision = this.hoverRevision
+    try {
+      const p = await this.client.call('probe', {
+        at,
+        settings: this.settings,
+        other: this.layer === 'passes',
+      })
+      if (revision !== this.hoverRevision || !this.running) return
+      const ds = this.ds
+      const items = [
+        ds.frames > 1 ? pair('帧', p.frame) : undefined,
+        pair('行', p.row),
+        pair('列', p.col),
+        p.image
+          ? pair(
+              p.image.length > 2 ? 'RGB' : '灰度',
+              p.image
+                .slice(0, 3)
+                .map(n => fmt(n))
+                .join(' '),
+            )
+          : undefined,
+        p.value !== undefined && this.settings.offset !== 0
+          ? pair('R 帧/行', p.depthFrame + '/' + p.depthRow)
+          : undefined,
+        p.value !== undefined ? pair(ds.paired ? 'R' : 'Z', fmt(p.value, 4), p.valid) : undefined,
+        p.x != null ? pair('X', fmt(p.x, 4), p.valid) : undefined,
+        p.other
+          ? pair(
+              ds.other!.toUpperCase() + ' 帧/行/列',
+              p.other.value == null ? '—' : '≈ ' + [p.other.frame, p.other.row, p.other.col].join('/'),
+            )
+          : undefined,
+        p.other?.value != null ? pair('灰度', p.other.value) : undefined,
+      ]
+      readout(items)
+      this.handlers.probe(p)
+    } catch (err) {
+      if (this.running && revision === this.hoverRevision) this.handlers.fault(message(err))
+    } finally {
+      this.probing = false
+      if (this.queued) void this.inspect()
+    }
+  }
+  hover(at: Location | undefined) {
+    if (!at) {
+      this.clearHover()
+      return
+    }
+    this.overlays.cursor = at
+    this.queued = at
+    if (!this.probing) void this.inspect()
+    this.refresh()
+  }
+  clearHover() {
+    this.hoverRevision++
+    this.queued = undefined
+    if (this.overlays.cursor) {
+      delete this.overlays.cursor
+      readout([])
+      this.refresh()
+    }
+  }
+  private bind() {
+    const signal = this.controller.signal
+    for (const c of [canvas('canvasA'), canvas('canvasB')]) {
+      gesture(c, signal, {
+        start: (p, e) => {
+          const at = this.view.pixel(p)
+          this.origin = at
+          const dist =
+            this.overlays.line == null || !at
+              ? Infinity
+              : Math.abs(this.overlays.line - at.line) * this.view.scale
+          this.dragging =
+            e.button !== 0 || e.altKey
+              ? 'pan'
+              : this.tool === 'region' && at
+                ? 'box'
+                : this.tool === 'section' && dist < 11
+                  ? 'section'
+                  : 'pan'
+          this.clearHover()
+        },
+        drag: (p, prev) => {
+          const at = this.view.pixel(p, true)!
+          if (this.dragging === 'box' && this.origin) {
+            this.overlays.box = boxFrom(this.origin, at)
+            this.overlays.indications = undefined
+            this.overlays.ranges = undefined
+            this.refresh()
+          } else if (this.dragging === 'section') this.select(at.line)
+          else this.pan(p.x - prev.x, p.y - prev.y)
+        },
+        hover: pt => this.hover(this.view.pixel(pt)),
+        finish: (pt, moved) => {
+          const at = this.view.pixel(pt)
+          if (this.dragging === 'box' && this.origin && moved) {
+            this.overlays.box = boxFrom(this.origin, this.view.pixel(pt, true)!)
+            this.handlers.region(this.overlays.box)
+            this.refresh()
+          } else if (!moved && at) {
+            if (this.tool === 'section') this.select(at.line)
+            this.hover(at)
+          }
+          this.dragging = undefined
+        },
+        leave: () => this.clearHover(),
+        pinch: (ratio, pt, pan) => {
+          this.dragging = 'pan'
+          this.pan(pan.x, pan.y)
+          this.zoom(ratio, pt)
+        },
+        wheel: (d, p, e) => {
+          if (e.shiftKey) this.pan(this.view.scan ? -d : 0, this.view.scan ? 0 : -d)
+          else this.zoom(Math.exp(-clamp(d, -420, 420) * 0.0017), p)
+        },
+      })
+      c.addEventListener(
+        'dblclick',
+        e => {
+          if (this.tool !== 'none') return
+          const pos = { x: e.offsetX, y: e.offsetY }
+          if (this.view.scale > 0.999) this.fit()
+          else this.zoom(1 / this.view.scale, pos)
+        },
+        { signal },
+      )
+    }
+    const strip = canvas('strip')
+    const line = (pt: XY) =>
+      this.view.lines * (this.settings.reverse ? 1 - pt.x / strip.clientWidth : pt.x / strip.clientWidth)
+    const navigate = (at: number) => {
+      const v = this.view
+      if (v.along / v.scale >= v.lines - 0.5) v.jump(at)
+      v.line = at
+      v.constrain()
+      this.clearHover()
+      this.refresh()
+    }
+    gesture(strip, signal, {
+      start: pt => {
+        const p = line(pt),
+          v = this.view
+        this.stripDelta =
+          Math.abs(p - v.line) < Math.min(v.lines * 0.49, v.along / (v.scale * 2)) ? v.line - p : 0
+        if (!this.stripDelta) navigate(p)
+      },
+      drag: pt => navigate(line(pt) + this.stripDelta),
+      wheel: (d, p) => {
+        navigate(line(p))
+        this.zoom(Math.exp(-d * 0.0015))
+      },
+    })
+  }
+}
+function boxFrom(a: Location, b: Location) {
+  return {
+    top: Math.min(a.line, b.line),
+    bottom: Math.max(a.line, b.line) + 1,
+    left: Math.min(a.col, b.col),
+    right: Math.max(a.col, b.col) + 1,
+  }
+}
+export function sizeText(ds: Dataset) {
+  if (ds.kind === 'points') return comma(ds.totalPoints!) + ' 点'
+  const count = lineCount(ds)
+  return comma(ds.cols) + ' × ' + comma(count) + (ds.frames < 2 ? '   ' + ds.format : '')
+}
