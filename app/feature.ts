@@ -6,7 +6,6 @@ import {
   checkedTemplate,
   checkSize,
   describePatch,
-  findMatches,
   limitMatches,
   columnSupport,
   covers,
@@ -14,7 +13,7 @@ import {
 } from './matcher.ts'
 import { checkedBox, readWindow, pace, median, type Progress, type WindowData } from './window.ts'
 
-export const matchLimit = 8_000_000
+import { scanFeatures, scanLimit } from './feature-scan.ts'
 export interface WindowJob {
   settings: Options
   box: Bounds
@@ -45,6 +44,7 @@ export interface FoundPart {
   box: Bounds
   col: number
   line: number
+  gapLines?: number
   dx?: number
   dy?: number
   distance?: number
@@ -83,7 +83,7 @@ export function checkedFeature(ds: Dataset, q: FeatureSpec): FeatureSpec {
   check(q && typeof q === 'object', '缺少部件模板')
   const { channel, local, similarity, height } = q
   available(ds, channel)
-  const box = checkedBox(ds, q.box, matchLimit),
+  const box = checkedBox(ds, q.box, scanLimit),
     model = checkedTemplate(q.model)
   const w = box.right - box.left,
     h = box.bottom - box.top
@@ -197,27 +197,24 @@ export async function locateFeatures(e: Engine, job: FeatureJob, progress?: Prog
   const s = checkedFeature(ds, job.spec),
     box = searchArea(ds, s)
   const tick = pace(progress)
-  const a = await readWindow(e, box, s.channel, settings, { limit: matchLimit, tick, from: 0, to: 0.25 })
-  const support = s.channel === 'height' && s.spread ? columnSupport(a) : undefined
-  const { found, best, alternate, positions, truncated, supported, textured } = await findMatches(
-    a,
-    s.model,
-    s.similarity / 100,
-    s.local,
-    tick,
-    support,
-    s.reverse,
-  )
-  const z =
-    s.height && found.length
-      ? s.channel === 'height'
-        ? a
-        : await readWindow(e, box, 'height', settings, { limit: matchLimit, tick, from: 0.85, to: 0.95 })
-      : undefined
+  const {
+    found,
+    best,
+    alternate,
+    positions,
+    truncated,
+    supported,
+    textured,
+    coverage,
+    spatial,
+    nominal,
+    nominalSpatial,
+    valid,
+    total,
+  } = await scanFeatures(e, s, settings, box, tick)
   const items: FoundPart[] = []
-  const zSupport = z && s.spread ? (support ?? columnSupport(z)) : undefined
   for (const [i, p] of found.entries()) {
-    if ((i & 15) === 0) await tick(0.95 + (0.04 * i) / found.length)
+    await tick(0.88 + (0.12 * i) / found.length)
     const b = atPeak(box, s.model, p)
     const item: FoundPart = {
       box: b,
@@ -231,34 +228,32 @@ export async function locateFeatures(e: Engine, job: FeatureJob, progress?: Prog
       item.distance = Math.hypot(item.dx, item.dy)
       if (s.shift !== null && item.distance > s.shift) item.issue = '偏移超限'
     }
-    if (s.height && z) {
+    if (s.height) {
       const { low, high } = s.height
-      Object.assign(item, elevation(z, b, scale, zSupport))
+      const sample = s.spread
+        ? { ...b, left: Math.max(box.left, b.left - 1), right: Math.min(box.right, b.right + 1) }
+        : b
+      const z = await readWindow(e, sample, 'height', settings, {
+        limit: 1026 * 1024,
+        tick,
+        from: 0.88 + (0.12 * i) / found.length,
+        to: 0.88 + (0.12 * (i + 1)) / found.length,
+      })
+      Object.assign(item, elevation(z, b, scale, s.spread ? columnSupport(z) : undefined))
       if (item.height === undefined) item.issue ??= '高度缺测'
       else if ((low !== null && item.height < low) || (high !== null && item.height > high))
         item.issue ??= '高度超限'
     }
     items.push(item)
   }
-  let nominal = 1,
-    nominalSpatial = 1
-  if (s.local) {
-    let n = 0,
-      covered = 0
-    for (let y = s.box.top; y < s.box.bottom; y++)
-      for (let x = s.box.left; x < s.box.right; x++) {
-        const i = (y - box.top) * a.width + x - box.left
-        if (Number.isFinite(a.data[i])) n++
-        if (support) covered += support[i]
-      }
-    nominal = n / (s.model.width * s.model.height)
-    nominalSpatial = support ? covered / (s.model.width * s.model.height) : nominal
+
+  if (!truncated && items.length > 1) {
+    const ordered = items.slice().sort((a, b) => a.line - b.line || a.col - b.col)
+    for (let i = 1; i < ordered.length; i++) ordered[i].gapLines = ordered[i].line - ordered[i - 1].line
   }
   const ambiguous =
     alternate !== undefined && best !== undefined && best - alternate <= 0.04 + Number.EPSILON
   const expected = s.local ? 1 : s.expected
-  const coverage = a.valid / a.data.length
-  const spatial = support ? support.reduce((n, k) => n + k, 0) / support.length : coverage
   const incomplete =
     truncated ||
     !textured ||
@@ -300,8 +295,8 @@ export async function locateFeatures(e: Engine, job: FeatureJob, progress?: Prog
     ambiguous,
     coverage,
     spatial,
-    valid: a.valid,
-    total: a.data.length,
+    valid,
+    total,
     truncated,
     incomplete,
     ...grade(),

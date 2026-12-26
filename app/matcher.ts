@@ -113,9 +113,39 @@ export const atPeak = (box: Bounds, t: Template, p: Peak): Bounds => ({
   bottom: box.top + p.y + t.height,
 })
 
+// For a positive correlation r, fitting the template to the measured block
+// means by least squares leaves (1-r²) times the template's centred energy.
+// A fit on a subset lower-bounds that residual. Reject only if even this
+// bound exceeds the budget for both the threshold and an existing best hit.
+function rejectionBound(pattern: Float64Array, n: number, energy: number, minimum: number) {
+  if (minimum < 0.65 || n < 24) return
+  const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => pattern[a] - pattern[b])
+  const selected: number[] = []
+  let total = 0,
+    squares = 0
+  const budget = energy * (1 - minimum ** 2)
+  for (let i = 0; i < Math.floor(n / 4); i++) {
+    for (const j of [order[i], order[n - 1 - i]]) {
+      selected.push(j)
+      total += pattern[j]
+      squares += pattern[j] ** 2
+    }
+    const variance = squares - total ** 2 / selected.length
+    if (selected.length >= 6 && variance > budget + 0.08 * energy)
+      return { ids: Int32Array.from(selected), mean: total / selected.length, slack: variance - budget }
+  }
+}
+
 // Every possible integer origin is evaluated. Integral images avoid dependence
 // on template area and screen zoom. Validity fractions are measured per cell.
-async function scores(a: WindowData, t: Template, tick: Pace, support?: Uint8Array, reverse = false) {
+async function scores(
+  a: WindowData,
+  t: Template,
+  tick: Pace,
+  minimum: number,
+  support?: Uint8Array,
+  reverse = false,
+) {
   const { width: w, height: h, data } = a
   const nx = w - t.width + 1,
     ny = h - t.height + 1
@@ -125,6 +155,8 @@ async function scores(a: WindowData, t: Template, tick: Pace, support?: Uint8Arr
   const valid = a.valid === data.length ? undefined : new Uint32Array(sum.length)
   const nearby = valid && support ? new Uint32Array(sum.length) : undefined
   const ref = data.find(Number.isFinite) ?? 0
+  let exact = true,
+    range = 0
   for (let y = 0; y < h; y++) {
     if ((y & 127) === 0) await tick(0.25 + (0.08 * y) / h)
     let total = 0,
@@ -133,6 +165,8 @@ async function scores(a: WindowData, t: Template, tick: Pace, support?: Uint8Arr
     for (let x = 0, k = y * w, j = (y + 1) * stride + 1; x < w; x++, k++, j++) {
       const v = data[k]
       if (Number.isFinite(v)) {
+        if (exact) exact = Number.isInteger(v) && Math.abs(v) <= 65535
+        range = Math.max(range, Math.abs(v - ref))
         total += v - ref
         n++
       }
@@ -173,13 +207,43 @@ async function scores(a: WindowData, t: Template, tick: Pace, support?: Uint8Arr
       pattern[cells++] = v
     }
   const map = new Int32Array(nx * ny).fill(-precision - 1)
-  let supported = 0,
-    textured = 0,
-    best = -Infinity
+  const flat = -precision - 2
   const minCells = Math.ceil(0.9 * cells)
+  // Restrict the shortcut to exact integer prefix sums and well-conditioned
+  // windows. Flat, masked and low-contrast cases use the full test below.
+  const bound =
+    exact && !valid ? rejectionBound(pattern, cells, tss - (ts * ts) / cells, minimum) : undefined
+  const safe = range * range * cells * 1e-5
+  const minBlock = Math.floor(t.width / grid(t.width)) * Math.floor(t.height / grid(t.height))
+  const noise = exact ? 0 : cells * ((Number.EPSILON * 16 * range * data.length) / minBlock) ** 2
   for (let y = 0; y < ny; y++)
     for (let x = 0, index = y * nx, origin = y * stride; x < nx; x++, index++, origin++) {
       if ((index & 8191) === 0) await tick(0.33 + (0.47 * index) / map.length)
+      if (bound) {
+        let sx = 0,
+          sxx = 0,
+          cross = 0
+        const { ids, mean, slack } = bound
+        for (let i = 0; i < ids.length; i++) {
+          const j = ids[i]
+          const v =
+            (sum[origin + br[j]] - sum[origin + bl[j]] - (sum[origin + tr[j]] - sum[origin + tl[j]])) *
+            inv[j]
+          sx += v
+          sxx += v * v
+          cross += v * pattern[j]
+        }
+        const vv = sxx - (sx * sx) / ids.length
+        const cov = Math.max(0, cross - sx * mean)
+        if (vv > safe && cov * cov < vv * slack) {
+          map[index] = -precision
+          continue
+        }
+      }
+      // A single outlier in another part of a tile must not set the offset
+      // for a low-contrast patch. Centre each sum before dividing by area.
+      const first = data[y * w + x]
+      const offset = Number.isFinite(first) ? first - ref : 0
       let st = 0,
         s = 0,
         ss = 0,
@@ -192,7 +256,8 @@ async function scores(a: WindowData, t: Template, tick: Pace, support?: Uint8Arr
           c = origin + bl[j],
           d = origin + br[j]
         const tv = pattern[j]
-        let k = inv[j]
+        let k = inv[j],
+          samples = size[j]
         if (valid) {
           const count = valid[d] - valid[c] - (valid[b] - valid[a])
           const spatial = nearby ? nearby[d] - nearby[c] - (nearby[b] - nearby[a]) : count
@@ -203,24 +268,104 @@ async function scores(a: WindowData, t: Template, tick: Pace, support?: Uint8Arr
             continue
           }
           k = 1 / count
+          samples = count
         }
-        const v = (sum[d] - sum[c] - (sum[b] - sum[a])) * k
+        const v = (sum[d] - sum[c] - (sum[b] - sum[a]) - offset * samples) * k
         s += v
         ss += v * v
         st += tv * v
       }
       if (n < minCells) continue
-      supported++
+      map[index] = flat
       const v = ss - (s * s) / n,
         q = uu - (u * u) / n
-      if (!(v > Number.EPSILON * 512 * ss && q > 0)) continue
+      if (!(v > noise + Number.EPSILON * 512 * ss && q > 0)) continue
       const r = (st - (s * u) / n) / Math.sqrt(v) / Math.sqrt(q)
       check(Number.isFinite(r), '相似度无法计算')
       map[index] = Math.round(precision * clamp(r, -1, 1))
-      best = Math.max(best, map[index])
-      textured++
     }
-  return { nx, ny, map, supported, textured, best: textured ? best / precision : undefined }
+  return { nx, ny, map, flat }
+}
+
+const maxPeaks = 8192
+
+/** Collect maxima from disjoint origin ranges, including their neighbours.
+ * Suppression is deliberately global: two nearby peaks on opposite sides of
+ * a tile boundary must compete as if the scan were a single image. */
+export class PeakSearch {
+  private model: Template
+  private local: boolean
+  private threshold: number
+  private reverse: boolean
+  private peaks: Peak[] = []
+  private truncated = false
+  private supported = 0
+  private textured = 0
+  private positions = 0
+  private best = -Infinity
+  constructor(t: Template, threshold: number, local: boolean, reverse = false) {
+    this.model = t
+    this.threshold = threshold
+    this.local = local
+    this.reverse = reverse
+  }
+  async add(a: WindowData, tick: Pace, support?: Uint8Array, core?: Bounds, dx = 0, dy = 0) {
+    const floor = this.local ? this.threshold - 0.04 - Number.EPSILON : this.threshold
+    const minimum = Math.min(floor, this.best / precision) - 2 / precision
+    const { map, nx, ny, flat } = await scores(a, this.model, tick, minimum, support, this.reverse)
+    const { left = 0, top = 0, right = nx, bottom = ny } = core ?? {}
+    const peaks = this.peaks
+    this.positions += (right - left) * (bottom - top)
+    for (let y = top; y < bottom; y++) {
+      if ((y & 63) === 0) await tick(0.8 + (0.05 * y) / ny)
+      for (let x = left, k = y * nx + left; x < right; x++, k++) {
+        const s = map[k]
+        if (s === -precision - 1) continue
+        this.supported++
+        if (s === flat) continue
+        this.textured++
+        this.best = Math.max(this.best, s)
+        if (s / precision < floor) continue
+        let peak = true
+        for (let j = Math.max(0, y - 1); j <= Math.min(ny - 1, y + 1) && peak; j++)
+          for (let i = j * nx + Math.max(0, x - 1); i <= j * nx + Math.min(nx - 1, x + 1); i++)
+            if (map[i] > s || (i < k && map[i] === s)) {
+              peak = false
+              break
+            }
+        if (!peak) continue
+        peaks.push({ x: x + dx, y: y + dy, score: s / precision })
+        if (peaks.length === maxPeaks * 2) {
+          peaks.sort(byScore)
+          peaks.length = maxPeaks
+          this.truncated = true
+        }
+      }
+    }
+  }
+  finish() {
+    const { model: t, threshold, local, peaks, supported, textured, positions } = this
+    let truncated = this.truncated
+    peaks.sort(byScore)
+    const found: Peak[] = []
+    let alternate: number | undefined
+    for (const p of peaks) {
+      if (found.some(q => 2 * Math.abs(q.x - p.x) < t.width && 2 * Math.abs(q.y - p.y) < t.height))
+        continue
+      if (local && found.length) {
+        alternate = p.score
+        break
+      }
+      if (p.score < threshold) break
+      if (found.length === limitMatches) {
+        truncated = true
+        break
+      }
+      found.push(p)
+    }
+    const best = textured ? this.best / precision : undefined
+    return { found, best, alternate, truncated, supported, textured, positions }
+  }
 }
 
 export async function findMatches(
@@ -232,49 +377,7 @@ export async function findMatches(
   support?: Uint8Array,
   reverse = false,
 ) {
-  const { map, nx, ny, supported, textured, best } = await scores(a, t, tick, support, reverse)
-  const peaks: Peak[] = []
-  const floor = local ? threshold - 0.04 - Number.EPSILON : threshold
-  const maxPeaks = 8192
-  let truncated = false
-  for (let k = 0; k < map.length; k++) {
-    if ((k & 65535) === 0) await tick(0.8 + (0.05 * k) / map.length)
-    const s = map[k]
-    if (s / precision < floor) continue
-    const x = k % nx,
-      y = Math.floor(k / nx)
-    let peak = true
-    for (let j = Math.max(0, y - 1); j <= Math.min(ny - 1, y + 1) && peak; j++)
-      for (let i = j * nx + Math.max(0, x - 1); i <= j * nx + Math.min(nx - 1, x + 1); i++) {
-        if (map[i] > s || (i < k && map[i] === s)) {
-          peak = false
-          break
-        }
-      }
-    if (!peak) continue
-    peaks.push({ x, y, score: s / precision })
-    if (peaks.length === maxPeaks * 2) {
-      peaks.sort(byScore)
-      peaks.length = maxPeaks
-      truncated = true
-    }
-  }
-  peaks.sort(byScore)
-  const found: Peak[] = []
-  let alternate: number | undefined
-  for (const p of peaks) {
-    if (found.some(q => 2 * Math.abs(q.x - p.x) < t.width && 2 * Math.abs(q.y - p.y) < t.height))
-      continue
-    if (local && found.length) {
-      alternate = p.score
-      break
-    }
-    if (p.score < threshold) break
-    if (found.length === limitMatches) {
-      truncated = true
-      break
-    }
-    found.push(p)
-  }
-  return { found, best, alternate, truncated, supported, textured, positions: nx * ny }
+  const search = new PeakSearch(t, threshold, local, reverse)
+  await search.add(a, tick, support)
+  return search.finish()
 }

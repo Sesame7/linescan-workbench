@@ -10,11 +10,11 @@ export const options = (map: Record<string, string>) =>
   Object.entries(map)
     .map(([v, label]) => `<option value="${v}">${label}</option>`)
     .join('')
-export function boxFields(ds: Dataset, box: Bounds) {
+export function boxFields(ds: Dataset, box: Bounds, along = false) {
   const pair = (text: string, first: string, last: string, a: number, b: number, max: number) =>
     `<div class="sGroup"><span>${text}</span><div class="sPair">${numeric('roi' + first, '起始' + text, a, 'min="0" max="' + (max - 1) + '"')}<span>–</span>${numeric('roi' + last, '终止' + text, b - 1, 'min="0" max="' + (max - 1) + '"')}</div></div>`
   return `${pair('列', 'Left', 'Right', box.left, box.right, ds.cols)}${pair('扫描行', 'Top', 'Bottom', box.top, box.bottom, lineCount(ds))}
-  <div class="sRange"><span id="roiArea"></span><button id="roiView" type="button">可见</button><button id="roiAll" type="button">全部</button></div>`
+  <div class="sRange"><span id="roiArea"></span><button id="roiView" type="button">可见</button>${along ? '<button id="roiAlong" type="button" title="保留选中的列，沿扫描方向取全长">全长</button>' : ''}<button id="roiAll" type="button">全部</button></div>`
 }
 export function bindBox(ds: Dataset, visible: () => Bounds, change: (b: Bounds) => void) {
   const keys = ['Left', 'Top', 'Right', 'Bottom']
@@ -44,6 +44,8 @@ export function bindBox(ds: Dataset, visible: () => Bounds, change: (b: Bounds) 
   }
   for (const k of keys) input('roi' + k).oninput = update
   $('roiAll').onclick = () => set({ left: 0, top: 0, right: ds.cols, bottom: lineCount(ds) })
+  const along = $('roiAlong')
+  if (along) along.onclick = () => set({ ...read(), top: 0, bottom: lineCount(ds) })
   $('roiView').onclick = () => set(visible())
   update()
   return { set, read }

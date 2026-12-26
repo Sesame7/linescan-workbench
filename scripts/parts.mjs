@@ -4,7 +4,7 @@ import { Engine } from '../app/data.ts'
 import { Registration } from '../app/register.ts'
 import { makePlan } from '../app/plan.ts'
 import { inspectSurface, defaultSurface, surfaceStatus } from '../app/surface.ts'
-import { groupLabel } from '../app/model.ts'
+import { groupLabel, lineCount } from '../app/model.ts'
 import { evaluate } from '../app/batch.ts'
 import { learnFeature, locateFeatures } from '../app/feature.ts'
 import { suiteOf, toJSON } from '../app/suite.ts'
@@ -76,9 +76,71 @@ if (process.argv.includes('--sample')) {
   const src = await engine.open({ id: 0 })
   assert.equal(src.presets, 'out')
   const template = await learnFeature(engine, { settings: src.defaults, channel, box: at(targets[0]) })
+  // Only these two OUT footprints supply the models for both passes.
+  const caps = await Promise.all(
+    [9840, 19024].map(line =>
+      learnFeature(engine, {
+        settings: src.defaults,
+        channel,
+        box: { left: 1800, right: 2520, top: line - 360, bottom: line + 360 },
+      }),
+    ),
+  )
   for (const group of groups) {
     const source = await engine.open({ id: group.id })
     const reverse = source.presets === 'in'
+    const axles = []
+    // Reference positions and R medians checked against the original X/R TIFFs.
+    const expected = reverse
+      ? [
+          [
+            [2161, 85782, -31.512817],
+            [2159, 9630, -32.782959],
+          ],
+          [
+            [2161, 76351, -63.598511],
+            [2161, 18648, -63.670532],
+          ],
+        ]
+      : [
+          [
+            [2160, 9840, -31.483276],
+            [2157, 85589, -31.429688],
+          ],
+          [
+            [2160, 19024, -64.313477],
+            [2160, 76391, -63.441528],
+          ],
+        ]
+    for (const [index, model] of caps.entries()) {
+      const s = {
+        model,
+        channel,
+        box: { left: 1740, right: 2580, top: 0, bottom: lineCount(source) },
+        reverse,
+        spread: true,
+        local: false,
+        radius: 0,
+        shift: null,
+        similarity: 84,
+        expected: 2,
+        height,
+      }
+      const result = await locateFeatures(engine, { settings: source.defaults, scale: {}, spec: s })
+      assert.equal(result.positions, 11522951)
+      assert.equal(result.status, 'ok')
+      for (const [i, p] of result.items.entries()) {
+        const [col, line, z] = expected[index][i]
+        assert.equal(p.line, line)
+        assert.equal(p.col, col)
+        assert.ok(Math.abs(p.height - z) < 0.000001)
+        if (i === Number(!reverse))
+          assert.equal(p.gapLines, Math.abs(expected[index][0][1] - expected[index][1][1]))
+        console.log(source.presets, index ? 'light' : 'dark', col, line, p.score, p.height)
+      }
+      axles.push({ name: index ? '浅色端盖' : '深色端盖', plan: plan(source, s) })
+    }
+    await save('axle-' + source.presets, suiteOf('轴箱区域 · ' + source.presets.toUpperCase(), axles))
     const tasks = []
     for (const [index, b] of targets.entries()) {
       const box = at(reverse ? reg.map('out', b.line, b.col) : b)

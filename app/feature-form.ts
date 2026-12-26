@@ -2,7 +2,8 @@ import { $, btn, input, esc } from './ui.ts'
 import { clamp, lineCount, check, type Bounds, type Scalar } from './model.ts'
 import { areaSize } from './window.ts'
 import { bindBox, boxFields, field, numeric, select } from './box-fields.ts'
-import { checkedFeature, heightUnit, matchLimit, type FeatureSpec } from './feature.ts'
+import { checkedFeature, heightUnit, type FeatureSpec } from './feature.ts'
+import { suggestedArea } from './feature-scan.ts'
 import { checkSize, type Template } from './matcher.ts'
 import type { Workspace } from './workspace.ts'
 
@@ -34,7 +35,7 @@ const signal = (v: Scalar) => (v === 'image' ? '灰度' : '高度')
 export function suggestArea(ws: Workspace, b: Bounds) {
   const { ds } = ws
   const entire = { left: 0, top: 0, right: ds.cols, bottom: lineCount(ds) }
-  if (areaSize(entire) <= matchLimit) return entire
+  if (areaSize(entire) <= suggestedArea) return entire
   const v = ws.grid!.view.area
   const area = {
     left: Math.min(v.left, b.left),
@@ -42,7 +43,7 @@ export function suggestArea(ws: Workspace, b: Bounds) {
     top: Math.min(v.top, b.top),
     bottom: Math.max(v.bottom, b.bottom),
   }
-  if (areaSize(area) <= matchLimit) return area
+  if (areaSize(area) <= suggestedArea) return area
   const pad = 512
   return {
     left: Math.max(0, b.left - pad),
@@ -123,7 +124,7 @@ export function featureForm(
    <div class="sBlock">
     <div class="featureHeader"><canvas id="fPreview" aria-label="模板特征"></canvas><strong>${modelLabel}</strong><button type="button" id="fNew">重选模板</button></div>
     ${field('检索方式', '<select id="fMode"><option value="area">区域查找</option><option value="local">预定位置</option></select>')}
-    <div id="fArea" class="sBlock">${boxFields(ds, area)}</div>
+    <div id="fArea" class="sBlock">${boxFields(ds, area, lineCount(ds) * ds.cols > suggestedArea)}</div>
     <div id="fLocal" class="sChecks">
      <label>中心列${numeric('fCol', '中心列', foot.left + Math.floor(m.width / 2))}</label>
      <label>中心行${numeric('fLine', '中心行', foot.top + Math.floor(m.height / 2))}</label>

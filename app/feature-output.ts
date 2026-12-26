@@ -63,6 +63,9 @@ export function featureCSV(ds: Dataset, job: FeatureJob, result: PartsFound) {
       'offset_height_lines',
       'z_mm',
       'workbench_version',
+      'from_previous_lines',
+      'pitch_mm_per_line',
+      'from_previous_mm',
     ]),
   ]
   for (let i = 0; i < Math.max(1, items.length); i++) {
@@ -127,6 +130,9 @@ export function featureCSV(ds: Dataset, job: FeatureJob, result: PartsFound) {
         settings.offset,
         scale.z,
         version,
+        p?.gapLines,
+        scale.pitch,
+        p?.gapLines !== undefined && scale.pitch ? p.gapLines * scale.pitch : undefined,
       ]),
     )
   }

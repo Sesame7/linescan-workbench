@@ -620,6 +620,10 @@
 #surfaceForm .sRange {
   padding-left: 76px;
 }
+#surfaceForm #fArea .sRange {
+  padding-left: 0;
+  flex-wrap: wrap;
+}
 #surfaceForm input[type='checkbox'] {
   width: auto;
   margin-top: 0;

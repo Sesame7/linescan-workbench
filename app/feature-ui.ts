@@ -296,6 +296,7 @@ export class FeaturePanel {
         const pos = recordAt(ws.ds, p.line, s.channel === 'height' ? job.settings.offset : 0)
         at.innerHTML = `<strong>帧 ${pos.frame} · 行 ${pos.row}</strong><span>列 ${p.col}</span>
         ${p.distance !== undefined ? `<span>Δ 列 ${description(p.dx!)} · 行 ${description(p.dy!)}</span><span>${fmt(p.distance, 3)} px</span>` : ''}
+        ${p.gapLines !== undefined ? `<span>距前一处</span><span>${p.gapLines} 行${job.scale.pitch ? ' · ' + fmt(job.scale.pitch * p.gapLines, 4) + ' mm' : ''}</span>` : ''}
         ${s.height ? `<span>中心高差</span><span>${height(p.height)}</span><span>高度实测 ${pct(p.coverage)}</span><span>${s.spread ? '覆盖 ' + pct(p.spatial) : ''}</span>` : ''}`
       }
       if (zoom) {

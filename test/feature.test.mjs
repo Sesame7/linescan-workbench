@@ -69,6 +69,14 @@ test('full area count, evidence rows, source frame lag and calibrated height', a
     [107, 674, 287],
   )
   assert.ok(csv.every(x => x.height_unit === 'mm' && +x.center_minus_rim === -1.8))
+  assert.deepEqual(
+    csv.map(x => x.from_previous_lines),
+    ['', '387', '180'],
+  )
+  assert.deepEqual(
+    csv.map(x => x.from_previous_mm),
+    ['', '38.7', '18'],
+  )
   job.settings = { ...job.settings, offset: 25 }
   const rows = csvRows(await featureCSV(ds, job, await locateFeatures(e, job)).text())
   assert.equal(+rows[0].source_row, 107)
@@ -76,6 +84,8 @@ test('full area count, evidence rows, source frame lag and calibrated height', a
   assert.equal(+rows[0].height_frame, +rows[0].source_frame + 1)
   delete spec.height
   job.scale = {}
+  const uncalibrated = csvRows(await featureCSV(ds, job, await locateFeatures(e, job)).text())
+  assert.ok(uncalibrated.every(x => x.from_previous_mm === '' && x.pitch_mm_per_line === ''))
   spec.expected = 2
   assert.equal((await locateFeatures(e, job)).title, '数量偏多')
   spec.expected = 4
