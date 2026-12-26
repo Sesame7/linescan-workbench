@@ -134,6 +134,23 @@ export function readSection(
     if (axis) axis[i] = x ? channelAt(x, k) : (r.axis?.[col] ?? NaN)
   }
 }
+function rasterBytes(r: Raster) {
+  const parts = [
+    r.axis,
+    r.mask,
+    r.absent,
+    r.flat?.raw,
+    r.flat?.rawFlags,
+    r.flat?.bias,
+    r.flat?.gain,
+    ...Object.values(r.acquisition ?? {}),
+  ]
+  return (
+    r.data.buffer.byteLength +
+    (r.transect ? r.width * 24 : 0) +
+    parts.reduce((n, a) => n + (a?.byteLength ?? 0), 0)
+  )
+}
 export class Engine {
   private reference = false
   private strip = false
@@ -191,7 +208,7 @@ export class Engine {
     this.gauge = gauge
     if (reference) items = referenceFiles()
     if (gauge) items = [gaugeFile()]
-    this.rasters.clear()
+    this.resetCache()
     this.points = undefined
     if (demo) {
       const result = example()
@@ -222,30 +239,29 @@ export class Engine {
     const actual = await sha256(await img.read())
     return hash === actual && (direction === 'out' || direction === 'in') ? direction : ''
   }
+  private loading = new Map<string, Promise<Decoded>>()
+  private resetCache() {
+    this.loading.clear()
+    this.rasters.clear()
+  }
   private async get(file: RecordFile): Promise<Decoded> {
     if (this.demo) return this.demo[file.key]
-    const cacheKey = this.mode + ':' + file.key
-    const hit = this.rasters.get(cacheKey)
+    const key = this.mode + ':' + file.key
+    const hit = this.rasters.get(key) ?? this.loading.get(key)
     if (hit) return hit
-    const result = await decode(file, this.mode, this.raw)
-    if (result.kind === 'raster')
-      this.rasters.set(
-        cacheKey,
-        result,
-        result.data.buffer.byteLength +
-          (result.axis?.byteLength || 0) +
-          (result.mask?.byteLength ?? 0) +
-          (result.absent?.byteLength ?? 0) +
-          (result.flat
-            ? result.flat.raw.byteLength +
-              result.flat.rawFlags.byteLength +
-              result.flat.bias.byteLength +
-              result.flat.gain.byteLength
-            : 0) +
-          (result.transect ? result.width * 24 : 0) +
-          Object.values(result.acquisition ?? {}).reduce((n, a) => n + (a?.byteLength ?? 0), 0),
-      )
-    return result
+    // Rendering and a long-running check may need the same frame at once.
+    // Unsuccessful reads are retryable. A late result from another source
+    // must never replace the currently active cached frame.
+    const task = decode(file, this.mode, this.raw)
+    this.loading.set(key, task)
+    try {
+      const value = await task
+      if (this.loading.get(key) === task && value.kind === 'raster')
+        this.rasters.set(key, value, rasterBytes(value))
+      return value
+    } finally {
+      if (this.loading.get(key) === task) this.loading.delete(key)
+    }
   }
   async open({
     id,
@@ -266,7 +282,7 @@ export class Engine {
     }
     this.mode = mode
     this.raw = raw
-    this.rasters.clear()
+    this.resetCache()
     this.other.clear()
     this.warp = undefined
     const issues = [...entry.info.issues]

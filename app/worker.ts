@@ -215,7 +215,25 @@ self.onmessage = ({ data }: { data: RequestMessage | { cancel: number } | { acce
   // An inspection retains its own Engine reference and yields regularly. Do not queue
   // interaction or a new selection behind a long read of the previous recording.
   if (
-    ['inspect', 'plane', 'process', 'sweep', 'refine', 'surface', 'batch', 'align'].includes(data.kind)
+    [
+      'inspect',
+      'plane',
+      'process',
+      'sweep',
+      'refine',
+      'surface',
+      'batch',
+      'align',
+      'flat',
+      'masks',
+      'extract',
+      'timing',
+      'learnFeature',
+      'locateFeatures',
+      'slice',
+      'transect',
+      'evidence',
+    ].includes(data.kind)
   )
     void pending.then(run)
   else pending = pending.then(run)
