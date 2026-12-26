@@ -1,0 +1,151 @@
+import { readSection, type Engine } from './data.ts'
+import { sourceAt, message, type Raster, type Section } from './model.ts'
+import { measuredAxis, sectionMeasure } from './profile-tools.ts'
+import { checkSpec, fieldsFor, profileInfo, type Series, type SweepJob } from './series.ts'
+
+/** Evaluate one source row at a time. Buffers are bounded by the width of the
+ * measurement and the output length. No tiles, display pitches or cloud samples. */
+export async function sweep(
+  engine: Engine,
+  { spec, settings, scale }: SweepJob,
+  progress?: (done: number, total: number) => void,
+): Promise<Series> {
+  const ds = engine.active
+  checkSpec(ds, spec)
+  const { tool, channel, start, end } = spec
+  const { measured, numeric, name } = profileInfo(ds, channel)
+  const fields = fieldsFor(ds, channel, tool, scale)
+  const n = end - start
+  const left = Math.min(...spec.pins),
+    width = Math.max(...spec.pins) - left + 1
+  const pins = spec.pins.map(k => k - left)
+  const section: Section = {
+    line: start,
+    channel,
+    values: new Float64Array(width),
+    valid: new Uint8Array(width),
+    x: measured ? new Float64Array(width) : undefined,
+  }
+  const coverage = new Float64Array(n),
+    failure = new Uint8Array(n)
+  const values = fields.map(() => new Float64Array(n).fill(NaN))
+  const reasons = ['', '无法可靠测量']
+  const reason = (s: string) => {
+    const k = reasons.indexOf(s)
+    return k >= 0 ? k : reasons.length >= 256 ? 1 : reasons.push(s) - 1
+  }
+  const { valid } = section
+  const percent = (a: number, b: number) => {
+    let count = 0
+    for (let i = Math.min(a, b); i <= Math.max(a, b); i++) count += valid[i]
+    return (100 * count) / (Math.abs(a - b) + 1)
+  }
+  const [a, b, c, d] = pins
+  const factor = numeric ? (scale.z ?? 1) : 1
+  const band = (i: number) => {
+    let min = Infinity,
+      max = -Infinity,
+      mean = 0,
+      m2 = 0,
+      count = 0
+    for (let k = 0; k < width; k++)
+      if (valid[k]) {
+        const v = section.values[k] * factor
+        min = Math.min(min, v)
+        max = Math.max(max, v)
+        const delta = v - mean
+        mean += delta / ++count
+        m2 += delta * (v - mean)
+      }
+    coverage[i] = (100 * count) / width
+    if (!count) {
+      failure[i] = reason('无有效点')
+      return
+    }
+    values[0][i] = mean
+    values[1][i] = max - min
+    values[2][i] = min
+    values[3][i] = max
+    values[4][i] = Math.sqrt(Math.max(0, m2 / count))
+  }
+  function evaluate(i: number) {
+    if (tool === 'band') return band(i)
+    coverage[i] =
+      tool === 'step'
+        ? Math.min(percent(a, b), percent(c, d))
+        : tool === 'difference'
+          ? (valid[a] + valid[b]) * 50
+          : percent(a, b)
+    if (!coverage[i]) {
+      failure[i] = reason('无有效点')
+      return
+    }
+    if (pins.some(k => !valid[k])) {
+      failure[i] = reason('测点无效')
+      return
+    }
+    // Never mix pixel widths with measured X, even if a single interactive
+    // profile could be shown using a fallback column axis.
+    const folded =
+      measured && (tool === 'groove' || tool === 'extrema') && !measuredAxis(tool, section, pins)
+    if (folded && tool === 'groove') {
+      failure[i] = reason('X 坐标不单调')
+      return
+    }
+    const result = sectionMeasure(tool, section, pins, scale, name, numeric, settings.step, false)
+    for (let k = 0; k < fields.length; k++) {
+      if (folded && fields[k].id === 'spacing') continue
+      if (
+        k > 0 &&
+        (tool === 'arc' || tool === 'profileLine') &&
+        result.readings.find(v => v.name === '有效点')!.value <= (tool === 'arc' ? 3 : 2)
+      )
+        continue
+      if (result.readings[k].unit === fields[k].unit) values[k][i] = result.readings[k].value
+    }
+  }
+  progress?.(0, n)
+  let last = performance.now()
+  const pause = async (done: number) => {
+    await new Promise<void>(resolve => setTimeout(resolve, 0))
+    progress?.(done, n)
+    last = performance.now()
+  }
+  let line = start
+  while (line < end) {
+    const { frame, row } = sourceAt(ds, line, channel === 'height' ? settings.offset : 0)
+    const stop = Math.min(end, line + ds.rows - row)
+    let r: Raster | undefined,
+      x: Raster | undefined,
+      error = ''
+    try {
+      r = await engine.layer(frame, channel)
+      if (!r) error = '缺帧'
+      else if (channel === 'height' && ds.paired) {
+        x = await engine.layer(frame, 'x')
+        if (!x) error = '缺少 X'
+      } else if (measured && !r.axis) error = '缺少 X'
+    } catch {
+      error = '读取失败'
+    }
+    if (!r || error) {
+      failure.fill(reason(error), line - start, stop - start)
+      line = stop
+    } else {
+      for (let k = row; line < stop; k++, line++) {
+        section.line = line
+        readSection(ds, settings, r, x, k, left, section)
+        const i = line - start
+        try {
+          evaluate(i)
+        } catch (e) {
+          failure[i] = reason(message(e))
+        }
+        if (performance.now() - last > 36) await pause(i + 1)
+      }
+    }
+    if (performance.now() - last > 36) await pause(line - start)
+  }
+  progress?.(n, n)
+  return { spec, fields, values, coverage, failure, reasons }
+}

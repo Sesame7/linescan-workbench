@@ -2,8 +2,14 @@ import { $, input, btn, fmt, comma, esc, bytes } from './ui.ts'
 import { dimensions, type Layout } from './raw.ts'
 import { canceled } from './client.ts'
 import { message, type Group } from './model.ts'
+import { rawLayout, planText } from './plan.ts'
 
-export function rawDialog(group: Group, signal: AbortSignal, initial?: Layout) {
+export function rawDialog(
+  group: Group,
+  signal: AbortSignal,
+  initial?: Layout,
+  usePlan?: (text: string) => void,
+) {
   const dlg = $<HTMLDialogElement>('rawDialog')
   const size = group.rawBytes!
   dlg.innerHTML = `<div class="drawerHead"><strong>读取 RAW</strong><span>${bytes(size)}</span></div>
@@ -18,7 +24,8 @@ export function rawDialog(group: Group, signal: AbortSignal, initial?: Layout) {
       <label>每行字节数<input type="number" id="rawStride" min="0" placeholder="自动" value="${initial?.stride || ''}"></label>
     </details>
     <output id="rawResult"></output>
-    <div class="pair"><button id="rawCancel">取消</button><button id="rawAccept" class="solid">打开</button></div>
+    <input type="file" accept=".json" id="rawPlanFile" hidden>
+    <div class="pair"><button id="rawLoadPlan">载入方案</button><button id="rawCancel">取消</button><button id="rawAccept" class="solid">打开</button></div>
   </div>`
   const type = $<HTMLSelectElement>('rawType'),
     endian = $<HTMLSelectElement>('rawEndian'),
@@ -48,8 +55,51 @@ export function rawDialog(group: Group, signal: AbortSignal, initial?: Layout) {
       btn('rawAccept').disabled = true
     }
   }
-  dlg.oninput = validate
-  dlg.onchange = validate
+  let plan: string | undefined
+  let revision = 0
+  const resetPlan = () => {
+    revision++
+    plan = undefined
+    $('rawLoadPlan').textContent = '载入方案'
+  }
+  const planFile = input('rawPlanFile')
+  dlg.oninput = dlg.onchange = e => {
+    if (e.target === planFile) return
+    resetPlan()
+    validate()
+  }
+  $('rawLoadPlan').onclick = () => {
+    input('rawPlanFile').value = ''
+    input('rawPlanFile').click()
+  }
+  planFile.onchange = async () => {
+    const file = planFile.files?.[0]
+    planFile.value = ''
+    if (!file) return
+    resetPlan()
+    const current = revision
+    btn('rawAccept').disabled = true
+    try {
+      const text = await planText(file)
+      if (revision !== current || !planFile.isConnected || signal.aborted || !dlg.open) return
+      const q = rawLayout(text, size)
+      input('rawWidth').value = String(q.cols)
+      type.value = q.format
+      mode.value = q.mode
+      endian.value = q.little ? 'le' : 'be'
+      input('rawSkip').value = String(q.skip)
+      input('rawStride').value = q.stride ? String(q.stride) : ''
+      validate()
+      plan = text
+      $('rawLoadPlan').textContent = '更换方案'
+    } catch (e) {
+      if (revision === current && planFile.isConnected && dlg.open) {
+        validate()
+        $('rawResult').textContent = message(e)
+        $('rawResult').classList.add('error')
+      }
+    }
+  }
   validate()
   return new Promise<Layout>((resolve, reject) => {
     const done = () => {
@@ -65,6 +115,11 @@ export function rawDialog(group: Group, signal: AbortSignal, initial?: Layout) {
     dlg.oncancel = cancel
     btn('rawAccept').onclick = () => {
       const options = read()
+      if (plan) {
+        const template = rawLayout(plan, size)
+        if ((Object.keys(options) as (keyof Layout)[]).every(k => template[k] === options[k]))
+          usePlan?.(plan)
+      }
       done()
       resolve(options)
     }

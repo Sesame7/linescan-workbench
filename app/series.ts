@@ -1,0 +1,280 @@
+import { check, lineCount, type Dataset, type Options, type Scalar } from './model.ts'
+import type { ProfileTool } from './profile-tools.ts'
+import type { Scale } from './scale.ts'
+
+export const seriesTools = {
+  band: '区间统计',
+  difference: '两点差',
+  step: '台阶',
+  groove: '半高宽',
+  extrema: '峰谷',
+  profileLine: '拟合直线',
+  arc: '拟合圆弧',
+}
+export type SeriesTool = ProfileTool | 'band'
+/** Source columns inclusive. Scan lines [start,end) in acquisition order, never display order. */
+export interface SweepSpec {
+  tool: SeriesTool
+  channel: Scalar
+  pins: number[]
+  start: number
+  end: number
+}
+export interface SweepJob {
+  spec: SweepSpec
+  settings: Options
+  scale: Scale
+}
+export interface Rule {
+  metric: string
+  low: number | null
+  high: number | null
+  consecutive: number
+  minValid: number
+}
+export interface Field {
+  id: string
+  name: string
+  unit: string
+}
+export interface Series {
+  spec: SweepSpec
+  fields: Field[]
+  values: Float64Array[]
+  coverage: Float64Array
+  /** Zero means the algorithm succeeded. Missing data are never replaced or interpolated. */
+  failure: Uint8Array
+  reasons: string[]
+}
+export const MAX_LINES = 2_000_000
+export function profileInfo(ds: Dataset, channel: Scalar) {
+  const measured = channel === 'height' && (ds.axis || ds.paired)
+  const kind = ds.ordinate ?? (channel === 'image' ? 'gray' : ds.paired ? 'range' : 'z')
+  const numeric = kind === 'range' || kind === 'z'
+  const name = { gray: '灰度', range: 'R', z: 'Z', coverage: '有效率 (%)', mean: '均值' }[kind]
+  return { name, numeric, measured }
+}
+export function fieldsFor(ds: Dataset, channel: Scalar, tool: SeriesTool, scale: Scale): Field[] {
+  const { name, numeric, measured } = profileInfo(ds, channel)
+  const xs = measured ? scale.x : scale.column
+  const zs = numeric && scale.z
+  const xu = xs ? 'mm' : measured ? '原始单位' : 'px'
+  const zu = zs
+    ? 'mm'
+    : numeric
+      ? '原始单位'
+      : name === '灰度'
+        ? ''
+        : name === '有效率 (%)'
+          ? '百分点'
+          : name
+  const unit = xs && zs ? 'mm' : measured ? '原始单位' : '相对单位'
+  const f = (id: string, title: string, u = zu) => ({ id, name: title, unit: u })
+  switch (tool) {
+    case 'band':
+      return [
+        f('mean', '均值'),
+        f('range', '峰谷差'),
+        f('min', '最小值'),
+        f('max', '最大值'),
+        f('std', '标准差'),
+      ]
+    case 'difference':
+      return [
+        f('dx', measured ? 'ΔX' : '横向差', xu),
+        f('delta', 'Δ' + name),
+        ...(numeric && xu === zu ? [f('distance', '距离', xu)] : []),
+      ]
+    case 'step':
+      return [f('step', numeric ? '台阶 Δ' + name : '均值差'), f('a', '平台 A'), f('b', '平台 B')]
+    case 'groove':
+      return [f('width', '半高宽', xu), f('depth', 'Δ' + name)]
+    case 'extrema':
+      return [f('range', '峰谷差'), f('spacing', '间距', xu), f('max', '峰值'), f('min', '谷值')]
+    case 'profileLine':
+    case 'arc':
+      check(numeric, '拟合需要高度轮廓')
+      return [
+        tool === 'arc' ? f('radius', '半径', unit) : f('angle', '倾角', '°'),
+        f('pv', '残差峰谷', unit),
+        f('rms', 'RMS', unit),
+      ]
+  }
+}
+export function checkSpec(ds: Dataset, spec: SweepSpec) {
+  const { channel, tool, pins, start, end } = spec
+  check((channel === 'height' || channel === 'image') && ds.defaults[channel], '缺少方案所需通道')
+  check(Object.hasOwn(seriesTools, tool), '不支持的连续测量类型')
+  check(
+    Number.isSafeInteger(start) &&
+      Number.isSafeInteger(end) &&
+      start >= 0 &&
+      start < end &&
+      end <= lineCount(ds),
+    '扫描行范围无效',
+  )
+  check(end - start <= MAX_LINES, '单次最多测量 200 万行，请缩小范围')
+  check(
+    Array.isArray(pins) &&
+      pins.length === (tool === 'step' ? 4 : 2) &&
+      pins.every(k => Number.isSafeInteger(k) && k >= 0 && k < ds.cols),
+    '测点列号超出范围',
+  )
+  const [a, b, c, d] = pins
+  check(tool === 'band' || a !== b, '请选两个不同位置')
+  if (tool === 'step')
+    check(
+      c !== d && (Math.max(a, b) < Math.min(c, d) || Math.max(c, d) < Math.min(a, b)),
+      '需要两段不重叠的平台',
+    )
+  if (tool === 'arc' || tool === 'groove') check(Math.abs(a - b) >= 2, '区间至少需要三个采样点')
+  if (tool === 'profileLine' || tool === 'arc')
+    check(profileInfo(ds, channel).numeric, '拟合需要高度轮廓')
+}
+export function checkRule(rule: Rule, fields: Field[]) {
+  const { low, high, consecutive, minValid } = rule
+  const index = fields.findIndex(f => f.id === rule.metric)
+  check(index >= 0, '该测量没有此项指标')
+  check(
+    [low, high].every(v => v === null || Number.isFinite(v)) &&
+      (low === null || high === null || low <= high),
+    '下限不能大于上限',
+  )
+  check(
+    Number.isSafeInteger(consecutive) && consecutive >= 1 && consecutive <= MAX_LINES,
+    '连续行数应为 1 到 200 万之间的整数',
+  )
+  check(Number.isFinite(minValid) && minValid >= 0 && minValid <= 100, '最低有效率应在 0 到 100% 之间')
+  return index
+}
+
+export const states = ['未判定', '正常', '偏低', '偏高', '无法测量', '短段偏低', '短段偏高'] as const
+export const UNRATED = 0,
+  PASS = 1,
+  LOW = 2,
+  HIGH = 3,
+  INVALID = 4,
+  BRIEF_LOW = 5,
+  BRIEF_HIGH = 6
+export type Grade = ReturnType<typeof grade>
+export function why(series: Series, rule: Rule, i: number) {
+  if (series.failure[i]) return series.reasons[series.failure[i]]
+  if (series.coverage[i] < rule.minValid) return '有效率不足'
+  return '该指标无法可靠测量'
+}
+/** Inclusive limits with a small floating-point tolerance at equality. Only
+ * consecutive excursions on the same side count. A gap always ends a run. */
+export function grade(series: Series, rule: Rule) {
+  const { low, high, consecutive, minValid } = rule
+  const index = checkRule(rule, series.fields)
+  const values = series.values[index],
+    count = values.length
+  const limited = low !== null || high !== null
+  const state = new Uint8Array(count)
+  let valid = 0,
+    min = Infinity,
+    max = -Infinity,
+    mean = 0,
+    m2 = 0
+  const less = (a: number, b: number) =>
+    a < b && b - a > Number.EPSILON * 8 * Math.max(Math.abs(a), Math.abs(b))
+  for (let i = 0; i < count; i++) {
+    const value = values[i]
+    if (series.failure[i] || series.coverage[i] < minValid || !Number.isFinite(value)) {
+      state[i] = INVALID
+      continue
+    }
+    const d = value - mean
+    mean += d / ++valid
+    m2 += d * (value - mean)
+    min = Math.min(min, value)
+    max = Math.max(max, value)
+    state[i] =
+      low !== null && less(value, low)
+        ? LOW
+        : high !== null && less(high, value)
+          ? HIGH
+          : limited
+            ? PASS
+            : UNRATED
+  }
+  // Compact offsets, even for a recording alternating good/bad on every line.
+  const events: number[] = [],
+    shorts: number[] = [],
+    gaps: number[] = []
+  let over = 0,
+    brief = 0
+  for (let i = 0; i < count; ) {
+    const s = state[i]
+    if (s < LOW) {
+      i++
+      continue
+    }
+    let end = i + 1
+    while (
+      end < count &&
+      state[end] === s &&
+      (s !== INVALID || why(series, rule, end) === why(series, rule, i))
+    )
+      end++
+    if (s === INVALID) gaps.push(i)
+    else if (end - i < consecutive) {
+      shorts.push(i)
+      state.fill(s === LOW ? BRIEF_LOW : BRIEF_HIGH, i, end)
+      brief += end - i
+    } else {
+      events.push(i)
+      over += end - i
+    }
+    i = end
+  }
+  const invalid = count - valid
+  const verdict = over
+    ? '超限'
+    : invalid
+      ? '测量不完整'
+      : !limited
+        ? '未设限'
+        : brief
+          ? '有短段偏差'
+          : '正常'
+  return {
+    rule,
+    field: series.fields[index],
+    values,
+    state,
+    limited,
+    count,
+    valid,
+    invalid,
+    over,
+    brief,
+    events,
+    shorts,
+    gaps,
+    verdict,
+    min: valid ? min : NaN,
+    max: valid ? max : NaN,
+    mean: valid ? mean : NaN,
+    deviation: valid ? Math.sqrt(Math.max(0, m2 / valid)) : NaN,
+  }
+}
+export function interval(series: Series, g: Grade, start: number) {
+  const kind = g.state[start]
+  let end = start + 1,
+    worst = start
+  while (
+    end < g.count &&
+    g.state[end] === kind &&
+    (kind !== INVALID || why(series, g.rule, end) === why(series, g.rule, start))
+  ) {
+    if (
+      kind === LOW || kind === BRIEF_LOW
+        ? g.values[end] < g.values[worst]
+        : (kind === HIGH || kind === BRIEF_HIGH) && g.values[end] > g.values[worst]
+    )
+      worst = end
+    end++
+  }
+  return { start, end, worst, kind }
+}

@@ -21,9 +21,10 @@
       id="fileDialog"
       type="file"
       multiple
-      accept=".bmp,.png,.jpg,.jpeg,.webp,.tif,.tiff,.npy,.npz,.pgm,.pfm,.raw,.bin,.r16,.f32,.csv,.tsv,.txt,.asc,.xyz,.xyzrgb,.pts,.ply,.pcd,.las,.obj,.zip"
+      accept=".bmp,.png,.jpg,.jpeg,.webp,.tif,.tiff,.npy,.npz,.pgm,.pfm,.raw,.bin,.r16,.f32,.csv,.tsv,.txt,.asc,.xyz,.xyzrgb,.pts,.ply,.pcd,.las,.obj,.zip,.json"
     />
     <input hidden id="directoryDialog" type="file" webkitdirectory multiple />
+    <input hidden id="planFile" type="file" accept=".json" />
     <header id="bar">
       <div class="start">
         <div class="brand" aria-label="LineScan Workbench">
@@ -184,6 +185,9 @@
         <div class="plotbar">
           <div id="plotTools"></div>
           <output id="plotStats"></output>
+          <button id="seriesOpen" title="沿扫描行连续测量 (B)" aria-label="连续测量" hidden>
+            <i data-i="trend"></i><span>连续测量</span>
+          </button>
           <button id="plotExport" class="icon" title="导出 CSV" aria-label="导出 CSV">
             <i data-i="save"></i>
           </button>
@@ -194,6 +198,19 @@
         <canvas id="chart" tabindex="0" aria-label="截面曲线"></canvas>
         <div id="plotError" hidden></div>
       </section>
+      <aside id="series" aria-label="连续测量" hidden>
+        <div class="reviewHead">
+          <strong>连续测量</strong>
+          <button id="seriesScale" aria-label="连续测量标定">标定</button>
+          <button id="seriesExport" class="icon" aria-label="逐行导出 CSV" title="逐行导出 CSV" hidden>
+            <i data-i="save"></i>
+          </button>
+          <button id="seriesClose" class="icon" title="结束连续测量 (Esc)" aria-label="结束连续测量">
+            <i data-i="close"></i>
+          </button>
+        </div>
+        <div id="seriesBody"></div>
+      </aside>
       <aside id="review" aria-label="采集检查" hidden>
         <div class="reviewHead">
           <strong>采集检查</strong>
@@ -243,6 +260,7 @@
     <div class="menu" id="openMenu" role="menu" hidden>
       <button data-open="folder"><i data-i="folders"></i>打开文件夹</button>
       <button data-open="file"><i data-i="file"></i>选择文件</button>
+      <button id="loadPlan" class="active-only"><i data-i="inspect"></i>载入检测方案</button>
       <button data-open="demo" class="active-only"><i data-i="sample"></i>查看示例</button>
       <button data-open="reference"><i data-i="ruler"></i>模拟样件</button>
       <button data-open="gauge"><i data-i="cloud"></i>倾斜样件</button>
@@ -266,8 +284,10 @@
       <button id="saveImage"><i data-i="image"></i>保存画面 PNG</button>
       <button id="saveSection"><i data-i="wave"></i>导出截面 CSV</button>
       <button id="saveCloud"><i data-i="cloud"></i>导出当前点云 PLY</button>
+      <button id="savePlan" hidden><i data-i="inspect"></i>保存检测方案</button>
     </div>
     <dialog id="rawDialog" aria-label="读取 RAW"></dialog>
+    <dialog id="planDialog" aria-label="载入检测方案"></dialog>
     <div id="loading" hidden role="status">
       <div><i class="spinner"></i><span></span><button id="cancel">取消</button></div>
     </div>

@@ -50,6 +50,14 @@ export class Ruler {
   get scaleValues() {
     return this.cal
   }
+  setScale(scale: Scale) {
+    if (JSON.stringify(scale) !== JSON.stringify(this.cal)) this.ws.series.resetScale()
+    this.cal = { ...scale }
+  }
+  get profileSelection() {
+    if (!this.profile || this.marks.length !== this.target) return
+    return { tool: this.tool as ProfileTool, pins: this.marks.map(m => m.col!) }
+  }
   calibrateCloud(owner: HTMLButtonElement, onChange: () => void) {
     const { ds } = this.ws
     const keys: (keyof Scale)[] =
@@ -60,7 +68,7 @@ export class Ruler {
       ds.paired,
       undefined,
       scale => {
-        this.cal = scale
+        this.setScale(scale)
         onChange()
       },
       owner,
@@ -160,6 +168,7 @@ export class Ruler {
   private open() {
     closeDrawer()
     closeMenu()
+    this.ws.series.close()
     this.ws.process.beginMeasure()
     this.ws.process.clearTrace()
     if (this.ws.review.active) this.ws.review.close()
@@ -356,7 +365,7 @@ export class Ruler {
     const d =
       this.tool === 'distance' && a && b ? Math.hypot(b.raw.x - a.raw.x, b.raw.y - a.raw.y) : undefined
     calibrate(this.scaleKeys(), this.cal, this.ws.ds.paired, d, next => {
-      this.cal = next
+      this.setScale(next)
       this.calculate()
     })
   }

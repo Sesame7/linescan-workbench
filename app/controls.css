@@ -123,6 +123,7 @@
 .menu .solid:hover {
   background: #0d534c;
 }
+#planDialog,
 #rawDialog {
   padding: 0;
   border: none;
@@ -131,9 +132,11 @@
   border-radius: 15px;
   box-shadow: 0 15px 60px #11232b44;
 }
+#planDialog::backdrop,
 #rawDialog::backdrop {
   background: #08172266;
 }
+#planDialog .drawerHead,
 #rawDialog .drawerHead {
   display: flex;
   padding: 16px 20px;
@@ -183,6 +186,31 @@
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+#planSummary {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 9px 14px;
+}
+#planSummary dt {
+  color: var(--muted);
+}
+#planSummary dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+#planDialog p {
+  font-size: 12px;
+  color: #82521c;
+  margin: 0;
+}
+#rawLoadPlan {
+  padding: 0 4px;
+  color: var(--accent);
+  margin-right: auto;
+  font-size: 12px;
 }
 .rawOptions button {
   padding: 0 18px;

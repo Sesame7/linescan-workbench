@@ -55,6 +55,7 @@ export function sectionMeasure(
   name = 'Z',
   numeric = true,
   step = 1,
+  draw = true,
 ): SectionResult {
   const { values: v, valid } = s
   check(pins.length === (tool === 'step' ? 4 : 2), '请选取完整区间')
@@ -220,6 +221,7 @@ export function sectionMeasure(
   }
   if (tool === 'profileLine') {
     const fit = fitLine(pts)
+    if (!draw) return { guides, readings: [metric('倾角', fit.angle, '°'), ...residuals(fit, unit)] }
     const trace = folded
       ? pts.map((p, i) => {
           const u = (fit.b.x - fit.a.x) / fit.span,
@@ -239,7 +241,7 @@ export function sectionMeasure(
   const fit = fitCircle(pts)
   const trace: XY[] = []
   // Follow the observed arc, not the invisible half of the fitted circle.
-  for (let i = 0; i < pts.length; i++) {
+  for (let i = 0; draw && i < pts.length; i++) {
     const p = pts[i]
     const d = Math.hypot(p.x - fit.center.x, p.y - fit.center.y)
     if (d) {

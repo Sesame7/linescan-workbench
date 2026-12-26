@@ -4,6 +4,8 @@ import { $, q, all, input, drawMark, setupIcons, toast } from './ui.ts'
 import { about, bindMenus, closeMenu, closeDrawer, listGroups, title } from './shell.ts'
 import { Workspace } from './workspace.ts'
 import { rawDialog } from './raw-dialog.ts'
+import { planText, rawLayout } from './plan.ts'
+import { previewPlan, savePlan } from './plan-ui.ts'
 
 type Choice = Methods['open']['args']
 let current: Workspace | undefined
@@ -33,15 +35,25 @@ function unload() {
   current = undefined
   title()
 }
-async function choose(client: Client, index: Index, args: Choice, token: AbortController) {
+async function choose(
+  client: Client,
+  index: Index,
+  args: Choice,
+  token: AbortController,
+  plan?: string,
+) {
   const group = index.groups[args.id]
   if (group.rawBytes && !args.raw) {
     $('loading').hidden = true
-    const raw = await rawDialog(
-      group,
-      token.signal,
-      current?.client === client && current.ds.id === args.id ? current.args.raw : undefined,
-    )
+    const raw =
+      plan !== undefined
+        ? rawLayout(plan, group.rawBytes)
+        : await rawDialog(
+            group,
+            token.signal,
+            current?.client === client && current.ds.id === args.id ? current.args.raw : undefined,
+            text => (plan = text),
+          )
     if (token.signal.aborted) return
     args = { ...args, raw }
     $('loading').hidden = false
@@ -54,6 +66,13 @@ async function choose(client: Client, index: Index, args: Choice, token: AbortCo
   }
   title(ds, index.groups.length)
   current = new Workspace(client, index, ds, args, a => void change(a))
+  if (plan !== undefined) {
+    try {
+      previewPlan(current, plan)
+    } catch (e) {
+      toast(message(e))
+    }
+  }
 }
 async function change(args: Choice) {
   if (!current) return
@@ -73,12 +92,25 @@ async function open(source: Input[] | 'demo' | 'reference' | 'gauge' | DataTrans
     const demo = source === 'demo'
     const reference = source === 'reference'
     const gauge = source === 'gauge'
-    const items =
+    let items =
       demo || reference || gauge
         ? []
         : Array.isArray(source)
           ? source
           : await readDrop(source as DataTransfer, token.signal)
+    const plans = items.filter(i => /\.lsw\.json$/i.test(i.path) && i.path === i.file.name)
+    let plan: string | undefined
+    if (plans.length > 1) throw new Error('每次只能载入一个检测方案')
+    if (plans.length === 1 || (items.length === 1 && /\.json$/i.test(items[0].file.name))) {
+      plan = await planText((plans[0] ?? items[0]).file)
+      if (token.signal.aborted) return
+      if (items.length === 1) {
+        if (!current) throw new Error('请先打开要检测的数据')
+        previewPlan(current, plan)
+        return
+      }
+      items = items.filter(i => i !== plans[0])
+    }
     client = new Client(demo)
     const index = await client.call('index', { items, demo, reference, gauge }, token.signal)
     q('#loading span').textContent = '读取数据'
@@ -87,7 +119,7 @@ async function open(source: Input[] | 'demo' | 'reference' | 'gauge' | DataTrans
       if (group.id >= 3)
         q('#loading span').textContent = '读取数据 · ' + (group.id + 1) + ' / ' + index.groups.length
       try {
-        await choose(client, index, { id: group.id }, token)
+        await choose(client, index, { id: group.id }, token, plan)
         if (firstError && !token.signal.aborted) toast('已跳过无法读取的文件，可在数据列表中重试')
         return
       } catch (error) {
@@ -130,6 +162,18 @@ for (const el of [input('fileDialog'), input('directoryDialog')])
     if (files.length) void open(files)
   }
 $('unload').onclick = unload
+$('savePlan').onclick = () => {
+  if (current) savePlan(current)
+}
+$('loadPlan').onclick = () => {
+  closeMenu()
+  picker('planFile')
+}
+input('planFile').onchange = () => {
+  const file = input('planFile').files?.[0]
+  input('planFile').value = ''
+  if (file) void open([{ file, path: file.name }])
+}
 $('cancel').onclick = stopLoading
 $('info').onclick = () => {
   if (current) current.info()
@@ -161,6 +205,7 @@ window.addEventListener('drop', e => {
   if (e.dataTransfer && containsFiles(e)) void open(e.dataTransfer)
 })
 document.addEventListener('keydown', e => {
+  if (document.querySelector('dialog[open]')) return
   if (e.defaultPrevented) return
   if (e.key === 'Escape' && loadToken) {
     stopLoading()

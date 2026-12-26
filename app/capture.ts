@@ -1,6 +1,7 @@
 import { clamp } from './model.ts'
 import { palettes } from './palette.ts'
-import { $, q, all, canvas, input, toast, download } from './ui.ts'
+import { $, q, all, canvas, input, toast, download, fmt, comma } from './ui.ts'
+import { INVALID, seriesTools, interval, why, states } from './series.ts'
 import type { Workspace } from './workspace.ts'
 
 function chartCaption() {
@@ -42,13 +43,15 @@ export async function snapshot(ws: Workspace) {
   const chart = canvas('chart'),
     stage = $('stage'),
     bounds = stage.getBoundingClientRect()
-  const graph = !!ws.measure?.active
+  const graph = !!ws.measure?.active && chart.clientHeight > 0
   const w = Math.round(bounds.width || chart.clientWidth),
     h = Math.round(bounds.height)
   const compact = w < 580
   const bar = compact ? 54 : 38
   const caption = ws.ruler.caption || ws.process.caption
-  const height = h + (graph ? chart.clientHeight + bar : 0) + (caption ? 35 : 0)
+  const report = ws.series.print
+  const reportHeight = report ? (compact ? 274 : 188) : 0
+  const height = h + (graph ? chart.clientHeight + bar : 0) + (caption ? 35 : 0) + reportHeight
   const surface = document.createElement('canvas')
   const ratio = Math.min(clamp(devicePixelRatio, 1, 2), Math.sqrt(24_000_000 / (w * height)))
   surface.width = Math.round(w * ratio)
@@ -124,6 +127,85 @@ export async function snapshot(ws: Workspace) {
       ctx.textAlign = 'center'
       ctx.fillStyle = '#906321'
       ctx.fillText($('plotError').textContent!, w / 2, h + bar + chart.clientHeight / 2, w - 24)
+    }
+  }
+  if (report) {
+    const { grade: g, spec, line, trend, status } = report
+    const i = line - spec.start
+    const y = height - reportHeight
+    const trendW = compact ? w - 28 : Math.min(360, w * 0.45)
+    ctx.textAlign = 'left'
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, y, w, reportHeight)
+    ctx.fillStyle = '#dfe6e6'
+    ctx.fillRect(0, y, w, 1)
+    ctx.drawImage(trend, 14, y + (compact ? 144 : 15), trendW, compact ? 120 : 158)
+    const x = compact ? 14 : trendW + 36,
+      side = w >= 906
+    const right = side ? Math.round((x + w) / 2) : w
+    const max = right - x - 14
+    const top = y + (compact ? 22 : 32),
+      gap = compact ? 23 : 27
+    const { rule, field } = g
+    const value = i >= 0 && i < g.count && g.state[i] !== INVALID ? fmt(g.values[i], 5) : '—'
+    const limits = g.limited
+      ? (rule.low ?? '不限') + ' ～ ' + (rule.high ?? '不限') + '   ·   连续 ' + rule.consecutive + ' 行'
+      : '未设限'
+    const tool = seriesTools[spec.tool] === field.name ? '' : seriesTools[spec.tool] + ' · '
+    ctx.fillStyle = g.over ? '#ad452d' : g.invalid || g.brief ? '#855611' : '#12665e'
+    ctx.font = '600 15px "Segoe UI","Microsoft YaHei",sans-serif'
+    ctx.fillText(
+      tool + field.name + ' ' + field.unit + '     ' + g.verdict + '    /    ' + comma(g.count) + ' 行',
+      x,
+      top,
+      max,
+    )
+    ctx.font = font
+    ctx.fillStyle = '#415a64'
+    const rows = [
+      '列 ' + spec.pins.join('、') + '    ·    扫描行 ' + spec.start + ' – ' + (spec.end - 1),
+      limits + '   ·   有效率 ≥ ' + rule.minValid + '%',
+      '超限 ' +
+        comma(g.over) +
+        ' 行    短段 ' +
+        comma(g.brief) +
+        ' 行    无法测量 ' +
+        comma(g.invalid) +
+        ' 行',
+      '最小 ' + fmt(g.min, 4) + '    均值 ' + fmt(g.mean, 4) + '    最大 ' + fmt(g.max, 4),
+      '扫描行 ' + line + '     ' + value + ' ' + field.unit + '     ' + status,
+    ]
+    rows.forEach((s, j) => ctx.fillText(s, x, top + gap * (j + 1), max))
+    if (side) {
+      const list = g.events.length ? g.events : g.gaps.length ? g.gaps : g.shorts
+      const start = spec.start
+      if (list.length) {
+        ctx.fillStyle = '#e2e9e8'
+        ctx.fillRect(right - 1, y + 18, 1, reportHeight - 36)
+        ctx.fillStyle = '#415a64'
+        const label = g.events.length ? '超限' : g.gaps.length ? '无法测量' : '短段'
+        const at = right + 19
+        ctx.fillText(
+          label + '区间   ·   ' + comma(list.length) + ' 段' + (list.length > 5 ? '，列出前 5 段' : ''),
+          at,
+          top,
+          w - at - 14,
+        )
+        list.slice(0, 5).forEach((k, j) => {
+          const { end, worst, kind } = interval(report.series, g, k)
+          const where = start + k + (end === k + 1 ? '' : ' – ' + (start + end - 1))
+          const value =
+            kind === INVALID
+              ? why(report.series, g.rule, k)
+              : states[kind] + '  ' + fmt(g.values[worst], 4)
+          const dy = top + gap * (j + 1)
+          ctx.textAlign = 'left'
+          ctx.fillText(where, at, dy, (w - at - 26) * 0.49)
+          ctx.textAlign = 'right'
+          ctx.fillText(value, w - 20, dy, (w - at - 26) * 0.48)
+        })
+        ctx.textAlign = 'left'
+      }
     }
   }
   if (caption) {

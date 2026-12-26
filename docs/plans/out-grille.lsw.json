@@ -1,0 +1,49 @@
+{
+  "schema": "linescan-workbench/plan-1",
+  "version": "0.4.0",
+  "input": {
+    "cols": 4096,
+    "image": "BMP · 8",
+    "height": "TIFF · 32F",
+    "rgb": false,
+    "paired": true,
+    "axis": false,
+    "points": null,
+    "ordinate": null,
+    "preset": "out",
+    "raw": null
+  },
+  "settings": {
+    "reverse": false,
+    "scan": true,
+    "offset": 795,
+    "pitch": 0.25,
+    "step": 1,
+    "floor": 950,
+    "ceiling": 1650,
+    "missing": -1
+  },
+  "scale": {},
+  "allLines": false,
+  "action": {
+    "kind": "series",
+    "spec": {
+      "start": 65130,
+      "end": 68760,
+      "channel": "image",
+      "tool": "band",
+      "pins": [
+        1380,
+        1460
+      ]
+    },
+    "rule": {
+      "metric": "mean",
+      "low": null,
+      "high": null,
+      "consecutive": 1,
+      "minValid": 80
+    }
+  },
+  "unit": ""
+}

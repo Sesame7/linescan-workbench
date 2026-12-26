@@ -33,7 +33,16 @@ export function traceOverlay(c: Cloud, r: Processed, p: Part) {
   const origin = c.origin!,
     col = origin[2 * p.peak],
     line = origin[p.peak * 2 + 1]
-  const rgb = tint(p.id)
+  return sourceOverlay(members, col, line, p.id, c.step)
+}
+export function sourceOverlay(
+  members: Uint32Array,
+  col: number,
+  line: number,
+  region: number,
+  step: number,
+) {
+  const rgb = tint(region)
   const canvas = document.createElement('canvas')
   const g = canvas.getContext('2d')!
   let key = ''
@@ -52,7 +61,7 @@ export function traceOverlay(c: Cloud, r: Processed, p: Part) {
       const size = Math.max(1, Math.min(v.scale * 0.84, 9))
       const fast = size < 2 && w * h < 16_000_000
       const map = fast ? g.createImageData(w, h) : null
-      const a = v.scale * c.step > 1.5 ? 172 : 112
+      const a = v.scale * step > 1.5 ? 172 : 112
       g.fillStyle = 'rgba(' + rgb.join(',') + ',.48)'
       for (let i = 0; i < members.length; i += 2) {
         const u = members[i] * v.scale,

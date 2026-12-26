@@ -1,0 +1,53 @@
+{
+  "schema": "linescan-workbench/plan-1",
+  "version": "0.4.0",
+  "input": {
+    "cols": 416,
+    "image": "PGM · 8",
+    "height": "PFM · 32F",
+    "rgb": false,
+    "paired": false,
+    "axis": false,
+    "points": null,
+    "ordinate": null,
+    "preset": "reference",
+    "raw": null
+  },
+  "settings": {
+    "reverse": false,
+    "scan": true,
+    "offset": 0,
+    "pitch": 1,
+    "step": 1,
+    "floor": null,
+    "ceiling": null,
+    "missing": null
+  },
+  "scale": {
+    "column": 0.1,
+    "pitch": 0.1,
+    "z": 0.1
+  },
+  "allLines": false,
+  "action": {
+    "kind": "series",
+    "spec": {
+      "start": 441,
+      "end": 1008,
+      "channel": "height",
+      "tool": "groove",
+      "pins": [
+        140,
+        276
+      ]
+    },
+    "rule": {
+      "metric": "width",
+      "low": 7.9,
+      "high": 8.1,
+      "consecutive": 3,
+      "minValid": 100
+    }
+  },
+  "unit": "mm"
+}

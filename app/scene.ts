@@ -136,6 +136,7 @@ export class Scene {
     return { area, key }
   }
   async show() {
+    window.clearTimeout(this.recalcTimer)
     this.active = true
     const ws = this.ws
     const { area, key } = this.changed()

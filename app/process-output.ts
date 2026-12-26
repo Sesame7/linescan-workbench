@@ -1,5 +1,6 @@
 import { recordAt, version, type Dataset, type Options, type Cloud, type Bounds } from './model.ts'
 import type { Processed } from './processing.ts'
+import type { Refinement } from './refinement.ts'
 import type { Preview } from './process-view.ts'
 
 export interface OutputContext {
@@ -51,10 +52,14 @@ export function frameValues(r: Processed, c: Cloud) {
   ]
 }
 /** Record the axes, transform, effective thresholds and source locations alongside each result. */
-export function partsCSV(r: Processed, context: OutputContext) {
+export function partsCSV(
+  r: Processed,
+  context: OutputContext,
+  refined?: ReadonlyMap<number, Refinement>,
+) {
   const { ds, settings: s, source: c, area } = context,
     d = r.datum,
-    o = r.settings
+    withRaw = !!refined?.size
   const header = [
     'region_id',
     'count',
@@ -116,35 +121,68 @@ export function partsCSV(r: Processed, context: OutputContext) {
     'link_radius',
     'minimum_count',
   ]
-  const id = (i: number) => c.sourceIds?.[i] ?? i
-  const shared = [
-    ...frameValues(r, c),
-    c.sampled,
-    r.removed,
-    r.candidate,
-    r.suppressed,
-    r.omitted,
-    c.step,
-    ...(c.origin
-      ? [area.left, area.right - 1, area.top, area.bottom - 1, s.step, s.pitch, s.offset]
-      : Array(7)),
-    s.missing,
-    s.floor,
-    s.ceiling,
-    r.spacing,
-    o.search,
-    o.neighbors,
-    d ? o.tolerance : null,
-    o.direction,
-    d ? o.offset : null,
-    o.link,
-    o.link === 'grid' ? null : o.radius,
-    o.minimum,
-  ]
-  const rows = r.parts.map(p => {
+  if (withRaw)
+    header.push(
+      'resolution',
+      'preview_step',
+      'preview_count',
+      'matched_points',
+      'foreign_points',
+      'other_fragments',
+      'missing_lines',
+    )
+  const rows = r.parts.map(preview => {
+    const raw = refined?.get(preview.id)
+    const p = raw?.part ?? preview,
+      areaUsed = raw?.area ?? area
+    const actual = raw ?? r,
+      o = actual.settings
+    const shared = [
+      ...frameValues(r, c),
+      raw?.input ?? c.sampled,
+      actual.removed,
+      actual.candidate,
+      actual.suppressed,
+      actual.omitted,
+      raw ? 1 : c.step,
+      ...(c.origin
+        ? [
+            areaUsed.left,
+            areaUsed.right - 1,
+            areaUsed.top,
+            areaUsed.bottom - 1,
+            s.step,
+            s.pitch,
+            s.offset,
+          ]
+        : Array(7)),
+      s.missing,
+      s.floor,
+      s.ceiling,
+      actual.spacing,
+      o.search,
+      o.neighbors,
+      d ? o.tolerance : null,
+      o.direction,
+      d ? o.offset : null,
+      o.link,
+      o.link === 'grid' ? null : o.radius,
+      o.minimum,
+      ...(withRaw
+        ? [
+            raw ? (ds.presets === 'demo' ? 'demo' : 'original') : 'preview',
+            c.step,
+            preview.count,
+            raw?.matched,
+            raw?.foreign,
+            raw?.fragments,
+            raw?.missingLines,
+          ]
+        : []),
+    ]
     const a = p.source,
       peak = p.peak,
-      line = c.origin?.[2 * peak + 1]
+      line = raw?.peak.line ?? c.origin?.[2 * peak + 1]
     const pos = line == null ? undefined : recordAt(ds, line, s.offset)
     return [
       p.id,
@@ -172,14 +210,14 @@ export function partsCSV(r: Processed, context: OutputContext) {
       a?.first,
       a?.last,
       a ? Number(a.edge) : null,
-      id(peak),
+      raw ? raw.peak.index : (c.sourceIds?.[peak] ?? peak),
       pos?.frame,
       pos?.row,
-      c.origin?.[2 * peak],
+      raw?.peak.col ?? c.origin?.[2 * peak],
       line,
-      c.xyz[3 * peak],
-      c.xyz[3 * peak + 1],
-      c.xyz[3 * peak + 2],
+      raw?.peak.x ?? c.xyz[3 * peak],
+      raw?.peak.y ?? c.xyz[3 * peak + 1],
+      raw?.peak.z ?? c.xyz[3 * peak + 2],
       ...shared,
     ].join(',')
   })

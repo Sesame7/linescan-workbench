@@ -21,6 +21,16 @@ export interface Criteria {
   jump: number | null
 }
 export const standard: Criteria = { white: null, exposure: 70, detail: 35, coverage: 10, jump: null }
+export function checkCriteria(criteria: Criteria) {
+  check(
+    [criteria.detail, criteria.coverage, criteria.exposure].every(
+      v => Number.isFinite(v) && v >= 0 && v <= 100,
+    ) &&
+      criteria.exposure > 0 &&
+      [criteria.white, criteria.jump].every(v => v === null || (Number.isFinite(v) && v > 0)),
+    '检查阈值超出范围',
+  )
+}
 
 export const causes = {
   missing: '缺帧',
@@ -376,14 +386,7 @@ export async function inspectScan(
     lines = lineCount(ds)
   const { offset, missing, floor, ceiling } = settings
   check(ds.cols && lines && ds.kind !== 'points', '需要有序扫描数据')
-  check(
-    [criteria.detail, criteria.coverage, criteria.exposure].every(
-      v => Number.isFinite(v) && v >= 0 && v <= 100,
-    ) &&
-      criteria.exposure > 0 &&
-      [criteria.white, criteria.jump].every(v => v === null || (Number.isFinite(v) && v > 0)),
-    '检查阈值超出范围',
-  )
+  checkCriteria(criteria)
   const range = ds.defaults.height
   const report: Report = {
     criteria,

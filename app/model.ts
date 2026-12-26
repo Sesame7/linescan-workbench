@@ -98,6 +98,7 @@ export interface Options extends Limits {
   height?: Stretch
 }
 export interface Dataset extends Group {
+  raw?: import('./raw.ts').Layout
   reference?: boolean
   gauge?: boolean
   streamLines?: number
@@ -191,6 +192,14 @@ export interface Cloud {
   sampled: number
 }
 export interface Methods {
+  refine: {
+    args: import('./refinement.ts').RefineJob
+    result: import('./refinement.ts').Refinement
+  }
+  sweep: {
+    args: import('./series.ts').SweepJob
+    result: import('./series.ts').Series
+  }
   process: {
     args: import('./processing.ts').Job
     result: import('./processing.ts').Processed

@@ -20,7 +20,7 @@ function mapping(grid: ScanGrid) {
   const { area, origin, step } = grid
   const w = Math.ceil((area.right - area.left) / step),
     h = Math.ceil((area.bottom - area.top) / step)
-  check(Number.isInteger(step) && step >= 1 && w > 0 && h > 0 && w * h <= 4_000_000, '扫描范围无效')
+  check(Number.isInteger(step) && step >= 1 && w > 0 && h > 0 && w * h <= 24_000_000, '扫描范围无效')
   const column = (i: number) => Math.floor((origin[2 * i] - area.left) / step)
   const row = (i: number) => Math.floor((origin[2 * i + 1] - area.top) / step)
   return { w, h, column, row }

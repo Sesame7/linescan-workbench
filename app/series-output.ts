@@ -1,0 +1,124 @@
+import { recordAt, version, type Dataset } from './model.ts'
+import { INVALID, LOW, interval, states, why, type Grade, type Series, type SweepJob } from './series.ts'
+
+/** Emit bounded chunks so long recordings never need a single giant JS string.
+ * Independent of trend decimation, current page, and display orientation. */
+export async function seriesCSV(
+  ds: Dataset,
+  job: SweepJob,
+  series: Series,
+  g: Grade,
+  progress?: (done: number, total: number) => void,
+) {
+  const { channel, tool, pins, start } = series.spec
+  const { settings, scale } = job
+  const { rule, field } = g
+  const offset = channel === 'height' ? settings.offset : 0
+  const parts: BlobPart[] = [
+    '\ufeff' +
+      [
+        'scan_line',
+        'frame',
+        'row',
+        'status',
+        'reason',
+        'valid_percent',
+        'metric',
+        'value',
+        'unit',
+        ...series.fields.flatMap(f => [f.id + '_value', f.id + '_unit']),
+        'interval_first_line',
+        'interval_last_line',
+        'worst_scan_line',
+        'channel',
+        'tool',
+        'col_a',
+        'col_b',
+        'col_c',
+        'col_d',
+        'lower_limit',
+        'upper_limit',
+        'min_consecutive',
+        'min_valid_percent',
+        'offset_lines',
+        'missing_value',
+        'minimum',
+        'maximum',
+        'column_mm',
+        'line_mm',
+        'x_mm',
+        'z_mm',
+        'column_step',
+        'line_pitch',
+        'source_kind',
+        'sample_step',
+        'workbench_version',
+      ].join(',') +
+      '\r\n',
+  ]
+  const suffix =
+    ',' +
+    [
+      channel,
+      tool,
+      pins[0],
+      pins[1],
+      pins[2],
+      pins[3],
+      rule.low,
+      rule.high,
+      rule.consecutive,
+      rule.minValid,
+      offset,
+      settings.missing,
+      settings.floor,
+      settings.ceiling,
+      scale.column,
+      scale.pitch,
+      scale.x,
+      scale.z,
+      settings.step,
+      settings.pitch,
+      ds.reference ? 'reference' : ds.presets || 'file',
+      1,
+      version,
+    ].join(',') +
+    '\r\n'
+  const finite = (v: number) => (Number.isFinite(v) ? v : '')
+  let range: ReturnType<typeof interval> | undefined
+  let previous = performance.now()
+  for (let block = 0; block < g.count; block += 4096) {
+    const chunk: string[] = []
+    const stop = Math.min(g.count, block + 4096)
+    for (let i = block; i < stop; i++) {
+      const line = start + i,
+        { frame, row } = recordAt(ds, line, offset)
+      const invalid = g.state[i] === INVALID
+      const rowData: (string | number)[] = [
+        line,
+        frame,
+        row,
+        states[g.state[i]],
+        invalid ? why(series, rule, i) : '',
+        series.coverage[i],
+        field.id,
+        invalid ? '' : g.values[i],
+        field.unit,
+      ]
+      for (let k = 0; k < series.fields.length; k++)
+        rowData.push(finite(series.values[k][i]), series.fields[k].unit)
+      if (g.state[i] >= LOW) {
+        if (!range || i >= range.end) range = interval(series, g, i)
+        rowData.push(start + range.start, start + range.end - 1, invalid ? '' : start + range.worst)
+      } else rowData.push('', '', '')
+      chunk.push(rowData.join(',') + suffix)
+    }
+    parts.push(new Blob([chunk.join('')]))
+    if (performance.now() - previous > 50) {
+      await new Promise<void>(resolve => setTimeout(resolve, 0))
+      progress?.(stop, g.count)
+      previous = performance.now()
+    }
+  }
+  return new Blob(parts, { type: 'text/csv;charset=utf-8' })
+}

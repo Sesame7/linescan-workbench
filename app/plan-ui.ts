@@ -1,0 +1,137 @@
+import { $, btn, download, esc, fmt, toast } from './ui.ts'
+import { message } from './model.ts'
+import { fieldsFor, seriesTools } from './series.ts'
+import { directions } from './process-options.ts'
+import { makePlan, readPlan, type Plan, type PlanAction } from './plan.ts'
+import { closeDrawer, closeMenu } from './shell.ts'
+import type { Workspace } from './workspace.ts'
+
+const names = { series: '连续测量', inspection: '采集检查', processing: '点云处理' }
+export function savePlan(ws: Workspace) {
+  closeMenu()
+  try {
+    let action: PlanAction
+    if (ws.series.active) action = { kind: 'series', ...ws.series.selection() }
+    else if (ws.process.canSavePlan) action = { kind: 'processing', ...ws.process.recipe }
+    else if (ws.review.active) action = { kind: 'inspection', criteria: ws.review.rules }
+    else throw new Error('请先选择检测任务')
+    const plan = makePlan(ws.ds, ws.settings, ws.ruler.scaleValues, action)
+    const blob = new Blob([JSON.stringify(plan, null, 2) + '\n'], { type: 'application/json' })
+    download(blob, ws.baseName + '-' + names[action.kind] + '.lsw.json')
+  } catch (e) {
+    toast(message(e))
+  }
+}
+function summary(ws: Workspace, p: Plan) {
+  const a = p.action
+  const pairs: [string, string][] = [['任务', names[a.kind]]]
+  const { offset, missing, floor, ceiling } = p.settings
+  if (a.kind === 'series') {
+    const { channel, tool, pins, start, end } = a.spec
+    const { metric, low, high, consecutive, minValid } = a.rule
+    const m = fieldsFor(ws.ds, channel, tool, p.scale).find(f => f.id === metric)!
+    const unit = p.unit ? ' ' + p.unit : ''
+    const limits =
+      low === null
+        ? high === null
+          ? '未设限'
+          : '≤ ' + high + unit
+        : high === null
+          ? '≥ ' + low + unit
+          : low + ' – ' + high + unit
+    pairs.push(
+      [
+        '通道',
+        (channel === 'image' ? '灰度' : ws.ds.paired ? 'R / X' : '高度') + ' · ' + seriesTools[tool],
+      ],
+      ['列', pins.join('、')],
+      ['扫描行', p.allLines ? '全部 · ' + end + ' 行' : start + ' – ' + (end - 1)],
+      [m.name, limits],
+    )
+    if (low !== null || high !== null) pairs.push(['连续行数', String(consecutive)])
+    pairs.push(['最低有效率', minValid + '%'])
+  } else if (a.kind === 'inspection') {
+    const c = a.criteria
+    if (ws.settings.image) pairs.push(['曝光占比', c.exposure + '%'], ['相对细节', c.detail + '%'])
+    if (ws.settings.height)
+      pairs.push(['有效率', c.coverage + '%'], ['轮廓差', c.jump === null ? '自动' : String(c.jump)])
+  } else {
+    const { area, params: q } = a
+    if (area)
+      pairs.push(
+        ['列', area.left + ' – ' + (area.right - 1)],
+        ['扫描行', area.top + ' – ' + (area.bottom - 1)],
+      )
+    else pairs.push(['范围', '全部'])
+    pairs.push(['分区', directions[q.direction]], ['单位', p.unit])
+    if (q.direction !== 'objects')
+      pairs.push(
+        ['基准', q.fixed ? '固定基准面' : '自动拟合'],
+        ['高度阈值', q.offset === null ? '自动' : String(q.offset)],
+      )
+  }
+  if (offset) pairs.push(['高度偏移', offset + ' 行'])
+  if (floor !== null || ceiling !== null)
+    pairs.push(['筛选', [floor ?? '不限', ceiling ?? '不限'].join(' – ')])
+  if (missing !== null) pairs.push(['无效值', String(missing)])
+  const keys = { column: '列', pitch: '行', z: ws.ds.paired ? 'R' : 'Z', x: 'X', xyz: 'XYZ' }
+  const scale = (Object.keys(keys) as (keyof typeof keys)[])
+    .filter(k => p.scale[k])
+    .map(k => keys[k] + ' ' + fmt(p.scale[k], 6))
+    .join(' · ')
+  pairs.push(['标定', scale ? scale + ' mm' : '无'])
+  return pairs.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')
+}
+function applyPlan(ws: Workspace, plan: Plan) {
+  ws.series.close()
+  ws.process.clearTrace()
+  ws.ruler.close()
+  ws.process.close()
+  ws.review.close()
+  ws.measure?.show('none')
+  Object.assign(ws.settings, plan.settings)
+  ws.ruler.setScale(plan.scale)
+  const a = plan.action
+  if (a.kind !== 'processing') {
+    ws.setMode(ws.settings.height ? (ws.settings.image ? 'compare' : 'height') : 'image')
+  }
+  ws.apply()
+  if (a.kind === 'series') ws.series.open({ spec: a.spec, rule: a.rule }, true)
+  else if (a.kind === 'inspection') ws.review.load(a.criteria)
+  else ws.process.load(a.params, a.area)
+}
+/** Validate before touching the open document. A plan can change metrological
+ * calibration, so always preview the source, units and rule before applying. */
+export function previewPlan(ws: Workspace, text: string) {
+  const plan = readPlan(text, ws.ds)
+  const a = plan.action
+  const fixed = a.kind === 'processing' && a.params.fixed
+  closeDrawer()
+  closeMenu()
+  const dialog = $<HTMLDialogElement>('planDialog')
+  dialog.innerHTML = `<div class="drawerHead"><strong>载入检测方案</strong></div>
+    <div class="rawOptions">
+     <div class="rawTitle">${esc(ws.ds.name)}</div>
+     <dl id="planSummary">${summary(ws, plan)}</dl>
+     ${fixed ? '<p>固定基准面要求两次采集使用相同坐标系。</p>' : ''}
+     <div class="pair"><button id="planCancel">取消</button><button id="planApply" class="solid">应用并运行</button></div>
+    </div>`
+  const close = () => {
+    ws.signal.removeEventListener('abort', close)
+    dialog.oncancel = null
+    dialog.close()
+    dialog.replaceChildren()
+  }
+  btn('planCancel').onclick = close
+  btn('planApply').onclick = () => {
+    close()
+    if (!ws.signal.aborted) applyPlan(ws, plan)
+  }
+  ws.signal.addEventListener('abort', close, { once: true })
+  dialog.oncancel = e => {
+    e.preventDefault()
+    close()
+  }
+  dialog.showModal()
+  btn('planApply').focus()
+}

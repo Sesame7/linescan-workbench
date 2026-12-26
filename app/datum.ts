@@ -12,7 +12,7 @@ import { type YieldWork, unpaced } from './neighbors.ts'
 export interface Datum extends PlaneResult {
   u: XYZ
   v: XYZ
-  source: 'auto' | 'manual'
+  source: 'auto' | 'manual' | 'fixed'
   tilt: number
   support: number
   picked: number[]
@@ -121,10 +121,12 @@ export async function referencePlane(
   tol: number,
   manual: number[] = [],
   yieldWork: YieldWork = unpaced,
+  fixed?: Plane,
 ): Promise<Datum | undefined> {
   check(tol > 0 && Number.isFinite(tol), '基准容差应大于零')
   let plane: Plane | undefined
-  if (manual.length) {
+  if (fixed) plane = fixed
+  else if (manual.length) {
     check(manual.length >= 3 && manual.length <= 64, '选择 3 到 64 个基准点')
     const moments = new PlaneMoments()
     for (const k of manual) {
@@ -145,7 +147,8 @@ export async function referencePlane(
     }
     if ((j & 65535) === 65535) await yieldWork(0.9 + (0.1 * j) / keep.length)
   }
-  if (manual.length) {
+  if (fixed) check(support >= 3, '固定基准面附近的点不足，请复核坐标或重新取点')
+  else if (manual.length) {
     for (const k of manual) errors.add(signedDistance(plane, p[3 * k], p[3 * k + 1], p[3 * k + 2]))
   } else if (support < Math.max(Math.min(8, keep.length), keep.length * 0.08)) return
   const { normal: n } = plane
@@ -153,7 +156,7 @@ export async function referencePlane(
     ...plane,
     ...basis(n),
     ...errors.result(),
-    source: manual.length ? 'manual' : 'auto',
+    source: fixed ? 'fixed' : manual.length ? 'manual' : 'auto',
     total: keep.length,
     support,
     picked: manual.slice(),

@@ -4,6 +4,8 @@ import { check, message, type RequestMessage } from './model.ts'
 import { pixels } from './pixels.ts'
 import { getRegion } from './analysis.ts'
 import { inspectScan } from './inspection.ts'
+import { sweep } from './sweep.ts'
+import { refine } from './refine.ts'
 import { planeInBox } from './plane.ts'
 import { processPoints } from './processing.ts'
 import type { Calibration } from './register.ts'
@@ -20,6 +22,27 @@ async function handle(req: RequestMessage) {
     self.postMessage({ id, value }, { transfer })
   }
   switch (req.kind) {
+    case 'refine': {
+      const result = await refine(engine, req.args, (done, total) => {
+        if (canceled.has(id)) throw new Error('已取消')
+        self.postMessage({ id, progress: [done, total] })
+      })
+      if (!canceled.has(id)) send(result, result.mask ? [result.mask.buffer] : [])
+      return
+    }
+    case 'sweep': {
+      const series = await sweep(engine, req.args, (done, total) => {
+        if (canceled.has(id)) throw new Error('已取消')
+        self.postMessage({ id, progress: [done, total] })
+      })
+      if (!canceled.has(id))
+        send(series, [
+          series.coverage.buffer,
+          series.failure.buffer,
+          ...series.values.map(v => v.buffer),
+        ])
+      return
+    }
     case 'process': {
       const result = await processPoints(
         req.args,
@@ -122,6 +145,6 @@ self.onmessage = ({ data }: { data: RequestMessage | { cancel: number } | { acce
   }
   // An inspection retains its own Engine reference and yields regularly. Do not queue
   // interaction or a new selection behind a long read of the previous recording.
-  if (data.kind === 'inspect' || data.kind === 'plane' || data.kind === 'process') void pending.then(run)
+  if (['inspect', 'plane', 'process', 'sweep', 'refine'].includes(data.kind)) void pending.then(run)
   else pending = pending.then(run)
 }

@@ -10,6 +10,7 @@ import { pgm, tiff } from './helpers.mjs'
 import { ply } from '../app/points.ts'
 import { grille, BANDS } from '../app/analysis.ts'
 import { exerciseTools } from './tools-browser.mjs'
+import { exerciseSeries } from './series-browser.mjs'
 import { exerciseProcessing, csvRows } from './process-browser.mjs'
 
 const work = resolve('work/browser')
@@ -121,6 +122,10 @@ try {
         '.plotbar',
         '#rulerBar',
         '#review',
+        '#series',
+        '#seriesBody',
+        '#seriesForm',
+        '#sList',
         '#processing',
         '#processBody',
         '#partList',
@@ -397,6 +402,18 @@ try {
     photograph,
     info,
   })
+  await exerciseSeries(page, {
+    click,
+    visible,
+    content,
+    open,
+    settle,
+    waitText,
+    size,
+    save,
+    shot,
+    photograph,
+  })
   if (process.argv.includes('--sample')) {
     page.setDefaultTimeout(45000)
     const waitImage = async (full = false) => {
@@ -539,6 +556,64 @@ try {
       await waitText('#probe', '列 ' + selected.peak_column)
       await waitImage(true)
       await photograph('region-source-' + direction)
+      // Preserve the sampled result above as an independent reference for the
+      // original-density pass. Every exported peak must trace through the lag.
+      await click('#traceReturn')
+      await page.waitForSelector('#processing[aria-busy=false] #refinePart')
+      await click('#refinePart')
+      await click('#processCancel')
+      await page.waitForSelector('#processing[aria-busy=false] #refinePart')
+      assert.equal(await visible('#refineUndo'), false)
+      for (const p of regions) {
+        await click('[data-part="' + p.region_id + '"]')
+        await click('#refinePart')
+        await page.waitForSelector('#processing[aria-busy=false] #refineUndo', { timeout: 120000 })
+        await waitText('#partDetails', '原始分辨率')
+      }
+      const reportRaw = csvRows(
+        await readFile(await save('#processExport', '20240301-' + direction + '-refined.csv'), 'utf8'),
+      )
+      assert.equal(reportRaw.filter(row => row.resolution === 'original').length, 2)
+      for (const p of regions) {
+        const row = reportRaw[+p.region_id - 1]
+        assert.equal(row.sampling_step, '1')
+        assert.equal(row.preview_step, '19')
+        assert.equal(row.preview_count, p.count)
+        assert.equal(row.foreign_points, '0')
+        assert.equal(row.missing_lines, '0')
+        assert.equal(row.touches_edge, '0')
+        assert.equal(row.threshold, p.threshold)
+        assert.equal(row.normal_z, p.normal_z)
+        assert.ok(+row.matched_points > +p.count * 0.8)
+        assert.ok(+row.count > 2_000_000 && +row.input_points > 3_000_000)
+        assert.equal(
+          (row.peak_frame - ds.first) * ds.rows + Number(row.peak_row),
+          Number(row.peak_scan_line) + Number(row.offset_lines),
+        )
+        console.log(
+          direction,
+          'original region',
+          row.region_id,
+          'retained',
+          row.count,
+          'of',
+          row.input_points,
+          'points',
+        )
+      }
+      await click('[data-part="' + selected.region_id + '"]')
+      await photograph('refined-' + direction)
+      const orig = reportRaw[+selected.region_id - 1]
+      await click('#goPart')
+      await waitText('#probe', '列 ' + orig.peak_column)
+      await waitText(
+        '#probe',
+        direction === 'OUT'
+          ? 'R 帧/行 ' + orig.peak_frame + '/' + orig.peak_row
+          : '帧 ' + orig.peak_frame + '行 ' + orig.peak_row,
+      )
+      await waitImage(true)
+      await photograph('refined-source-' + direction)
       await click('#traceClose')
       console.log(
         direction,
@@ -597,6 +672,44 @@ try {
     assert.equal(rows.length, 3631)
     assert.equal(rows.filter(row => row.includes(',main,')).length, 30)
     assert.ok(rows[23].includes(',weak_edge,'))
+    await click('#seriesOpen')
+    assert.equal(await page.inputValue('#sChannel'), 'image')
+    assert.equal(await page.inputValue('#sp0'), '1380')
+    assert.equal(await page.inputValue('#sp1'), '1460')
+    await click('#sStart')
+    await waitText('#sVerdict', '未设限')
+    const realPlan = JSON.parse(await readFile(await save('#sSave', 'out-grille.lsw.json'), 'utf8'))
+    const expectedPlan = JSON.parse(await readFile(resolve('docs/plans/out-grille.lsw.json'), 'utf8'))
+    assert.deepEqual(realPlan, { ...expectedPlan, version: realPlan.version })
+    assert.deepEqual(realPlan.action.spec, {
+      tool: 'band',
+      channel: 'image',
+      pins: [1380, 1460],
+      start: 65130,
+      end: 68760,
+    })
+    assert.equal(realPlan.action.rule.low, null)
+    assert.equal(realPlan.action.rule.high, null)
+    const full = csvRows(
+      await readFile(await save('#seriesExport', '20240301-OUT-bands-all.csv'), 'utf8'),
+    )
+    assert.equal(full.length, 3630)
+    assert.equal(full[0].scan_line, '65130')
+    assert.equal(full.at(-1).scan_line, '68759')
+    assert.equal(full.at(-1).sample_step, '1')
+    assert.equal(full.at(-1).source_kind, 'out')
+    const range = full.map(row => Number(row.value))
+    assert.ok(Math.max(...range) > Math.min(...range) + 10)
+    await click('#sEdit')
+    await page.selectOption('#sChannel', 'height')
+    await click('#sWhole')
+    await page.fill('#sp0', '0')
+    await page.fill('#sp1', '4095')
+    await click('#sStart')
+    await click('#sCancel')
+    await page.waitForSelector('#sStart')
+    await click('#seriesClose')
+    await click('#analyze')
     await click('[data-view=height]')
     await waitText('#plotStats', '均值')
     await click('#plotClose')

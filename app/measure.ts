@@ -113,6 +113,14 @@ export class Measure {
   private work?: AbortController
   private timer = 0
   private channel: Scalar = 'height'
+  get source() {
+    return this.channel
+  }
+  useSource(channel: Scalar) {
+    this.channel = channel
+    this.controls()
+    this.refresh()
+  }
   private side: 'free' | 'left' | 'right' = 'free'
   private band = 5
   private showPeaks = false
@@ -184,6 +192,7 @@ export class Measure {
     if (!this.single) this.show(tool === this.tool ? 'none' : tool)
   }
   show(tool: Tool) {
+    this.ws.series?.close()
     this.ws.process.clearTrace()
     if (tool !== 'none' && this.ws.review.active) this.ws.review.close()
     if (this.ws.ruler.active && (tool !== 'section' || !this.ws.ruler.profile)) this.ws.ruler.close()
@@ -216,6 +225,7 @@ export class Measure {
   }
   private controls() {
     const { ds } = this.ws
+    $('seriesOpen').hidden = this.single || lineCount(ds) < 2 || this.ws.series?.active
     const section = this.tool === 'section'
     const hasPreset =
       !this.byLine &&
@@ -256,6 +266,7 @@ export class Measure {
     }
     if ($('source')) {
       const source = $<HTMLSelectElement>('source')
+      source.hidden = this.ws.series?.active
       source.value = this.byLine ? 'coverage' : this.channel
       source.onchange = () => {
         this.byLine = source.value === 'coverage'
@@ -399,6 +410,7 @@ export class Measure {
       btn('rowMore').disabled = line >= lineCount(ds) - 1
     }
     const signal = this.load()
+    this.ws.series?.position(line)
     this.timer = window.setTimeout(async () => {
       try {
         const s = await this.ws.client.call(
@@ -420,6 +432,7 @@ export class Measure {
             yName: this.yName,
           })
           $('plotStats').textContent = '有效 ' + comma(count) + ' / ' + comma(s.values.length)
+          this.ws.series?.annotate()
         } else this.error('这条扫描线没有有效值')
         btn('plotExport').disabled = false
       } catch (e) {

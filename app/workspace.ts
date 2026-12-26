@@ -11,6 +11,7 @@ import { Measure } from './measure.ts'
 import { Review } from './review.ts'
 import { Ruler } from './ruler.ts'
 import { Processing } from './processing-ui.ts'
+import { SeriesPanel } from './series-ui.ts'
 import { snapshot } from './capture.ts'
 
 export class Workspace {
@@ -25,6 +26,7 @@ export class Workspace {
   review: Review
   ruler: Ruler
   process: Processing
+  series: SeriesPanel
   cloudArea?: Bounds
   settings: Options
   mode: View
@@ -91,6 +93,7 @@ export class Workspace {
     this.review = new Review(this)
     this.ruler = new Ruler(this)
     this.process = new Processing(this)
+    this.series = new SeriesPanel(this)
     this.setMode(this.mode, true)
     if (ds.gauge) this.process.open()
     this.updateIssues()
@@ -132,6 +135,7 @@ export class Workspace {
   }
   setMode(mode: View, initial = false) {
     if (!initial && mode === this.mode) return
+    this.series.close()
     this.process.clearTrace()
     if (mode !== 'cloud') {
       this.process.close()
@@ -203,6 +207,7 @@ export class Workspace {
   }
   apply(reset = true) {
     this.process.clearTrace()
+    this.series.refresh()
     this.legend()
     this.grid?.changed(reset)
     this.scene?.update()
@@ -215,6 +220,7 @@ export class Workspace {
   }
   prepare(id: string) {
     if (id === 'saveMenu') {
+      $('savePlan').hidden = !(this.series.active || this.process.canSavePlan || this.review.active)
       $('saveCloud').hidden = this.mode !== 'cloud'
       btn('saveCloud').disabled = !this.scene?.loaded
       $('saveSection').hidden = !this.measure?.active
@@ -280,7 +286,9 @@ export class Workspace {
     else this.grid?.zoom(factor)
   }
   key(key: string) {
-    if (this.process.tracing && (key === 'escape' || key === 't'))
+    if (this.series.active && key === 'escape') this.series.escape()
+    else if (key === 'b' && this.series.available) this.series.toggle()
+    else if (this.process.tracing && (key === 'escape' || key === 't'))
       $(key === 't' ? 'traceReturn' : 'traceClose').click()
     else if (this.process.active && key === 'escape') this.process.escape()
     else if (this.process.picking && key === 'backspace') this.process.undo()

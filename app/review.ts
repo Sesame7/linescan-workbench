@@ -37,6 +37,14 @@ export class Review {
   private ws: Workspace
   private report?: Report
   private criteria = { ...standard }
+  get rules() {
+    return { ...this.criteria }
+  }
+  load(criteria: Criteria) {
+    this.criteria = { ...criteria }
+    this.report = undefined
+    this.open()
+  }
   private task?: AbortController
   private key = ''
   private filter: Cause | '' = ''

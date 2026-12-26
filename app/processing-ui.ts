@@ -1,6 +1,6 @@
 import type { Workspace } from './workspace.ts'
 import type { Camera, Pose } from './camera.ts'
-import { message, recordAt, type Bounds } from './model.ts'
+import { message, recordAt, lineCount, type Bounds } from './model.ts'
 import { $, btn, all, comma, download, fmt, icon, pressed, toast } from './ui.ts'
 import { closeDrawer, closeMenu, onDrawer } from './shell.ts'
 import { cloudAxes } from './scale.ts'
@@ -20,7 +20,8 @@ import {
 import { directions, options } from './process-options.ts'
 import { paintMarks } from './marks.ts'
 import { fitPlane } from './geometry.ts'
-import { traceOverlay, framePart } from './trace.ts'
+import { traceOverlay, framePart, sourceOverlay } from './trace.ts'
+import { refineJob, originalMembers, type Refinement } from './refinement.ts'
 
 const percent = (x: number) => fmt(x * 100, 1) + '%'
 const tool = (id: string, title: string, svg: string) =>
@@ -31,7 +32,41 @@ export class Processing {
   private ws: Workspace
   private task?: AbortController
   private result?: Processed
+  private refined = new Map<number, Refinement>()
   private params: Parameters
+  private fixedAxes = ''
+  get canSavePlan() {
+    return (
+      this.active && !this.measuring && !this.task && !this.picking && !!this.result && this.scene.loaded
+    )
+  }
+  get recipe() {
+    const params = structuredClone(this.params)
+    const d = this.result?.datum
+    if (d?.source === 'manual' || d?.source === 'fixed')
+      params.fixed = { center: d.center, normal: d.normal }
+    else delete params.fixed
+    params.anchors = []
+    const s = this.scene.scope,
+      ds = this.ws.ds
+    const full =
+      !this.ws.grid || (s.left === 0 && s.top === 0 && s.right === ds.cols && s.bottom === lineCount(ds))
+    return { params, area: full ? null : { ...s } }
+  }
+  load(params: Parameters, area: Bounds | null) {
+    this.close()
+    this.invalidate()
+    this.params = structuredClone(params)
+    this.fixedAxes = JSON.stringify(this.axes)
+    const scope = this.ws.grid
+      ? (area ?? { left: 0, right: this.ws.ds.cols, top: 0, bottom: lineCount(this.ws.ds) })
+      : undefined
+    if (this.ws.mode === 'cloud') {
+      this.ws.cloudArea = scope
+      void this.scene.show()
+    }
+    this.open(scope)
+  }
   private points?: number[]
   private page = 0
   private size = 60
@@ -52,7 +87,10 @@ export class Processing {
     return this.ws.scene!
   }
   private get current() {
-    return this.result?.parts[this.selected - 1]
+    return this.refined.get(this.selected)?.part ?? this.result?.parts[this.selected - 1]
+  }
+  private get resolution() {
+    return this.ws.ds.presets === 'demo' ? '示例分辨率' : '原始分辨率'
   }
   private get unit() {
     return this.axes.unit
@@ -78,7 +116,11 @@ export class Processing {
         '区域 ' +
         partId(this.selected) +
         ' · ' +
-        (this.scene.source!.step > 1 ? '抽样位置' : '采样位置') +
+        (this.refined.has(this.selected)
+          ? this.resolution
+          : this.scene.source!.step > 1
+            ? '抽样位置'
+            : '采样位置') +
         ' · ' +
         comma(this.current.count) +
         ' 点'
@@ -87,7 +129,12 @@ export class Processing {
     const r = this.result,
       p = this.current
     const source = this.scene.source
-    const prefix = source?.step && source.step > 1 ? '抽样 · ' : ''
+    const prefix =
+      this.stage === 'parts' && this.refined.has(this.selected)
+        ? this.resolution + ' · '
+        : source?.step && source.step > 1
+          ? '抽样 · '
+          : ''
     if (this.stage === 'rejects') return prefix + '去噪对照 · 红色标记 ' + comma(r.removed) + ' 个剔除点'
     if (this.stage === 'clean') return prefix + '去噪 · 剔除 ' + comma(r.removed) + ' 点 · 原始坐标'
     if (this.stage === 'parts' && p)
@@ -122,7 +169,14 @@ export class Processing {
     click('processExport', () => this.save())
     click('processScale', () =>
       this.ws.ruler.calibrateCloud(btn('processScale'), () => {
-        const q = { ...this.params, search: null, tolerance: null, radius: null, offset: null }
+        const q = {
+          ...this.params,
+          search: null,
+          tolerance: null,
+          radius: null,
+          offset: null,
+          fixed: undefined,
+        }
         this.invalidate()
         this.params = q
         if (this.scene.loaded) void this.run(q)
@@ -163,7 +217,14 @@ export class Processing {
     pressed(btn('process'), true)
     if (this.result && JSON.stringify(this.result.axes) !== JSON.stringify(this.axes)) {
       this.invalidate()
-      this.params = { ...this.params, search: null, tolerance: null, radius: null, offset: null }
+      this.params = {
+        ...this.params,
+        search: null,
+        tolerance: null,
+        radius: null,
+        offset: null,
+        fixed: undefined,
+      }
     }
     if (!this.scene.generating) this.ready()
     else this.pending()
@@ -206,6 +267,7 @@ export class Processing {
     return onDrawer(btn('processScale')) || (!!$('processOptions') && onDrawer(btn('processOptions')))
   }
   private invalidate() {
+    this.refined.clear()
     this.task?.abort()
     this.task = undefined
     this.result = undefined
@@ -266,6 +328,10 @@ export class Processing {
   }
   private async run(q: Parameters) {
     if (!this.active || !this.scene.loaded || !this.scene.source) return
+    if (q.fixed && JSON.stringify(this.axes) !== this.fixedAxes) {
+      q = { ...q, fixed: undefined }
+      toast('坐标比例已改变，已清除固定基准')
+    }
     this.task?.abort()
     const token = (this.task = new AbortController())
     this.leavePicks()
@@ -294,6 +360,7 @@ export class Processing {
       this.task = undefined
       this.params = q
       this.result = result
+      this.refined.clear()
       this.stage = result.parts.length ? 'parts' : result.datum ? 'level' : 'clean'
       this.selected = result.parts[0]?.id ?? 0
       this.solo = false
@@ -308,6 +375,37 @@ export class Processing {
         this.present()
         toast(message(e))
       } else this.idle(message(e))
+    }
+  }
+  private async refine() {
+    const r = this.result,
+      c = this.scene.source,
+      p = r?.parts[this.selected - 1]
+    if (!r || !c || !p || this.task || !this.scene.loaded) return
+    const token = (this.task = new AbortController())
+    this.header(true)
+    this.scene.drawMeasures()
+    $('processBody').innerHTML =
+      `<div class="reviewState"><progress max="100" value="0" id="processProgress" aria-label="复测进度"></progress><span id="processCount">读取原始点</span><button id="processCancel">取消</button></div>`
+    $('processCancel').onclick = () => this.cancel()
+    try {
+      const job = refineJob(c, this.scene.scope, r, this.params, this.ws.settings, p)
+      const raw = await this.ws.client.call('refine', job, token.signal, n => {
+        $<HTMLProgressElement>('processProgress').value = n
+        $('processCount').textContent =
+          (n < 20 ? '读取原始点' : this.resolution + '复测') + ' · ' + n + '%'
+      })
+      if (token.signal.aborted || !this.scene.loaded || this.result !== r) return
+      this.refined.set(p.id, raw)
+    } catch (e) {
+      if (!aborted(e)) toast(message(e))
+    } finally {
+      if (this.task === token) {
+        this.task = undefined
+        this.render()
+        this.scene.drawMeasures()
+        document.querySelector('[data-part="' + p.id + '"]')?.scrollIntoView({ block: 'nearest' })
+      }
     }
   }
   private cancel() {
@@ -359,13 +457,13 @@ export class Processing {
     const note =
       !objects && !d
         ? '未找到稳定基准面，可手动取点或改用空间聚类。'
-        : d?.source === 'auto' && ratio < 0.25
+        : d && d.source !== 'manual' && ratio < 0.25
           ? '基准面覆盖率低，请复核选面。'
           : d?.source === 'manual' && d.rms > r.settings.tolerance
             ? '测点偏离基准面，请复核选点。'
             : ''
     const base = d ? `<b>${fmt(d.tilt, 2)}°</b><span>${percent(ratio)}</span>` : ''
-    const level = d?.source === 'manual' ? '手选基准' : '自动基准'
+    const level = d?.source === 'fixed' ? '固定基准' : d?.source === 'manual' ? '手选基准' : '自动基准'
     const partial = r.omitted
       ? `<p class="partNote">另有 ${comma(r.omitted)} 个区域超出显示和导出上限。</p>`
       : ''
@@ -412,9 +510,10 @@ export class Processing {
       (start ? '<button id="partPrev">上一页</button>' : '') +
       allParts
         .slice(start, start + this.size)
+        .map(p => this.refined.get(p.id)?.part ?? p)
         .map(
           p => `<button class="partRow" data-part="${p.id}" aria-pressed="false" aria-label="区域 ${p.id}，长 ${dimension(p.length)}，宽 ${dimension(p.width)}，${this.result!.datum ? '高度差' : 'Z 跨度'} ${dimension(p.height)}">
-      <span><b style="background:rgb(${tint(p.id).join(',')})"></b>${partId(p.id)}</span>
+      <span><b style="background:rgb(${tint(p.id).join(',')})"></b>${partId(p.id)}${this.refined.has(p.id) ? '<small title="' + this.resolution + '">复测</small>' : ''}</span>
       <span>${dimension(p.length)} × ${dimension(p.width)}</span>
       <span>${this.result!.datum ? signed(p.height) : dimension(p.height)}</span></button>`,
         )
@@ -455,18 +554,33 @@ export class Processing {
     box.hidden = false
     const r = this.result!,
       a = p.source
-    const edge = a?.edge ? '区域触及扫描边界，尺寸可能不完整。' : ''
-    const line = this.scene.source!.origin?.[2 * p.peak + 1],
-      col = this.scene.source!.origin?.[2 * p.peak]
+    const raw = this.refined.get(p.id),
+      base = r.parts[p.id - 1]
+    const caution = [
+      a?.edge ? '触及范围边界' : '',
+      raw?.missingLines ? '有缺行' : '',
+      raw?.foreign ? '与相邻区域合并' : '',
+      raw?.fragments ? '分裂后取主区域' : '',
+    ].filter(Boolean)
+    const edge = caution.length ? caution.join('、') + '，请复核尺寸。' : ''
+    const line = raw?.peak.line ?? this.scene.source!.origin?.[2 * p.peak + 1],
+      col = raw?.peak.col ?? this.scene.source!.origin?.[2 * p.peak]
     const record = line != null ? recordAt(this.ws.ds, line, this.ws.settings.offset) : undefined
     const src = record
       ? field('极值位置', '帧 ' + record.frame + ' · 行 ' + record.row + ' · 列 ' + col)
-      : field('极值点索引', comma(this.scene.source!.sourceIds?.[p.peak] ?? p.peak))
+      : field('极值点索引', comma(raw?.peak.index ?? this.scene.source!.sourceIds?.[p.peak] ?? p.peak))
+    const original =
+      this.scene.source!.step > 1
+        ? raw
+          ? `<div class="refineLine"><strong>${this.resolution}</strong><button id="refineUndo" title="恢复此区域的抽样测量值">恢复抽样</button></div>`
+          : `<div class="refineLine"><span>抽样 ×${this.scene.source!.step}</span><button id="refinePart">${icon('locate')}${this.resolution}复测</button></div>`
+        : ''
     box.innerHTML = `<div class="partActions">
       <strong>${partId(p.id)}</strong>
       <span>${comma(p.count)} 点</span>
       <button id="isolatePart" aria-pressed="${this.solo}">${this.solo ? '显示全部' : '单独显示'}</button>
       ${a ? tool('goPart', '回到极值点的原始位置', 'locate') : ''}</div>
+      ${original}
       ${edge ? `<p class="partNote">${edge}</p>` : ''}
       <details id="partMore" ${expanded ? 'open' : ''}><summary>区域详情</summary><dl>
       ${field('凸包面积', fmt(p.area, 3) + (this.unit === 'mm' ? ' mm²' : ' 平方单位'))}
@@ -476,7 +590,26 @@ export class Processing {
       ${field('均值', fmt(p.mean, 3))}
       ${a ? field('行范围', comma(a.first) + ' ～ ' + comma(a.last)) + field('列范围', a.left + ' ～ ' + a.right) : ''}
       ${src}${field('提取方式', directions[r.settings.direction])}
+      ${
+        raw
+          ? field('原始输入点', comma(raw.input)) +
+            field('匹配抽样点', comma(raw.matched) + ' / ' + comma(base.count)) +
+            field('抽样长 × 宽', dimension(base.length) + ' × ' + dimension(base.width)) +
+            field(r.datum ? '抽样 ΔH' : '抽样 Z 跨度', dimension(base.height)) +
+            (raw.fragments ? field('其他分区', comma(raw.fragments)) : '') +
+            (raw.foreign ? field('并入其他区域抽样点', comma(raw.foreign)) : '') +
+            (raw.missingLines ? field('缺失行', comma(raw.missingLines)) : '')
+          : ''
+      }
       </dl></details>`
+    if ($('refinePart')) $('refinePart').onclick = () => void this.refine()
+    if ($('refineUndo'))
+      $('refineUndo').onclick = () => {
+        this.refined.delete(p.id)
+        this.rows()
+        this.sync()
+        this.scene.drawMeasures()
+      }
     $('isolatePart').onclick = () => {
       this.solo = !this.solo
       this.sync()
@@ -489,7 +622,9 @@ export class Processing {
         this.ws.setMode(this.ws.ds.defaults.image ? 'compare' : 'height')
         this.traceArea = area
         const g = this.ws.grid!
-        g.overlays.paint = traceOverlay(cloud, r, p)
+        g.overlays.paint = raw
+          ? sourceOverlay(originalMembers(raw), col!, line!, p.id, 1)
+          : traceOverlay(cloud, r, p)
         g.go(line!, col!, false)
         framePart(g.view, p)
         $('traceBar').hidden = false
@@ -556,10 +691,10 @@ export class Processing {
     </div>`
     $('pickUndo').onclick = () => this.undo()
     $('pickCancel').onclick = () => this.escape()
-    $('pickAuto').onclick = () => void this.run({ ...this.params, anchors: [] })
+    $('pickAuto').onclick = () => void this.run({ ...this.params, anchors: [], fixed: undefined })
     $('pickApply').onclick = () => {
       const anchors = this.points!.map(i => this.scene.presentation!.ids[i])
-      void this.run({ ...this.params, anchors })
+      void this.run({ ...this.params, anchors, fixed: undefined })
     }
     this.present()
     this.updatePicks()
@@ -625,12 +760,16 @@ export class Processing {
     const r = this.result,
       source = this.scene.source
     if (!this.active || this.task || !r || !source || !this.scene.loaded || !r.parts.length) return
-    const csv = partsCSV(r, {
-      ds: this.ws.ds,
-      settings: this.ws.settings,
-      source,
-      area: this.scene.scope,
-    })
+    const csv = partsCSV(
+      r,
+      {
+        ds: this.ws.ds,
+        settings: this.ws.settings,
+        source,
+        area: this.scene.scope,
+      },
+      this.refined,
+    )
     download(
       new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }),
       this.ws.baseName + '-regions.csv',

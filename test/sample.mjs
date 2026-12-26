@@ -11,6 +11,9 @@ import { cloudAxes } from '../app/scale.ts'
 import { membership } from '../app/trace.ts'
 import { inspectScan, position } from '../app/inspection.ts'
 import { summarize } from '../app/report.ts'
+import { sweep } from '../app/sweep.ts'
+import { grade } from '../app/series.ts'
+import { readPlan } from '../app/plan.ts'
 import { signatures, ranges, files, alignment } from '../scripts/manifest.mjs'
 
 function create() {
@@ -139,6 +142,16 @@ for (let id = 0; id < 2; id++) {
   assert.equal(ds.presets, id ? 'in' : 'out')
   assert.equal(ds.other, id ? 'out' : 'in')
   assert.equal(ds.defaults.offset, id ? 0 : 795)
+  const planText = readFileSync('docs/plans/out-grille.lsw.json', 'utf8')
+  if (id) assert.throws(() => readPlan(planText, ds), /方向/)
+  else {
+    const p = readPlan(planText, ds)
+    assert.equal(p.action.rule.metric, 'mean')
+    assert.equal(p.action.rule.high, null)
+    assert.equal(p.action.rule.low, null)
+    assert.equal(p.settings.offset, 795)
+    assert.equal(p.action.spec.end - p.action.spec.start, 3630)
+  }
   assert.equal(ds.defaults.reverse, !!id)
   const report = await inspectScan(e, ds.defaults)
   assert.deepEqual(report.counts, id ? { soft: 2, low: 1 } : { low: 4 })
@@ -154,6 +167,37 @@ for (let id = 0; id < 2; id++) {
     id ? { frame: 52, row: 210 } : { frame: 133, row: 660 },
   )
   console.log(ds.name, 'inspection', report.counts, 'raw returns', z.valid, 'after filter', z.kept)
+  const spec = { channel: 'height', tool: 'band', start: 0, end: lineCount(ds), pins: [0, ds.cols - 1] }
+  const s = await sweep(e, { spec, settings: ds.defaults, scale: {} })
+  const measured = grade(s, { metric: 'mean', low: null, high: null, consecutive: 1, minValid: 0 })
+  assert.equal(
+    s.coverage.reduce((n, r) => n + Math.round((r * ds.cols) / 100), 0),
+    z.kept,
+  )
+  assert.equal(measured.count, 95950)
+  assert.equal(measured.field.unit, '原始单位')
+  assert.equal(measured.over, 0)
+  for (const line of [0, 154, 155, 949, 950, 20000, 49550, 95949]) {
+    const section = await e.section(line, 'height', ds.defaults)
+    let n = 0,
+      sum = 0
+    for (let i = 0; i < section.valid.length; i++)
+      if (section.valid[i]) {
+        n++
+        sum += section.values[i]
+      }
+    assert.equal(s.coverage[line], (100 * n) / ds.cols)
+    if (n) close(measured.values[line], sum / n)
+    else assert.ok(Number.isNaN(measured.values[line]))
+  }
+  console.log(
+    ds.name,
+    'measured',
+    measured.count,
+    'raw input lines,',
+    measured.valid,
+    'nonempty, coverage agrees with inspection',
+  )
   for (const side of ['left', 'right'])
     for (const center of BANDS) {
       const box = grille(ds, side, center)
@@ -163,6 +207,31 @@ for (let id = 0; id < 2; id++) {
         settings: ds.defaults,
         sampleBand: true,
       })
+      if (center === 1420) {
+        const entire = await sweep(e, {
+          spec: {
+            ...spec,
+            channel: 'image',
+            start: box.top,
+            end: box.bottom,
+            pins: [box.left, box.right - 1],
+          },
+          settings: ds.defaults,
+          scale: {},
+        })
+        const full = await getRegion(e, {
+          box,
+          channel: 'image',
+          settings: ds.defaults,
+          sampleBand: false,
+          byLine: true,
+        })
+        for (let i = 0; i < full.data.length; i++) {
+          close(entire.values[0][i], full.data[full.reversed ? full.data.length - i - 1 : i])
+          assert.equal(entire.coverage[i], 100)
+        }
+        assert.equal(findPeaks(entire.values[0])?.main.length, 30)
+      }
       const peaks = findPeaks(region.data)
       assert.equal(peaks?.main.length, 30)
       assert.ok(peaks.pitch >= 117 && peaks.pitch <= 121)

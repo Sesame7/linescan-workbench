@@ -68,6 +68,38 @@ export function validAt(r: Raster, x: Raster | undefined, k: number, options: Op
   const c = channelAt(x, k)
   return Number.isFinite(c) && c !== x.invalid && (!ds.presets || (c !== -1 && c !== -1e6))
 }
+/** Shared by the interactive section and the full-resolution, sequential reader.
+ * Only the requested columns are copied. The sweep reuses these three buffers. */
+export function readSection(
+  ds: Dataset,
+  settings: Options,
+  r: Raster,
+  x: Raster | undefined,
+  row: number,
+  left: number,
+  section: Section,
+) {
+  const { values, valid, channel, x: axis } = section
+  for (let i = 0; i < values.length; i++) {
+    const col = left + i
+    const k = row * ds.cols + col
+    values[i] =
+      r.channels >= 3
+        ? 0.2126 * r.data[k * r.channels] +
+          0.7152 * r.data[k * r.channels + 1] +
+          0.0722 * r.data[k * r.channels + 2]
+        : channelAt(r, k)
+    const visible = r.channels !== 4 || !!r.data[k * r.channels + 3]
+    valid[i] =
+      visible &&
+      Number.isFinite(values[i]) &&
+      values[i] !== r.invalid &&
+      (channel === 'image' || validAt(r, x, k, settings, ds))
+        ? 1
+        : 0
+    if (axis) axis[i] = x ? channelAt(x, k) : (r.axis?.[col] ?? NaN)
+  }
+}
 export class Engine {
   private reference = false
   private gauge = false
@@ -217,6 +249,7 @@ export class Engine {
       last = slots.at(-1)!.number
     const common = {
       ...entry.info,
+      raw,
       reference: this.reference,
       gauge: this.gauge,
       issues,
@@ -506,27 +539,14 @@ export class Engine {
     const r = await this.layer(frame, channel)
     check(r, '该行没有可用的' + (channel === 'height' ? '高度' : '图像') + '数据')
     const x = channel === 'height' ? await this.layer(frame, 'x') : undefined
-    const values = new Float64Array(ds.cols),
-      valid = new Uint8Array(ds.cols)
-    const axis = x ? new Float64Array(ds.cols) : r.axis?.slice()
-    for (let i = 0; i < ds.cols; i++) {
-      const k = row * ds.cols + i
-      values[i] =
-        r.channels >= 3
-          ? 0.2126 * r.data[k * r.channels] +
-            0.7152 * r.data[k * r.channels + 1] +
-            0.0722 * r.data[k * r.channels + 2]
-          : channelAt(r, k)
-      const visible = r.channels !== 4 || !!r.data[k * r.channels + 3]
-      valid[i] =
-        visible &&
-        Number.isFinite(values[i]) &&
-        values[i] !== r.invalid &&
-        (channel === 'image' || validAt(r, x, k, settings, ds))
-          ? 1
-          : 0
-      if (x && axis) axis[i] = channelAt(x, k)
+    const section = {
+      line,
+      channel,
+      values: new Float64Array(ds.cols),
+      valid: new Uint8Array(ds.cols),
+      x: x || r.axis ? new Float64Array(ds.cols) : undefined,
     }
-    return { line, channel, values, x: axis, valid }
+    readSection(ds, settings, r, x, row, 0, section)
+    return section
   }
 }

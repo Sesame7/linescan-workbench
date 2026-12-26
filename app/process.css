@@ -148,6 +148,9 @@
   align-items: center;
   gap: 9px;
 }
+.partRow span:first-child:has(small) {
+  gap: 3px;
+}
 .partRow b {
   width: 10px;
   height: 10px;
@@ -157,6 +160,27 @@
 }
 .partRow[aria-pressed='true'] {
   font-weight: 600;
+}
+.partRow small {
+  font-size: 10px;
+  color: var(--accent);
+}
+.refineLine {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+  margin: 4px 0;
+}
+.refineLine strong,
+.refineLine button {
+  color: var(--accent);
+}
+.refineLine button {
+  min-height: 30px;
+  padding: 0 6px;
 }
 #partDetails {
   flex: none;

@@ -5,6 +5,7 @@ import { Neighborhood } from './neighbors.ts'
 import { referencePlane, level, type Datum } from './datum.ts'
 import { partition, type Direction, type Link, type ScanGrid, type Split } from './partition.ts'
 export interface Parameters {
+  fixed?: import('./geometry.ts').Plane
   neighbors: number
   search: number | null
   tolerance: number | null
@@ -31,6 +32,9 @@ export interface Job {
   grid?: ScanGrid
   axes: Axes
   params: Parameters
+  /** Local remeasurement must retain the original coordinate frame, even if
+   * the local dominant surface is the top of a raised feature. */
+  datum?: Datum
 }
 export interface Processed {
   /** Full array in leveled coordinates, or calibrated XYZ if no datum. Indices match input. */
@@ -55,17 +59,36 @@ function validate({ xyz, grid, axes, params: q }: Job) {
     [axes.x, axes.y, axes.z].every(v => v > 0 && Number.isFinite(v)),
     '坐标比例无效',
   )
+  checkParameters(q)
+}
+export function checkParameters(q: Parameters) {
   check(
-    [q.search, q.tolerance, q.radius].every(v => v == null || (v > 0 && Number.isFinite(v * v))),
+    ['both', 'positive', 'negative', 'objects'].includes(q.direction) &&
+      ['space', 'projection', 'grid'].includes(q.link),
+    '不支持的区域提取方式',
+  )
+  if (q.fixed) {
+    const { center: c, normal: n } = q.fixed
+    check(
+      !q.anchors.length &&
+        [c.x, c.y, c.z, n.x, n.y, n.z].every(Number.isFinite) &&
+        Math.abs(Math.hypot(n.x, n.y, n.z) - 1) < 1e-9,
+      '固定基准面无效',
+    )
+  }
+  check(
+    [q.search, q.tolerance, q.radius].every(
+      v => v === null || (Number.isFinite(v) && v > 0 && Number.isFinite(v * v)),
+    ),
     '距离和容差应大于零',
   )
-  check(q.offset == null || (q.offset >= 0 && Number.isFinite(q.offset)), '高度阈值不能为负')
+  check(q.offset === null || (q.offset >= 0 && Number.isFinite(q.offset)), '高度阈值不能为负')
   check(
     Number.isInteger(q.neighbors) && q.neighbors >= 0 && q.neighbors <= 100,
     '邻点数应为 0 到 100 的整数',
   )
   check(
-    q.minimum == null || (Number.isInteger(q.minimum) && q.minimum > 0 && q.minimum <= 6_000_000),
+    q.minimum === null || (Number.isInteger(q.minimum) && q.minimum > 0 && q.minimum <= 6_000_000),
     '最少点数应为正整数，最大 600 万',
   )
   check(q.anchors.length === new Set(q.anchors).size, '基准点重复')
@@ -122,7 +145,8 @@ export async function processPoints(
   await step(48, true)
   const datum = objects
     ? undefined
-    : await referencePlane(p, keep, tolerance, q.anchors, t => step(48 + t * 13))
+    : (job.datum ??
+      (await referencePlane(p, keep, tolerance, q.anchors, t => step(48 + t * 13), q.fixed)))
   if (datum) level(p, datum)
   await step(62, true)
   const settings = {
