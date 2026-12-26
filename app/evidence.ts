@@ -1,4 +1,4 @@
-import { check, sourceAt, type Points, type Raster, type Samples } from './model.ts'
+import { check, sourceAt, rowsForFrame, type Points, type Raster, type Samples } from './model.ts'
 import { checkedContext, type Context, type Evidence, type Note } from './notes.ts'
 import { pace, type Progress } from './window.ts'
 import { leaf, type Channel } from './catalog.ts'
@@ -86,7 +86,7 @@ export async function evidence(
       const offset = channel === 'image' ? 0 : c.settings.offset
       for (let line = top; line < bottom; ) {
         const { frame, row } = sourceAt(ds, line, offset)
-        const stop = Math.min(bottom, line + ds.rows - row)
+        const stop = Math.min(bottom, line + rowsForFrame(ds, frame) - row)
         const r = await engine.layer(frame, channel)
         const file = leaf(lookup.get(frame)?.[channel] ?? '')
         signatures.push([channel, frame, file, r ? await stamp(r) : null])

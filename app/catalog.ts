@@ -2,6 +2,7 @@ import type { Frame, Group, Index, Input, Kind } from './model.ts'
 import { MAX_FILE, check, message } from './model.ts'
 import { zipIndex, type Source } from './zip.ts'
 import { RAW } from './raw.ts'
+import { isTiff, independentTiff } from './tiff-pages.ts'
 import { cutEntry, cutName, type Cut } from './cut.ts'
 import { lasPages } from './laz.ts'
 import { recordingEntry } from './recording.ts'
@@ -17,6 +18,7 @@ export const order = new Intl.Collator('zh-Hans', { numeric: true, sensitivity: 
 export type Channel = 'image' | 'height' | 'x'
 export interface RecordFile extends Source {
   key: number
+  separate?: boolean
   label?: string
   unpack?: () => Promise<import('./model.ts').Decoded>
 }
@@ -49,7 +51,7 @@ function recognized(src: Source) {
   if (
     !src.size ||
     !src.path ||
-    (src.size > MAX_FILE && !(RAW.test(suffix) && src.slice)) ||
+    (src.size > MAX_FILE && !((RAW.test(suffix) || isTiff(src.path)) && src.slice)) ||
     /(^|\/)(?:radar[-_].*\.txt|SHA256SUMS\.txt|archives\.csv|files\.csv|inventory\.csv|skipped\.csv|readme\.txt)$/i.test(
       src.path,
     )
@@ -256,7 +258,8 @@ export function groupFiles(files: RecordFile[]) {
     // A timestamp suffix or a few isolated numbers should not allocate a huge sequence.
     if (
       slots.length > 1 &&
-      slots.at(-1)!.number - slots[0].number + 1 > Math.max(slots.length * 8, 32)
+      (slots.at(-1)!.number - slots[0].number + 1 > Math.max(slots.length * 8, 32) ||
+        slots.some(s => s.image?.separate || s.height?.separate || s.x?.separate))
     ) {
       for (const slot of slots) add(label + ' ' + slot.number, path, [slot], explicit)
     } else add(label, path, slots, explicit)
@@ -376,6 +379,21 @@ export async function catalog(items: Input[]): Promise<{ index: Index; entries: 
   // name never borrows another group's timestamps.
   const sidecar = /\.timing\.(csv|tsv)$/i
   const logs = files.filter(f => sidecar.test(f.path))
+  if (files.length > 1) {
+    const numbered = files.filter(
+      f =>
+        f.slice &&
+        isTiff(f.path) &&
+        /\d/.test(leaf(f.path)) &&
+        !/\/LR-3D\/\d+_[RX]\.tiff$/i.test(f.path),
+    )
+    for (let i = 0; i < numbered.length; i += 12)
+      await Promise.all(
+        numbered.slice(i, i + 12).map(async f => {
+          if (await independentTiff(f)) f.separate = true
+        }),
+      )
+  }
   const entries = groupFiles(files.filter(f => !sidecar.test(f.path)))
   for (const item of containers) {
     item.info.id = entries.length

@@ -180,7 +180,7 @@ export async function getRegion(engine: Engine, request: Methods['region']['args
     if (!r) continue
     const x = channel === 'height' ? await engine.layer(frame, 'x') : undefined
     const start = (frame - ds.first) * ds.rows - lag
-    for (let y = Math.max(start, top); y < Math.min(bottom, start + ds.rows); y++) {
+    for (let y = Math.max(start, top); y < Math.min(bottom, start + r.height); y++) {
       const pos = reversed ? bottom - 1 - y : y - top
       const band: number[] = []
       for (let col = left; col < right; col += stride) {

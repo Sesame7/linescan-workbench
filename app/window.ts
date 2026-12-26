@@ -3,6 +3,7 @@ import {
   check,
   lineCount,
   sourceAt,
+  rowsForFrame,
   type Bounds,
   type Dataset,
   type Options,
@@ -84,7 +85,7 @@ export async function readWindow(
     valid = 0
   while (line < bottom) {
     const { frame, row } = sourceAt(ds, line, depth ? settings.offset : 0)
-    const stop = Math.min(bottom, line + ds.rows - row)
+    const stop = Math.min(bottom, line + rowsForFrame(ds, frame) - row)
     const r = await engine.layer(frame, channel)
     const coord = depth && ds.paired ? await engine.layer(frame, 'x') : undefined
     if (!r || (depth && ((ds.paired && !coord) || (ds.axis && !r.axis)))) {

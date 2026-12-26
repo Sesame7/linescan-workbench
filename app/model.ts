@@ -126,6 +126,7 @@ export interface Dataset extends Group {
   strip?: boolean
   gauge?: boolean
   streamLines?: number
+  tiffPages?: number
   usedFiles?: number
   /** width across the sensor, rows per frame */
   cols: number
@@ -318,8 +319,15 @@ export function recordAt(ds: Dataset, line: number, lag = 0) {
   return ds.streamLines ? { frame: 1, row: line + lag } : sourceAt(ds, line, lag)
 }
 export function sourceAt(ds: Dataset, line: number, lag = 0) {
+  if (ds.streamLines && line + lag >= ds.streamLines) {
+    const extra = line + lag - ds.streamLines
+    return { frame: ds.last + 1 + Math.floor(extra / ds.rows), row: extra % ds.rows }
+  }
   const index = Math.floor((line + lag) / ds.rows)
   return { frame: index + ds.first, row: line + lag - index * ds.rows }
+}
+export function rowsForFrame(ds: Dataset, frame: number) {
+  return ds.streamLines && frame === ds.last ? ds.streamLines - (frame - ds.first) * ds.rows : ds.rows
 }
 export function rangeOK(value: number, opts: Limits) {
   return (

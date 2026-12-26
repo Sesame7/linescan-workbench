@@ -1,5 +1,5 @@
 import { readSection, type Engine } from './data.ts'
-import { sourceAt, message, type Raster, type Section } from './model.ts'
+import { sourceAt, rowsForFrame, message, type Raster, type Section } from './model.ts'
 import { measuredAxis, sectionMeasure } from './profile-tools.ts'
 import { checkSpec, fieldsFor, profileInfo, type Series, type SweepJob } from './series.ts'
 import { edgePair, tracker } from './locate.ts'
@@ -159,7 +159,7 @@ export async function sweep(
   let line = start
   while (line < end) {
     const { frame, row } = sourceAt(ds, line, channel === 'height' ? settings.offset : 0)
-    const stop = Math.min(end, line + ds.rows - row)
+    const stop = Math.min(end, line + rowsForFrame(ds, frame) - row)
     let r: Raster | undefined,
       x: Raster | undefined,
       error = ''

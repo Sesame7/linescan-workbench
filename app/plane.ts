@@ -1,6 +1,6 @@
 import type { Engine } from './data.ts'
 import { channelAt, validAt } from './data.ts'
-import { check, lineCount, sourceAt, type Methods } from './model.ts'
+import { check, lineCount, sourceAt, rowsForFrame, type Methods } from './model.ts'
 import { Errors, PlaneMoments, signedDistance, type PlaneResult } from './geometry.ts'
 
 /** The first pass fits a plane, the second evaluates its signed perpendicular errors.
@@ -32,7 +32,7 @@ export async function planeInBox(
       count = 0
     while (line < bottom) {
       const { frame, row } = sourceAt(ds, line, offset)
-      const end = Math.min(bottom, line + ds.rows - row)
+      const end = Math.min(bottom, line + rowsForFrame(ds, frame) - row)
       const r = await engine.layer(frame, 'height')
       const x = ds.paired ? await engine.layer(frame, 'x') : undefined
       if (!r || (ds.paired && !x)) {

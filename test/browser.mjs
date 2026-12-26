@@ -22,6 +22,7 @@ import { exerciseFeatures } from './feature-browser.mjs'
 import { exerciseLive, exerciseFileHandle } from './live-browser.mjs'
 import { exerciseStandard } from './standard-browser.mjs'
 import { exerciseProcessing, csvRows } from './process-browser.mjs'
+import { stack } from './tiff-fixture.mjs'
 
 const work = resolve('work/browser')
 await mkdir(work, { recursive: true })
@@ -398,6 +399,20 @@ try {
   assert.match(packedCSV, /,1,291,1,/)
   await click('#plotClose')
   console.log('Packed monochrome RAW preview, bit grouping and native CSV OK')
+  await info('stack.tiff', stack({ big: true, compression: 8, little: false, width: 40, height: 20 }))
+  await click('#info')
+  await waitText('#drawerBody', 'TIFF 页数')
+  await click('details:has(#frameList) summary')
+  await click('#frameList [data-frame="3"]')
+  await page.waitForFunction(() => document.querySelector('#frameButton').hidden)
+  await click('#togglePlot')
+  await page.fill('#rowNumber', '0')
+  await page.press('#rowNumber', 'Enter')
+  await waitText('#plotStats', '40 / 40')
+  const pageCSV = await readFile(await save('#plotExport', 'tiff-page.csv'), 'utf8')
+  assert.match(pageCSV, /3,0,0,1999\.5,1,0/)
+  await click('#plotClose')
+  console.log('Offline multi-page BigTIFF page selection, Deflate and original page row export OK')
   const zip = zipSync({
     'p/<a>.csv': new TextEncoder().encode('x,y,z\n10,11,12\n13,14,15'),
     'extra.cfg': new Uint8Array([1, 2]),

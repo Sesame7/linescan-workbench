@@ -5,6 +5,7 @@ import {
   rejection,
   lineCount,
   sourceAt,
+  rowsForFrame,
   recordAt,
   MAX_FILE,
   type Dataset,
@@ -41,13 +42,14 @@ import { referenceFiles } from './reference.ts'
 import { gaugeFile } from './gauge.ts'
 import { stripFiles } from './strip.ts'
 import { Registration, type Calibration } from './register.ts'
+import { tiffPages } from './tiff-pages.ts'
 import { RAW, previewRaw, rawRaster, streamSlots, type Layout } from './raw.ts'
 
 export type Signatures = Record<string, [string, string]>
 async function decode(file: RecordFile, mode: TextMode, raw?: Layout): Promise<Decoded> {
   if (file.unpack) return file.unpack()
   const suffix = ext(file.path)
-  check(file.size <= MAX_FILE, '请单独打开超过 256 MiB 的 RAW 文件')
+  check(file.size <= MAX_FILE, '请单独打开超过 256 MiB 的 RAW 或 TIFF 文件')
   const bytes = await file.read()
   if (RAW.test(suffix)) {
     check(raw, '请指定 RAW 文件的行宽与格式')
@@ -258,6 +260,12 @@ export class Engine {
     const issues = [...entry.info.issues]
     if (recording?.missing) issues.push(`采集缺少 ${recording.missing} 行，保留空位`)
     const presets = await this.detect(entry.slots)
+    const pages =
+      !raw && !presets && entry.slots.length === 1 ? await tiffPages(entry.slots[0]) : undefined
+    if (pages) {
+      check(!pages.streamLines || solo == null, '按行分段的 TIFF 不支持单独打开一帧')
+      entry = { ...entry, info: { ...entry.info, frames: pages.pages }, slots: pages.slots }
+    }
     const isLR = presets === 'out' || presets === 'in'
     const start = presets === 'in' ? 52 : 32,
       end = presets === 'in' ? 152 : 133
@@ -274,7 +282,7 @@ export class Engine {
       })
       .filter(s => s.image || s.height || s.x)
     check(slots.length, '该范围没有可用的帧')
-    let streamLines: number | undefined
+    let streamLines: number | undefined = pages?.streamLines
     const usedFiles = slots.reduce(
       (n, s) => n + Number(!!s.image) + Number(!!s.height) + Number(!!s.x),
       0,
@@ -328,8 +336,12 @@ export class Engine {
       textMode: mode,
       cropped: crop,
       recording,
-      usedFiles: (recording ? 1 : usedFiles) + Number(!!entry.timing) + Number(!!entry.annotation),
+      usedFiles:
+        (recording ? 1 : (pages?.files ?? usedFiles)) +
+        Number(!!entry.timing) +
+        Number(!!entry.annotation),
       streamLines,
+      tiffPages: pages?.pages,
     }
     this.points = undefined
     const startup = new Map<number, Decoded>()
@@ -530,8 +542,7 @@ export class Engine {
     if (!file) return
     const raster = await this.get(file)
     const ds = this.active
-    const expected =
-      ds.streamLines && frame === ds.last ? ds.streamLines - (frame - ds.first) * ds.rows : ds.rows
+    const expected = rowsForFrame(ds, frame)
     check(
       raster.kind === 'raster' && raster.width === ds.cols && raster.height === expected,
       '第 ' + frame + ' 帧尺寸与首帧不一致',

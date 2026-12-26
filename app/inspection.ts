@@ -4,6 +4,7 @@ import {
   check,
   lineCount,
   sourceAt,
+  rowsForFrame,
   recordAt,
   type Dataset,
   type Options,
@@ -420,7 +421,7 @@ export async function inspectScan(
     let prev: Previous | undefined
     for (let start = 0; start < lines; ) {
       const { frame, row } = sourceAt(ds, start, lag)
-      const end = Math.min(lines, start + ds.rows - row)
+      const end = Math.min(lines, start + rowsForFrame(ds, frame) - row)
       const stats: FrameStats = { channel, start, end, valid: 0, kept: 0, dark: 0, bright: 0 }
       report.frames.push(stats)
       let r: Raster | undefined, x: Raster | undefined

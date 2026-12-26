@@ -3,6 +3,7 @@ import {
   clamp,
   message,
   recordAt,
+  rowsForFrame,
   type TileJob,
   type Scalar,
   type Location,
@@ -179,7 +180,7 @@ export class Tiles {
     ctx.imageSmoothingQuality = 'medium'
     for (let i = start; i <= end; i++) {
       const y = (i - ds.first) * ds.rows - lag
-      const frameRows = ds.streamLines && i === ds.last ? lines - y : ds.rows
+      const frameRows = rowsForFrame(ds, i)
       const y0 = snap(y),
         y1 = snap(y + frameRows)
       if (y1 <= y0) continue

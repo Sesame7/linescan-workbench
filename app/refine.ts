@@ -1,5 +1,5 @@
 import { channelAt, validAt, type Engine } from './data.ts'
-import { check, lineCount, sourceAt, rangeOK, MAX_POINTS, measuredZ } from './model.ts'
+import { check, lineCount, sourceAt, rowsForFrame, rangeOK, MAX_POINTS, measuredZ } from './model.ts'
 import { processPoints } from './processing.ts'
 import { maxCells, type Refinement, type RefineJob } from './refinement.ts'
 
@@ -75,7 +75,7 @@ export async function refine(
     let line = top
     while (line < bottom) {
       const { frame, row } = sourceAt(ds, line, settings.offset)
-      const end = Math.min(bottom, line + ds.rows - row)
+      const end = Math.min(bottom, line + rowsForFrame(ds, frame) - row)
       const raster = await engine.layer(frame, 'height')
       const x = ds.paired ? await engine.layer(frame, 'x') : undefined
       if (!raster || (ds.paired && !x)) {

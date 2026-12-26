@@ -145,7 +145,7 @@ export async function makeCloud(
     if (!x && ds.paired) continue
     const start = (frame - ds.first) * h - lag
     const y0 = top + Math.max(0, Math.ceil((start - top) / step)) * step
-    for (let y = y0; y < Math.min(bottom, start + h); y += step) {
+    for (let y = y0; y < Math.min(bottom, start + r.height); y += step) {
       const row = Math.min(y + Math.floor(step / 2), bottom - 1, start + r.height - 1) - start
       const line = start + row
       let imageBase = 0
