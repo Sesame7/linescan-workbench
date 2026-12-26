@@ -13,10 +13,18 @@ import { boxFrom } from './grid.ts'
 import { aborted } from './client.ts'
 import { closeDrawer, closeMenu, onDrawer, showDrawer } from './shell.ts'
 import type { XY, Viewport } from './view.ts'
-import { geometry, planeReadings, type GeometryTool, type Reading, type Result } from './dimensions.ts'
+import {
+  geometry,
+  gridDistance,
+  planeReadings,
+  type GeometryTool,
+  type Reading,
+  type Result,
+} from './dimensions.ts'
 import { guidesFor, measuredAxis, sectionMeasure, type ProfileTool } from './profile-tools.ts'
 import { gridAxes, spatialAxes, type Axes, type Scale } from './scale.ts'
 import { calibrate } from './calibrate.ts'
+import { newBook } from './standard-file.ts'
 import { measurementCSV, type Mark } from './measurement-csv.ts'
 import { paintFit, paintMarks } from './marks.ts'
 import { location } from './transect.ts'
@@ -52,6 +60,7 @@ const visible = (result: Result) => result.readings.filter(m => !m.extra)
 const detail = (r: Result) => r.readings.map(m => m.name + ' ' + number(m)).join(' · ')
 
 export class Ruler {
+  readonly standards = newBook()
   private ws: Workspace
   private domain: Domain = 'grid'
   private tool: Tool = 'distance'
@@ -79,10 +88,8 @@ export class Ruler {
     const keys: (keyof Scale)[] =
       ds.kind === 'points' ? ['xyz'] : [ds.axis || ds.paired ? 'x' : 'column', 'pitch', 'z']
     calibrate(
+      this.ws,
       keys,
-      this.cal,
-      ds.paired,
-      undefined,
       scale => {
         this.setScale(scale)
         onChange()
@@ -397,14 +404,48 @@ export class Ruler {
     if (this.depth) return [ds.axis || ds.paired ? 'x' : 'column', 'pitch', 'z']
     return ['column', 'pitch']
   }
+  private referenceSpan(keys: (keyof Scale)[]): Scale {
+    if (!this.result) return {}
+    const [a, b] = this.marks
+    const span: Scale = {}
+    const put = (k: keyof Scale, v: number) => {
+      if (keys.includes(k) && Number.isFinite(v) && Math.abs(v) > 0) span[k] = Math.abs(v)
+    }
+    if (this.tool === 'step') {
+      put('z', this.result.readings[0].value / (this.cal.z ?? 1))
+      return span
+    }
+    if (!a || !b || !['space', 'deltaZ', 'difference', 'distance'].includes(this.tool)) return span
+    const x = b.raw.x - a.raw.x,
+      y = b.raw.y - a.raw.y,
+      z = b.raw.z - a.raw.z
+    if (keys.includes('xyz')) put('xyz', this.tool === 'deltaZ' ? z : Math.hypot(x, y, z))
+    else {
+      if (this.tool !== 'deltaZ') {
+        put('x', x)
+        put('column', b.col! - a.col!)
+        put('pitch', y)
+      }
+      if (this.tool !== 'distance') put('z', z)
+    }
+    return span
+  }
   private scale() {
     const [a, b] = this.marks
     const d =
       this.tool === 'distance' && a && b ? Math.hypot(b.raw.x - a.raw.x, b.raw.y - a.raw.y) : undefined
-    calibrate(this.scaleKeys(), this.cal, this.ws.ds.paired, d, next => {
-      this.setScale(next)
-      this.calculate()
-    })
+    const keys = this.scaleKeys()
+    calibrate(
+      this.ws,
+      keys,
+      next => {
+        this.setScale(next)
+        this.calculate()
+      },
+      btn('rulerScale'),
+      this.referenceSpan(keys),
+      d,
+    )
   }
 
   private calculate() {
@@ -436,6 +477,8 @@ export class Ruler {
         )
         this.ws.measure!.chart.annotate(result.guides)
         this.result = result
+      } else if (this.tool === 'distance') {
+        this.result = gridDistance(this.marks[0].raw, this.marks[1].raw, this.cal)
       } else
         this.result = geometry(
           this.tool as GeometryTool,

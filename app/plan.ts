@@ -1,5 +1,6 @@
 import { check, lineCount, version, type Bounds, type Dataset, type Options } from './model.ts'
 import type { Scale } from './scale.ts'
+import { object, layout, compatible } from './source-layout.ts'
 import { cloudAxes, checkedScale, checkedSettings, type Settings } from './scale.ts'
 import { checkedLayout, type Layout } from './raw.ts'
 import { checkCriteria, type Criteria } from './inspection.ts'
@@ -46,23 +47,6 @@ export interface Plan {
   unit: string
   allLines: boolean
 }
-function layout(ds: Dataset) {
-  const { image, height } = ds.defaults
-  return {
-    cols: ds.cols,
-    image: image?.type ?? null,
-    height: height?.type ?? null,
-    rgb: !!image?.rgb,
-    paired: ds.paired,
-    axis: ds.axis,
-    points: ds.kind === 'points' ? ds.format : null,
-    ordinate: ds.ordinate ?? null,
-    preset: ds.reference ? 'reference' : ds.gauge ? 'gauge' : ds.strip ? 'strip' : ds.presets,
-    raw: ds.raw ?? null,
-  }
-}
-const object = (v: unknown): v is Record<string, unknown> =>
-  !!v && typeof v === 'object' && !Array.isArray(v)
 const issue = '检测方案内容无效'
 export function documentOf(text: string) {
   check(text.length <= 65536, '方案文件过大')
@@ -87,28 +71,6 @@ export function rawLayout(text: string, size: number): Layout {
   const raw = documentOf(text).input.raw
   check(raw && object(raw), '此方案没有 RAW 布局')
   return checkedLayout(size, raw)
-}
-function compatible(a: Plan['input'], ds: Dataset) {
-  const b = layout(ds)
-  check(a.cols === b.cols, '方案列数与当前数据不符')
-  check(
-    a.paired === b.paired &&
-      a.axis === b.axis &&
-      a.ordinate === b.ordinate &&
-      a.rgb === b.rgb &&
-      a.image === b.image &&
-      a.height === b.height &&
-      a.points === b.points,
-    '方案的通道或数值格式与当前数据不符',
-  )
-  check(a.preset === b.preset, '方案所属的采集方向或样件类型不符')
-  if (b.raw) {
-    const x = b.raw
-    check(
-      object(a.raw) && (Object.keys(x) as (keyof Layout)[]).every(k => x[k] === a.raw![k]),
-      'RAW 布局与方案不符，请重新打开数据',
-    )
-  } else check(a.raw === null, '此方案需要 RAW 数据')
 }
 function copyPlane(value?: Plane) {
   if (value === undefined) return

@@ -182,14 +182,7 @@ export function applyPlan(
   locate?: number,
   audit?: import('./scores.ts').ReviewFilter,
 ) {
-  ws.series.close()
-  ws.surface.close()
-  ws.sync.close()
-  ws.process.clearTrace()
-  ws.ruler.close()
-  ws.process.close()
-  ws.review.close()
-  ws.measure?.show('none')
+  ws.closeTools()
   Object.assign(ws.settings, plan.settings)
   ws.ruler.setScale(plan.scale)
   const a = plan.action

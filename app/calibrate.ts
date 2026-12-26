@@ -1,6 +1,8 @@
 import type { Scale } from './scale.ts'
 import { $, btn, input, toast } from './ui.ts'
 import { closeDrawer, showDrawer } from './shell.ts'
+import type { Workspace } from './workspace.ts'
+import { openStandards } from './standard-ui.ts'
 
 const names: Record<keyof Scale, string> = {
   column: '列距 · mm/列',
@@ -13,13 +15,15 @@ export function encoderPitch(travel: number, pulses: number, perLine: number) {
   return (travel * perLine) / pulses
 }
 export function calibrate(
+  ws: Workspace,
   keys: (keyof Scale)[],
-  scale: Scale,
-  paired: boolean,
-  distance: number | undefined,
   apply: (scale: Scale) => void,
   owner = btn('rulerScale'),
+  span: Scale = {},
+  distance?: number,
 ) {
+  const { paired } = ws.ds,
+    scale = ws.ruler.scaleValues
   const form = (id: string, title: string, initial?: number) =>
     `<label class="form-row">${title}<input type="number" min="0" step="any" id="${id}" value="${initial ?? ''}"></label>`
   const fields = keys
@@ -41,7 +45,7 @@ export function calibrate(
       '测量标定',
       `<div id="scaleForm">
     <fieldset>${fields}</fieldset>${encoder}${reference}
-    <p>仅用于当前数据的测量和处理，保留原始坐标。</p>
+    <button class="rowButton" id="standardOpen">标准件与复核</button>
     <div class="pair"><button id="scaleRemove">清除标定</button><button class="solid" id="scaleApply">应用</button></div></div>`,
     )
   )
@@ -72,13 +76,28 @@ export function calibrate(
       if (!len) return
       input('scale-column').value = input('scale-pitch').value = String(len / distance!)
     }
-  $('scaleApply').onclick = () => {
+  const proposed = () => {
     const next = { ...scale }
     for (const key of keys) {
+      const field = input('scale-' + key)
+      if (!field.value && !field.validity.badInput) {
+        delete next[key]
+        continue
+      }
       const value = read('scale-' + key)
       if (!value) return
       next[key] = value
     }
+    return next
+  }
+  $('standardOpen').onclick = () => {
+    const next = proposed()
+    if (next) openStandards(ws.ds, ws.ruler.standards, next, span, apply)
+  }
+  $('scaleApply').onclick = () => {
+    const next = proposed()
+    if (!next) return
+    if (!Object.keys(next).length) return toast('请至少填写一个方向的比例')
     closeDrawer()
     apply(next)
   }

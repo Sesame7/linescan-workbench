@@ -266,10 +266,8 @@ export class SurfacePanel {
         s = this.selection(),
         depth = s.channel === 'height'
       calibrate(
+        this.ws,
         depth ? [ds.axis || ds.paired ? 'x' : 'column', 'pitch', 'z'] : ['column', 'pitch'],
-        ruler.scaleValues,
-        ds.paired,
-        undefined,
         next => {
           if (depth && ruler.scaleValues.z !== next.z) {
             s.tolerance = null

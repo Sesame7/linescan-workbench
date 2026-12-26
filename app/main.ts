@@ -5,7 +5,15 @@ import { about, bindMenus, closeMenu, closeDrawer, listGroups, title } from './s
 import { Workspace } from './workspace.ts'
 import { rawDialog } from './raw-dialog.ts'
 import { readPlan } from './plan.ts'
-import { recipeText as planText, firstLayout as rawLayout, isSuite, type Item } from './suite.ts'
+import {
+  recipeText as planText,
+  firstLayout as rawLayout,
+  isSuite,
+  isCalibration,
+  type Item,
+} from './suite.ts'
+import { readCalibration } from './standard-file.ts'
+import { openStandards } from './standard-ui.ts'
 import { previewPlan, savePlan, applyPlan } from './plan-ui.ts'
 import { openBatch } from './batch-ui.ts'
 import { openNotes } from './notes-ui.ts'
@@ -80,7 +88,21 @@ async function choose(
   }
 }
 function loadRecipe(ws: Workspace, plan: string) {
-  if (isSuite(plan)) openBatch(ws, follow, plan)
+  if (isCalibration(plan)) {
+    const data = readCalibration(ws.ds, plan)
+    openStandards(
+      ws.ds,
+      ws.ruler.standards,
+      data.scale,
+      {},
+      s => {
+        ws.closeTools()
+        ws.ruler.setScale(s)
+        ws.apply(false)
+      },
+      data.book,
+    )
+  } else if (isSuite(plan)) openBatch(ws, follow, plan)
   else previewPlan(ws, plan)
 }
 async function follow(args: Choice, t: Item, line?: number, audit?: import('./scores.ts').ReviewFilter) {
@@ -133,10 +155,10 @@ async function open(source: Input[] | 'demo' | 'reference' | 'gauge' | 'strip' |
         return
       }
     }
-    const plans = items.filter(i => /\.lsw\.json$/i.test(i.path) && i.path === i.file.name)
-    if (notebook && plans.length) throw Error('请分开载入标注和检测方案')
+    const plans = items.filter(i => /\.lsw(?:-cal)?\.json$/i.test(i.path) && i.path === i.file.name)
+    if (notebook && plans.length) throw Error('请分开载入标注和方案或标定')
     let plan: string | undefined
-    if (plans.length > 1) throw new Error('每次只能载入一个检测方案')
+    if (plans.length > 1) throw new Error('每次只能载入一个检测方案或标定文件')
     if (plans.length === 1 || (items.length === 1 && /\.json$/i.test(items[0].file.name))) {
       plan = await planText((plans[0] ?? items[0]).file)
       if (token.signal.aborted) return

@@ -285,6 +285,16 @@ export class Workspace {
               : '点云按自定行距显示'
             : ''
   }
+  closeTools() {
+    this.series.close()
+    this.surface.close()
+    this.sync.close()
+    this.process.clearTrace()
+    this.ruler.close()
+    this.process.close()
+    this.review.close()
+    this.measure?.show('none')
+  }
   apply(reset = true) {
     this.process.clearTrace()
     this.series.refresh()

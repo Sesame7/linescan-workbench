@@ -1,7 +1,7 @@
 import type { XYZ, PlaneResult, Residuals } from './geometry.ts'
 import { angleAt, delta, fitCircle, fitLine, fitPlane, polygon, separation } from './geometry.ts'
 import type { XY } from './view.ts'
-import type { Axes } from './scale.ts'
+import type { Axes, Scale } from './scale.ts'
 import { check } from './model.ts'
 
 export interface Reading {
@@ -18,6 +18,22 @@ export interface Result {
 export function metric(name: string, value: number, unit = '', extra = false): Reading {
   check(Number.isFinite(value), '测量结果超出计算范围')
   return { name, value, unit, extra }
+}
+/** A one-axis reference suffices for a segment parallel to that axis.
+ * For an oblique segment the distance stays in pixels until both are known. */
+export function gridDistance(a: XY, b: XY, s: Scale): Result {
+  const dx = b.x - a.x,
+    dy = b.y - a.y
+  const complete = (!dx || s.column) && (!dy || s.pitch)
+  const x = dx * (s.column ?? 1),
+    y = dy * (s.pitch ?? 1)
+  return {
+    readings: [
+      metric('距离', complete ? Math.hypot(x, y) : Math.hypot(dx, dy), complete ? 'mm' : 'px'),
+      metric('Δ列', x, s.column || complete ? 'mm' : 'px'),
+      metric('Δ行', y, s.pitch || complete ? 'mm' : 'px'),
+    ],
+  }
 }
 export function residuals(f: Residuals, unit: string) {
   return [

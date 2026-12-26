@@ -71,11 +71,12 @@ export function bindMenus(before: (id: string) => void) {
       drawerOwner &&
       !$('drawer').contains(t) &&
       !drawerOwner.contains(t) &&
-      !t.closest('#stage,#overview,#graph')
+      !t.closest('#stage,#overview,#graph,dialog[open]')
     )
       closeDrawer()
   })
   document.addEventListener('keydown', e => {
+    if (document.querySelector('dialog[open]')) return
     if (e.key === 'Escape') {
       if (menu) {
         e.preventDefault()

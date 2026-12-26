@@ -20,6 +20,7 @@ import { exerciseNotes } from './notes-browser.mjs'
 import { exerciseMasks } from './masks-browser.mjs'
 import { exerciseFeatures } from './feature-browser.mjs'
 import { exerciseLive, exerciseFileHandle } from './live-browser.mjs'
+import { exerciseStandard } from './standard-browser.mjs'
 import { exerciseProcessing, csvRows } from './process-browser.mjs'
 
 const work = resolve('work/browser')
@@ -454,6 +455,7 @@ try {
   await exerciseFeatures(page, { click, visible, waitText, size, save, photograph })
   await exerciseLive(page, { click, visible, waitText, size, save, photograph })
   await exerciseFileHandle(browser, resolve('dist/LineScan-Workbench.html'))
+  await exerciseStandard(page, { click, visible, waitText, size, save, photograph, settle })
   if (process.argv.includes('--sample')) {
     page.setDefaultTimeout(45000)
     const waitImage = async (full = false) => {

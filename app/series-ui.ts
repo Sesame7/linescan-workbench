@@ -235,10 +235,8 @@ export class SeriesPanel {
       'pitch',
     ]
     calibrate(
+      this.ws,
       keys,
-      this.scale,
-      this.ws.ds.paired,
-      undefined,
       scale => {
         this.ws.ruler.setScale(scale)
         this.last = undefined

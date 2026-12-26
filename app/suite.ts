@@ -4,6 +4,8 @@ import { seriesTools } from './series.ts'
 import { dimensions } from './part-rule.ts'
 import { references } from './surface.ts'
 import type { Progress } from './window.ts'
+import { calibrationSchema } from './standard-file.ts'
+import { checkedLayout } from './raw.ts'
 
 export const collection = 'linescan-workbench/suite-1'
 export const maxTasks = 32
@@ -72,6 +74,9 @@ function document(text: string) {
 export function isSuite(text: string) {
   return document(text)?.schema === collection
 }
+export function isCalibration(text: string) {
+  return document(text)?.schema === calibrationSchema
+}
 export async function recipeText(file: File) {
   if (file.size <= 65536) return planText(file)
   check(file.size <= maxBytes, '组合方案不能超过 512 KiB')
@@ -80,7 +85,15 @@ export async function recipeText(file: File) {
   return text
 }
 export function firstLayout(text: string, size: number) {
-  return rawLayout(isSuite(text) ? JSON.stringify(document(text)?.tasks?.[0]?.plan ?? null) : text, size)
+  const doc = document(text)
+  if (doc?.schema === calibrationSchema) {
+    check(doc.input?.raw, '此标定文件没有 RAW 布局')
+    return checkedLayout(size, doc.input.raw)
+  }
+  return rawLayout(
+    doc?.schema === collection ? JSON.stringify(doc?.tasks?.[0]?.plan ?? null) : text,
+    size,
+  )
 }
 /** A suite holds validated, independent plans with their own calibration. It
  * contains no paths and never determines which local files will be opened.

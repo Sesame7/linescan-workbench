@@ -460,3 +460,178 @@
     display: none;
   }
 }
+
+#standardDialog {
+  width: min(790px, calc(100vw - 20px));
+}
+#standardOpen {
+  margin-top: 10px;
+  color: var(--accent);
+}
+.stdBody {
+  padding: 16px 22px;
+  display: grid;
+  gap: 16px;
+}
+#stdTitle,
+#stdChecks,
+#stdChecks label,
+#stdFitted {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+  flex-wrap: wrap;
+}
+#standardDialog input:not([type='file']),
+#standardDialog select {
+  height: 34px;
+  padding: 0 8px;
+  min-width: 0;
+  width: 100%;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: white;
+}
+#standardDialog .batchActions .solid {
+  color: white;
+}
+#standardDialog #stdTitle #stdName {
+  max-width: 290px;
+  font-size: 14px;
+}
+#stdEntry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+}
+#stdEntry label,
+.stdScales div {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+#stdMixed {
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+  line-height: 1.4;
+  min-height: 34px;
+  overflow-wrap: anywhere;
+}
+#stdList:empty,
+#stdFitted:empty,
+#stdChecks:has(> span:only-child:empty) {
+  display: none;
+}
+#stdList {
+  max-height: 36dvh;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.stdRow {
+  display: grid;
+  grid-template-columns: 54px 1.8fr 1fr 1fr 1.2fr 32px;
+  border-bottom: 1px solid var(--line);
+  align-items: center;
+  gap: 10px;
+  padding: 3px 2px;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.stdRow > :nth-child(2) {
+  text-align: left;
+}
+.stdRow button[data-std-role] {
+  color: var(--accent);
+  font-size: 12px;
+}
+.stdRow .checking {
+  background: var(--tint);
+}
+.stdHeader {
+  position: sticky;
+  top: 0;
+  background: var(--paper);
+  font-size: 12px;
+  color: var(--muted);
+  padding: 7px 2px;
+}
+.stdHeader span:first-child {
+  text-align: center;
+}
+.stdScales {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+.stdScales b {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+#stdChecks label {
+  white-space: nowrap;
+}
+#standardDialog #stdChecks #stdTol {
+  width: 90px;
+}
+#standardDialog .stdFoot {
+  border-bottom: 0;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+}
+#standardDialog .warn {
+  color: #b9541a;
+}
+@media (max-width: 710px) {
+  #stdEntry {
+    grid-template-columns: 1fr 1fr;
+  }
+  #stdEntry .batchActions {
+    justify-content: flex-start;
+  }
+  #stdEntry .batchActions button {
+    font-size: 12px;
+    padding: 0 6px;
+  }
+  #standardDialog .batchHead {
+    padding: 9px 10px;
+  }
+  .stdBody {
+    padding: 12px;
+    gap: 12px;
+  }
+  .stdRow {
+    grid-template-columns: 44px 1.5fr 1fr 1fr 26px;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .stdRow > :nth-child(4) {
+    display: none;
+  }
+  .stdRow > :nth-child(5) {
+    min-width: 62px;
+  }
+  .stdRow button,
+  .stdRow .icon {
+    padding: 0 3px;
+    max-width: 100%;
+  }
+  #standardDialog .batchHead strong {
+    font-size: 14px;
+  }
+  #standardDialog .batchHead button {
+    padding: 0 5px;
+    font-size: 12px;
+  }
+}
