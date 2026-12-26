@@ -1,13 +1,13 @@
 """Create portable ZIPs from the allow-listed frame manifest, then read them back."""
+
 import argparse
 import csv
 import hashlib
 import zipfile
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
-from curate import BMP, TIFF, MANIFEST, PUBLIC, ROOT, classify, sha256, write_csv
+from curate import BMP, MANIFEST, PUBLIC, ROOT, TIFF, classify, sha256, write_csv
 
 STAGE = ROOT / "work/release"
 BATCH = 8
@@ -39,7 +39,9 @@ def pack(job):
     path = STAGE / name
     if not path.exists():
         tmp = path.with_suffix(".part")
-        with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
+        with zipfile.ZipFile(
+            tmp, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6
+        ) as archive:
             for row in rows:
                 raw = validate(row).read_bytes()
                 if hashlib.sha256(raw).hexdigest() != row["sha256"]:

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>LineScan Workbench · 车侧扫描</title>
+<style>@@css@@</style>
+</head>
+<body>
+<main>
+<header>
+<div><div class="kicker">LINESCAN WORKBENCH &nbsp; / &nbsp; 2024.03.01</div><h1>车侧扫描</h1></div>
+<div class="modes" role="group" aria-label="查看方式">
+<button data-mode="height" aria-pressed="true">灰度与轮廓</button>
+<button data-mode="pair" aria-pressed="false">两次过车</button>
+<button data-mode="cloud" aria-pressed="false">旋转点云</button>
+</div>
+</header>
+<section class="stage" aria-label="连续扫描浏览">
+<div class="row"><h2>车体主段 <span class="info">　OUT 第 32–132 帧</span></h2></div>
+<div id="nav" role="slider" tabindex="0" aria-label="沿车身移动观察区域" aria-valuemin="32" aria-valuemax="132" aria-valuenow="47">
+<img src="data:image/webp;base64,@@track@@" alt="从第一个转向架到车侧面板、双格栅和第二个转向架的连续视图" draggable="false">
+<div id="window"></div></div>
+<div class="tools">
+<div class="spots" role="group" aria-label="常用观察位置">
+<button data-spot="46.5" aria-pressed="true">转向架 1</button>
+<button data-spot="74" aria-pressed="false">车侧面板</button>
+<button data-spot="99.75" aria-pressed="false">双格栅</button>
+<button data-spot="116.5" aria-pressed="false">转向架 2</button>
+</div>
+<div class="controls"><button id="minus" aria-label="缩小">−</button><output id="zoom">1×</output><button id="plus" aria-label="放大">＋</button><button id="reset">复位</button></div>
+</div>
+<p id="wait" role="status">正在读取本地预览数据…</p>
+<div id="plots" hidden>
+<div class="bar"><div class="left"><span class="code">OUT</span><span>灰度拼接</span> <span id="addr0" class="num"></span></div><div class="num" id="src0">LR-2D</div></div>
+<div class="panel"><canvas id="a" tabindex="0" aria-label="OUT 灰度主图，方向键平移"></canvas><i class="hair" hidden></i></div>
+<div class="bar"><div class="left"><span class="code" id="code1">OUT</span><span id="label1">R 相对轮廓</span><span id="addr1" class="num"></span></div>
+<div class="legend" id="scale1"><span>低 R</span><i></i><span>高 R</span></div><span id="inLegend" class="num" hidden>LR-2D</span>
+</div>
+<div class="panel"><canvas id="b" tabindex="0" aria-label="同位置的轮廓或第二次扫描，方向键平移"></canvas><i class="hair" hidden></i></div>
+</div>
+<div id="cloudbox" hidden>
+<div class="bar"><div class="left"><span class="code">OUT</span><span>局部点云</span><span id="cloudcount" class="num"></span></div><div class="legend"><span>低 R</span><i></i><span>高 R</span></div></div>
+<canvas id="cloud" aria-label="从 X、R 和扫描顺序生成的点云，按方向键或拖动旋转" tabindex="0"></canvas>
+</div>
+<div id="foot">
+<p id="note"></p>
+<div id="cursor"></div>
+<div id="angles" hidden><button id="front">正视</button><button id="angle">斜视</button><button id="top">俯视</button></div>
+</div>
+</section>
+<details>
+<summary>数据与标定</summary>
+<dl>
+<dt>样本</dt><dd>LR 车侧选段共 202 张灰度图和 203 对 R/X 浮点 TIFF，每张 4096 × 950。保留两处转向架与车侧面板，端部有少量连接结构。</dd>
+<dt>对照</dt><dd>OUT 第 32–132 帧和 IN 第 152–52 帧。取前 3600 列，长宽各缩至 1/5 后调整灰度。反向排列 IN 并按局部特征对齐。图中序号对应原始文件，外观差异需人工复核。</dd>
+<dt>相对轮廓</dt><dd>OUT 用灰度位置向后约 795 行的 R 值，因此包含第 133 对 R/X。黑底包括无回波、遮挡和被滤除的远景。局部仍有对齐误差。</dd>
+<dt>点云比例</dt><dd>每 15 行、15 列取一个有效点，保留 950 ≤ R &lt; 1650 和 100 &lt; X &lt; 1350。纵向按每行 0.25 个坐标单位估算。缺少设备标定，无法换算为毫米。</dd>
+</dl>
+</details>
+</main>
+<script id="scanMap" type="application/json">@@pos@@</script>
+<script id="cloudData" type="application/octet-stream">@@cloud@@</script>
+<script>@@js@@</script>
+</body>
+</html>

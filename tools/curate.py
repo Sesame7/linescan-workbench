@@ -1,4 +1,5 @@
 """Read-only import of the 2024-03-01 acquisition. Only selected images are releasable."""
+
 import argparse
 import csv
 import hashlib
@@ -65,7 +66,9 @@ def inspect(source):
                 if m:
                     channel = m[2]
             if not m:
-                exclusions.append((p.relative_to(source).as_posix(), p.stat().st_size, "not_image_or_radar"))
+                exclusions.append(
+                    (p.relative_to(source).as_posix(), p.stat().st_size, "not_image_or_radar")
+                )
                 continue
             index = int(m[1])
             key = (index, channel)
@@ -106,9 +109,19 @@ def copy_one(rec):
         shutil.copystat(p, out)
     if sha256(out) != digest or p.stat().st_mtime_ns != before.st_mtime_ns:
         raise ValueError(f"Source changed or copy differs, check {out}")
-    return (share, direction, index, ch, reason, before.st_size, digest,
-            out.relative_to(ROOT / "data").as_posix(), f"{p.parent.parent.name}/{p.parent.name}/{p.name}"
-            if index else f"{p.parent.name}/{p.name}")
+    return (
+        share,
+        direction,
+        index,
+        ch,
+        reason,
+        before.st_size,
+        digest,
+        out.relative_to(ROOT / "data").as_posix(),
+        f"{p.parent.parent.name}/{p.parent.name}/{p.name}"
+        if index
+        else f"{p.parent.name}/{p.name}",
+    )
 
 
 def main():
@@ -120,21 +133,30 @@ def main():
     done = []
     # Serialise the selected set first so packaging can start while local-only files copy.
     for public in (True, False):
-        part = sorted((r for r in records if (r[4] in {"body", "depth_tail"}) == public),
-                      key=lambda r: (r[1], r[2], r[3]))
+        part = sorted(
+            (r for r in records if (r[4] in {"body", "depth_tail"}) == public),
+            key=lambda r: (r[1], r[2], r[3]),
+        )
         with ThreadPoolExecutor(3) as pool:
             for row in pool.map(copy_one, part):
                 done.append(row)
                 if len(done) % 100 == 0:
-                    print(f"{len(done)} / {len(records)} verified, {time.monotonic()-start:.1f}s", flush=True)
+                    print(
+                        f"{len(done)} / {len(records)} verified, {time.monotonic() - start:.1f}s",
+                        flush=True,
+                    )
         if public:
-            write_csv(MANIFEST / "files.csv",
-                      ["direction", "frame", "channel", "role", "bytes", "sha256", "path"],
-                      [r[1:-1] for r in done])
+            write_csv(
+                MANIFEST / "files.csv",
+                ["direction", "frame", "channel", "role", "bytes", "sha256", "path"],
+                [r[1:-1] for r in done],
+            )
             print("Ready for packaging", flush=True)
-    write_csv(PRIVATE / "inventory.csv",
-              ["public", "direction", "frame", "channel", "role", "bytes", "sha256", "local", "source"],
-              done)
+    write_csv(
+        PRIVATE / "inventory.csv",
+        ["public", "direction", "frame", "channel", "role", "bytes", "sha256", "local", "source"],
+        done,
+    )
     write_csv(PRIVATE / "skipped.csv", ["source", "bytes", "reason"], exclusions)
     print(Counter(r[4] for r in done), "Skipped:", len(exclusions))
     for share in (True, False):
