@@ -35,6 +35,7 @@ import { las } from './las.ts'
 import { scaleFor, rawPixel } from './palette.ts'
 import { example } from './sample.ts'
 import { referenceFiles } from './reference.ts'
+import { gaugeFile } from './gauge.ts'
 import { Registration, type Calibration } from './register.ts'
 import { RAW, rawRaster, streamSlots, type Layout } from './raw.ts'
 
@@ -69,6 +70,7 @@ export function validAt(r: Raster, x: Raster | undefined, k: number, options: Op
 }
 export class Engine {
   private reference = false
+  private gauge = false
   private entries: Entry[] = []
   private rasters = new LRU<Raster>(256 * 1024 * 1024)
   private demo?: Raster[]
@@ -93,12 +95,15 @@ export class Engine {
     next.entries = this.entries
     next.demo = this.demo
     next.reference = this.reference
+    next.gauge = this.gauge
     await next.open(options)
     return next
   }
-  async index(items: Input[], demo?: boolean, reference = false) {
+  async index(items: Input[], demo?: boolean, reference = false, gauge = false) {
     this.reference = reference
+    this.gauge = gauge
     if (reference) items = referenceFiles()
+    if (gauge) items = [gaugeFile()]
     this.rasters.clear()
     this.points = undefined
     if (demo) {
@@ -213,6 +218,7 @@ export class Engine {
     const common = {
       ...entry.info,
       reference: this.reference,
+      gauge: this.gauge,
       issues,
       presets,
       defaults: base,

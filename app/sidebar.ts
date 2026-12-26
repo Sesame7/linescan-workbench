@@ -5,6 +5,7 @@ import {
   clamp,
   lineCount,
   recordAt,
+  version,
   type Dataset,
   type Options,
   type Stretch,
@@ -71,7 +72,7 @@ export function dataInfo(ws: Workspace, force = false) {
    ${index.skipped ? data('已略过', index.skipped + ' 个非数据或不支持的文件') : ''}
    </dl>
    ${ds.presets && ds.presets !== 'demo' ? '<p>已识别 2024-03-01 车侧样本，按本批次的经验值显示。</p>' : ''}
-   ${ds.reference ? '<p>模拟数据，预设每列、每行和每个高度单位均为 0.1 mm。</p><p>第 13 帧第 0 行可测 4 mm 台阶、3 mm 槽深和 8 mm 半高宽。第 18 帧第 52 行圆弧半径为 6 mm。</p>' : ds.defaults.height && ds.kind !== 'profile' ? '<p>高度保留原始单位，扫描行距需依设备标定。</p>' : ''}
+   ${ds.gauge ? '<p>合成点云，单位为 mm。基面倾斜 7°，包含 2 个矩形凸台、1 个圆柱、1 个凹槽和 240 个孤立点。</p>' : ds.reference ? '<p>模拟数据，预设每列、每行和每个高度单位均为 0.1 mm。</p><p>第 13 帧第 0 行可测 4 mm 台阶、3 mm 槽深和 8 mm 半高宽。第 18 帧第 52 行圆弧半径为 6 mm。</p>' : ds.defaults.height && ds.kind !== 'profile' ? '<p>高度保留原始单位，扫描行距需依设备标定。</p>' : ''}
    ${ws.problems
      .slice(0, 5)
      .map(s => '<p class="danger">' + esc(s) + '</p>')
@@ -86,7 +87,7 @@ export function dataInfo(ws: Workspace, force = false) {
    ${source ? '<fieldset><h3>' + (ws.latest ? '上次取样' : '视图中心') + '</h3><dl class="long">' + source + '</dl></fieldset>' : ''}
    ${ds.frames > 1 && !ds.streamLines ? '<details><summary>帧与通道</summary><div id="frameList"></div></details>' : ''}
    <details><summary>快捷键</summary>${shortcuts()}</details>`
-  if (!showDrawer(btn('info'), '数据详情', html, force)) return
+  if (!showDrawer(btn('info'), '数据详情 · v' + version, html, force)) return
   if (missing.length) {
     const select = $<HTMLSelectElement>('missingFrame')
     const pages = Math.ceil(missing.length / 200)
@@ -182,17 +183,19 @@ export function displayOptions(ws: Workspace, force = false) {
   const opts = ws.settings,
     ds = ws.ds
   const scene = ws.mode === 'cloud' ? ws.scene : undefined
-  const img = ws.mode === 'height' || (scene && !scene.rgb) ? undefined : opts.image,
+  const stage = scene?.presentation?.stage
+  const processed = scene?.transformed || stage === 'rejects'
+  const img = processed || ws.mode === 'height' || (scene && !scene.rgb) ? undefined : opts.image,
     depth = ws.mode === 'passes' || ws.mode === 'image' ? undefined : opts.height,
     isPoint = ds.kind === 'points'
   const form = `${img ? stretch(img, 'image', img.rgb ? '图像' : '灰度') : ''}
-    ${depth && !scene?.rgb && ds.kind !== 'profile' ? stretch(depth, 'height', ds.paired ? 'R 相对高度' : '高度') : ''}
+    ${!processed && depth && !scene?.rgb && ds.kind !== 'profile' ? stretch(depth, 'height', ds.paired ? 'R 相对高度' : '高度') : ''}
     ${
       (depth && ds.kind !== 'profile') || isPoint
         ? `<fieldset>
-     ${scene && (ds.hasColors || opts.image) ? row(isPoint ? '原始颜色' : '原图着色', `<input type="checkbox" id="useRGB" ${scene.rgb ? 'checked' : ''}>`) : ''}
-     ${!scene?.rgb ? row('配色', '<select id="palette" data-param="palette"><option value="lagoon">青橙</option><option value="heat">热力</option><option value="mono">灰阶</option></select>') : ''}
-     ${depth && !scene?.rgb ? row('表面明暗', checkBox('shade', opts.shade)) : ''}
+     ${!processed && scene && (ds.hasColors || opts.image) ? row(isPoint ? '原始颜色' : '原图着色', `<input type="checkbox" id="useRGB" ${scene.rgb ? 'checked' : ''}>`) : ''}
+     ${stage === 'level' || (!processed && !scene?.rgb) ? row('配色', '<select id="palette" data-param="palette"><option value="lagoon">青橙</option><option value="heat">热力</option><option value="mono">灰阶</option></select>') : ''}
+     ${stage === 'parts' || (!processed && depth && !scene?.rgb) ? row('表面明暗', checkBox('shade', opts.shade)) : ''}
      ${scene ? row('点大小', `<input type="range" id="pointSize" min=".3" max="3" step=".1" value="${scene.size}"><output>${fmt(scene.size, 1)}</output>`) : ''}
     </fieldset>`
         : ''

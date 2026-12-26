@@ -47,6 +47,25 @@ export class Ruler {
   private tool: Tool = 'distance'
   private marks: Mark[] = []
   private cal: Scale = {}
+  get scaleValues() {
+    return this.cal
+  }
+  calibrateCloud(owner: HTMLButtonElement, onChange: () => void) {
+    const { ds } = this.ws
+    const keys: (keyof Scale)[] =
+      ds.kind === 'points' ? ['xyz'] : [ds.axis || ds.paired ? 'x' : 'column', 'pitch', 'z']
+    calibrate(
+      keys,
+      this.cal,
+      ds.paired,
+      undefined,
+      scale => {
+        this.cal = scale
+        onChange()
+      },
+      owner,
+    )
+  }
   private result?: Result
   private task?: AbortController
   private hint = ''
@@ -57,7 +76,10 @@ export class Ruler {
   }
   get caption() {
     if (!this.active || !this.result) return ''
+    const isolated = this.cloud ? this.ws.scene?.presentation?.isolated : 0
     return (
+      (isolated ? '区域 ' + isolated + ' · ' : '') +
+      (this.leveled ? '校正坐标 · ' : '') +
       this.label(this.tool) +
       '   ' +
       visible(this.result)
@@ -87,7 +109,12 @@ export class Ruler {
     return this.tool === 'space' || this.tool === 'deltaZ' || this.tool === 'plane' || this.cloud
   }
   private get zName() {
+    if (this.leveled) return 'H'
     return this.ws.ds.paired ? 'R' : 'Z'
+  }
+  private get leveled() {
+    const scene = this.ws.scene
+    return this.cloud && scene?.transformed && !!scene.presentation?.result.datum
   }
   private get numeric() {
     const ordinate = this.ws.ds.ordinate
@@ -97,6 +124,7 @@ export class Ruler {
   constructor(ws: Workspace) {
     this.ws = ws
     if (ws.ds.reference) this.cal = { column: 0.1, pitch: 0.1, z: 0.1 }
+    if (ws.ds.gauge) this.cal = { xyz: 1 }
     const { signal } = ws
     const click = (id: string, f: () => void) => $(id).addEventListener('click', f, { signal })
     click('ruler', () => (this.active ? this.close() : this.open()))
@@ -132,6 +160,8 @@ export class Ruler {
   private open() {
     closeDrawer()
     closeMenu()
+    this.ws.process.beginMeasure()
+    this.ws.process.clearTrace()
     if (this.ws.review.active) this.ws.review.close()
     this.choose(
       this.ws.mode === 'cloud'
@@ -141,7 +171,7 @@ export class Ruler {
           : 'distance',
     )
   }
-  close() {
+  close(switchingTool = false) {
     if (!this.active) return
     this.task?.abort()
     this.task = undefined
@@ -162,6 +192,7 @@ export class Ruler {
     $('sceneMeasure').hidden = true
     $('scene').classList.remove('measuring')
     pressed(btn('ruler'), false)
+    if (!switchingTool) this.ws.process.endMeasure()
   }
   private label(key: Tool) {
     if (this.profile && !this.numeric) {
@@ -169,6 +200,7 @@ export class Ruler {
       if (key === 'groove') return '半高宽'
     }
     if (key === 'plane' && !this.cloud) return '框选拟合平面'
+    if (key === 'deltaZ' && this.leveled) return '法向高度差'
     return names[key]
   }
   private options() {
@@ -184,7 +216,7 @@ export class Ruler {
     el.value = this.tool
   }
   private choose(tool: Tool) {
-    this.close()
+    this.close(true)
     this.domain = this.ws.mode === 'cloud' ? 'cloud' : profiled(tool) ? 'profile' : 'grid'
     this.tool = tool
     const plot = this.ws.measure
@@ -255,10 +287,10 @@ export class Ruler {
     if (!this.active || !this.cloud) return
     const col = c.origin?.[index * 2],
       line = c.origin?.[index * 2 + 1]
-    const { ds } = this.ws
+    const { ds, scene } = this.ws
     const raw = {
-      x: col != null && !ds.paired && !ds.axis ? col : c.xyz[3 * index],
-      y: line ?? c.xyz[3 * index + 1],
+      x: !scene?.transformed && col != null && !ds.paired && !ds.axis ? col : c.xyz[3 * index],
+      y: !scene?.transformed && line != null ? line : c.xyz[3 * index + 1],
       z: c.xyz[3 * index + 2],
     }
     this.add({ raw, index, line, col, channel: line == null ? 'points' : 'height' })
@@ -287,7 +319,9 @@ export class Ruler {
     this.calculate()
   }
   private axes(): Axes {
-    const { ds, settings } = this.ws
+    const { ds, settings, scene } = this.ws
+    if (this.cloud && scene?.transformed)
+      return { x: 1, y: 1, z: 1, unit: scene.presentation!.result.axes.unit }
     if (this.tool === 'deltaZ') {
       const z = ds.kind === 'points' ? this.cal.xyz : this.cal.z
       return { x: 1, y: 1, z: z ?? 1, unit: z ? 'mm' : '原始单位' }
@@ -295,6 +329,7 @@ export class Ruler {
     return this.depth ? spatialAxes(ds, settings, this.cal) : gridAxes(this.cal)
   }
   private scaleKeys(): (keyof Scale)[] {
+    if (this.ws.process.measuring) return []
     const { ds } = this.ws
     if (ds.kind === 'points') return ['xyz']
     if (this.tool === 'deltaZ') return ['z']
@@ -462,7 +497,8 @@ export class Ruler {
       .join('')
     const note =
       this.tool === 'plane'
-        ? '倾角以 XY 平面为基准。残差按垂距计算，三个点只能确定平面。'
+        ? (this.leveled ? '倾角以校正后的 UV 平面为基准。' : '倾角以 XY 平面为基准。') +
+          '残差按垂距计算，三个点只能确定平面。'
         : this.tool === 'groove'
           ? '以两端连线为基线，在最大偏离量的一半处插值取宽度。'
           : this.tool === 'step'
@@ -507,8 +543,21 @@ export class Ruler {
   }
   private save() {
     if (!this.result) return
-    const { ds, settings, baseName } = this.ws
-    const csv = measurementCSV(this.tool, this.domain, this.result, this.marks, ds, settings, this.cal)
+    const { ds, settings, baseName, scene } = this.ws
+    const processed =
+      this.cloud && scene?.presentation && scene.source
+        ? { view: scene.presentation, source: scene.source }
+        : undefined
+    const csv = measurementCSV(
+      this.tool,
+      this.domain,
+      this.result,
+      this.marks,
+      ds,
+      settings,
+      this.cal,
+      processed,
+    )
     download(
       new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }),
       baseName + '-' + this.tool + '.csv',

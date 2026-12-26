@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="color-scheme" content="light" />
+    <meta name="generator" content="LineScan Workbench @@VERSION@@" />
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; worker-src blob:; img-src data: blob:; connect-src 'none'; font-src data:; base-uri 'none'; form-action 'none'"
@@ -78,6 +79,9 @@
         </button>
         <button id="quality" class="active-only" title="采集检查 (Q)" aria-label="采集检查" hidden>
           <i data-i="inspect"></i><span>检查</span>
+        </button>
+        <button id="process" class="active-only" title="点云处理 (T)" aria-label="点云处理" hidden>
+          <i data-i="layers"></i><span>处理</span>
         </button>
         <span class="rule active-only"></span>
         <button class="icon active-only" id="display" title="显示设置 (S)" aria-label="显示设置">
@@ -156,6 +160,12 @@
         </div>
         <div id="legend" hidden><span></span><b></b><span></span></div>
         <div id="warning"></div>
+        <div id="traceBar" hidden>
+          <button id="traceReturn" title="返回点云分区 (T)"><i data-i="prev"></i><span></span></button>
+          <button id="traceClose" class="icon" aria-label="移除分区标记" title="移除分区标记 (Esc)">
+            <i data-i="close"></i>
+          </button>
+        </div>
         <div id="zoomBar" role="group" aria-label="视图控制">
           <button data-camera="front">正视</button><button data-camera="angle">斜视</button
           ><button data-camera="top">俯视</button>
@@ -196,6 +206,25 @@
         </div>
         <div id="reviewBody"></div>
       </aside>
+      <aside id="processing" aria-label="点云处理" hidden>
+        <div class="reviewHead">
+          <strong>点云处理</strong>
+          <button id="processScale" title="空间标定" aria-label="空间标定"></button>
+          <button
+            id="processExport"
+            class="icon"
+            title="导出区域尺寸 CSV"
+            aria-label="导出区域尺寸 CSV"
+            hidden
+          >
+            <i data-i="save"></i>
+          </button>
+          <button id="processClose" class="icon" title="结束处理 (Esc)" aria-label="结束处理">
+            <i data-i="close"></i>
+          </button>
+        </div>
+        <div id="processBody"></div>
+      </aside>
       <footer id="status">
         <button id="frameButton" data-menu="jump" title="定位原始帧 (J)" hidden></button>
         <span id="dimensions"></span>
@@ -216,6 +245,7 @@
       <button data-open="file"><i data-i="file"></i>选择文件</button>
       <button data-open="demo" class="active-only"><i data-i="sample"></i>查看示例</button>
       <button data-open="reference"><i data-i="ruler"></i>模拟样件</button>
+      <button data-open="gauge"><i data-i="cloud"></i>倾斜样件</button>
       <hr class="active-only" />
       <button id="unload" class="active-only"><i data-i="close"></i>关闭数据</button>
     </div>

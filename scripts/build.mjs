@@ -6,11 +6,13 @@ import { signatures, ranges, alignment } from './manifest.mjs'
 
 process.chdir(fileURLToPath(new URL('..', import.meta.url)))
 const read = p => readFile(p, 'utf8')
+const { version } = JSON.parse(await read('package.json'))
 const data = await readFile('assets/bogie.bin')
 const demo = JSON.parse(await read('assets/bogie.json'))
 if (createHash('sha256').update(data).digest('hex') !== demo.sha256)
   throw Error('Example checksum failed')
 const define = {
+  __WORKBENCH_VERSION__: JSON.stringify(version),
   __ALIGNMENT__: JSON.stringify(alignment),
   __LR_SIGNATURES__: JSON.stringify(signatures),
   __LR_RANGES__: JSON.stringify(ranges),
@@ -35,9 +37,11 @@ const bundle = async entry => {
 }
 const [app, worker] = await Promise.all([bundle('main'), bundle('worker')])
 const styles = await transform(
-  (await Promise.all(['style', 'controls', 'tools'].map(name => read('app/' + name + '.css')))).join(
-    '\n',
-  ),
+  (
+    await Promise.all(
+      ['style', 'controls', 'tools', 'process'].map(name => read('app/' + name + '.css')),
+    )
+  ).join('\n'),
   {
     loader: 'css',
     minify: !debug,
@@ -54,6 +58,7 @@ const icon = layout
   .replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')
 if (!icon) throw Error('Missing application icon')
 const fields = {
+  VERSION: version,
   ICON: Buffer.from(icon).toString('base64'),
   APP: app,
   WORKER: worker,

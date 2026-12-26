@@ -6,6 +6,9 @@ import { Engine } from '../app/data.ts'
 import { lineCount } from '../app/model.ts'
 import { getRegion, findPeaks, BANDS, grille } from '../app/analysis.ts'
 import { makeCloud } from '../app/cloud.ts'
+import { processPoints, defaults } from '../app/processing.ts'
+import { cloudAxes } from '../app/scale.ts'
+import { membership } from '../app/trace.ts'
 import { inspectScan, position } from '../app/inspection.ts'
 import { summarize } from '../app/report.ts'
 import { signatures, ranges, files, alignment } from '../scripts/manifest.mjs'
@@ -68,7 +71,8 @@ async function correlate(e, start) {
 async function checkCloud(e) {
   const ds = e.active
   const top = (40 - ds.first) * ds.rows
-  const c = await makeCloud(e, { left: 0, right: 3600, top, bottom: top + 15 * ds.rows }, ds.defaults)
+  const area = { left: 0, right: 3600, top, bottom: top + 15 * ds.rows }
+  const c = await makeCloud(e, area, ds.defaults)
   assert.ok(c.sampled > 300000 && c.sampled <= 1100000)
   for (const ratio of [0.03, 0.5, 0.95]) {
     const i = Math.floor(ratio * c.sampled),
@@ -82,6 +86,29 @@ async function checkCloud(e) {
     assert.equal(c.texture.samples[i], p.image[0])
   }
   console.log(c.sampled, 'sampled points in OUT 40–54, point-to-source round trip OK')
+  const r = await processPoints({
+    xyz: c.xyz,
+    grid: { area, step: c.step, origin: c.origin },
+    axes: cloudAxes(ds, ds.defaults, {}),
+    params: defaults(true, ds.paired),
+  })
+  assert.equal(r.axes.unit, '相对单位')
+  assert.equal(r.settings.link, 'space')
+  assert.ok(r.datum && r.datum.support > 40000 && r.parts.length > 20)
+  assert.ok(r.removed > 0 && r.removed < c.sampled * 0.1)
+  const part = r.parts[1],
+    mask = membership(c, r, part)
+  assert.equal(mask.length, part.count * 2)
+  for (let i = 0; i < mask.length; i += Math.max(1, Math.floor(mask.length / 8)) * 2) {
+    const p = await e.probe({ line: mask[i + 1], col: mask[i] }, ds.defaults)
+    assert.ok(p.valid)
+    assert.equal((p.depthFrame - ds.first) * ds.rows + p.depthRow, mask[i + 1] + 795)
+  }
+  console.log(
+    'OUT 40–54 processed',
+    r.parts.length,
+    'regions. Selected membership traced to true LR coordinates.',
+  )
 }
 async function tail(e) {
   const ds = await e.open({ id: 0 })

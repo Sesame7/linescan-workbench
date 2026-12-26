@@ -30,12 +30,14 @@ function listCloud(p: Points, options: Options): Cloud {
   const { low, high } = quantiles(z)
   const sampled = Math.min(filtered, budget)
   const xyz = new Float64Array(sampled * 3)
+  const sourceIds = new Uint32Array(sampled)
   const rgb = p.rgb ? new Uint8Array(xyz.length) : undefined
   let j = 0,
     count = 0
   for (let i = 0; i < values.length && j < sampled; i += 3) {
     if (!rangeOK(values[i + 2], options)) continue
     if (count++ < Math.floor((j * filtered) / sampled)) continue
+    sourceIds[j] = i / 3
     xyz[j * 3] = values[i]
     xyz[j * 3 + 1] = values[i + 1]
     xyz[j * 3 + 2] = values[i + 2]
@@ -46,7 +48,16 @@ function listCloud(p: Points, options: Options): Cloud {
     }
     j++
   }
-  return { xyz, rgb, step: Math.ceil(filtered / sampled), total: filtered, sampled, low, high }
+  return {
+    xyz,
+    rgb,
+    sourceIds,
+    step: Math.ceil(filtered / sampled),
+    total: filtered,
+    sampled,
+    low,
+    high,
+  }
 }
 /** Bounds are in acquisition order, with half-open line and column intervals. */
 export async function makeCloud(

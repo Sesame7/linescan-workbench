@@ -14,6 +14,9 @@ export interface Pose {
 export type Preset = 'front' | 'top' | 'angle'
 /** Keep world coordinates in doubles until after centering, including survey-scale XYZ. */
 export function positions(cloud: Cloud, ds: Dataset, opts: Options) {
+  return layout(cloud, ds, opts).vertices
+}
+export function layout(cloud: Cloud, ds: Dataset, opts: Options) {
   const src = cloud.xyz,
     n = src.length
   const p = new Float32Array(n)
@@ -51,7 +54,17 @@ export function positions(cloud: Cloud, ds: Dataset, opts: Options) {
     p[i + 1] = opts.scan && grid ? -x : grid ? -y : y
     p[i + 2] = ((src[i + 2] - cz) / span) * signZ
   }
-  return p
+  // Reuse the identical source frame for synthetic vertices such as a fitted box.
+  const point = (x: number, y: number, z: number) => {
+    const u = ((x - cx) / span) * signX,
+      v = ((y - cy) / span) * signY
+    return [
+      opts.scan && grid ? v : u,
+      opts.scan && grid ? -u : grid ? -v : v,
+      ((z - cz) / span) * signZ,
+    ] as const
+  }
+  return { vertices: p, point }
 }
 export function paintCloud(cloud: Cloud, opts: Options, useRGB: boolean) {
   const palette = colorTable(opts.palette)
@@ -97,8 +110,6 @@ export class Camera {
   yaw = -0.36
   pitch = 0.38
   zoom = 1
-  panX = 0
-  panY = 0
   size = 1
   view: Preset | '' = 'angle'
   basis = new Float32Array(9)
@@ -106,6 +117,7 @@ export class Camera {
   private fitH = 1
   private centerX = 0
   private centerY = 0
+  pivot?: readonly [number, number, number]
   private positions: Float32Array
   get vertices() {
     return this.positions
@@ -123,7 +135,17 @@ export class Camera {
       b = Math.sin(this.yaw),
       c = Math.cos(this.pitch),
       s = Math.sin(this.pitch)
-    this.basis.set([a, 0, b, s * b, c, -s * a, -b * c, s, a * c])
+    // At high magnification rotate around the selected feature, not the distant scan origin.
+    const matrix = this.basis
+    const project = (row: number) =>
+      this.pivot
+        ? matrix[row] * this.pivot[0] + matrix[row + 1] * this.pivot[1] + matrix[row + 2] * this.pivot[2]
+        : 0
+    const x = project(0),
+      y = project(3)
+    matrix.set([a, 0, b, s * b, c, -s * a, -b * c, s, a * c])
+    this.centerX += project(0) - x
+    this.centerY += project(3) - y
   }
   preset(type: Preset) {
     this.yaw = type === 'angle' ? -0.36 : 0
@@ -152,27 +174,37 @@ export class Camera {
     this.centerX = (minx + maxx) / 2
     this.centerY = (miny + maxy) / 2
     this.zoom = 1
-    this.panX = 0
-    this.panY = 0
+    this.pivot = undefined
+  }
+  private fitScale(w: number, h: number) {
+    return Math.min((w * 0.91) / this.fitW, (h * 0.85) / this.fitH)
+  }
+  // Keep the target in projected cloud units so resizing a panel preserves the point at center.
+  pan(dx: number, dy: number, w: number, h: number) {
+    const scale = this.fitScale(w, h) * this.zoom
+    if (!scale) return
+    this.centerX -= dx / scale
+    this.centerY += dy / scale
   }
   zoomAt(ratio: number, w: number, h: number, pt?: XY) {
     const next = clamp(ratio * this.zoom, 0.07, 80)
-    const x = (pt?.x ?? w / 2) - w / 2,
-      y = (pt?.y ?? h / 2) - h / 2
-    this.panX = x + ((this.panX - x) * next) / this.zoom
-    this.panY = y + ((this.panY - y) * next) / this.zoom
+    if (pt && w && h) {
+      const shift = (1 / this.zoom - 1 / next) / this.fitScale(w, h)
+      this.centerX += (pt.x - w / 2) * shift
+      this.centerY -= (pt.y - h / 2) * shift
+    }
     this.zoom = next
   }
   pose(w: number, h: number): Pose {
-    const fit = Math.min((w * 0.91) / this.fitW, (h * 0.85) / this.fitH)
+    const fit = this.fitScale(w, h)
     const scale = fit * this.zoom
     const density = Math.sqrt(
       Math.max(0, (this.fitW * this.fitH * fit ** 2) / (this.positions.length / 3)),
     )
     return {
       matrix: this.basis,
-      cx: w / 2 + this.panX - this.centerX * scale,
-      cy: h / 2 + this.panY + this.centerY * scale,
+      cx: w / 2 - this.centerX * scale,
+      cy: h / 2 + this.centerY * scale,
       w,
       h,
       scale,
@@ -187,6 +219,20 @@ export class Camera {
       x: pose.cx + (p[i] * m[0] + p[i + 1] * m[1] + p[i + 2] * m[2]) * pose.scale,
       y: pose.cy - (p[i] * m[3] + p[i + 1] * m[4] + p[i + 2] * m[5]) * pose.scale,
     }
+  }
+  projectPoint([x, y, z]: readonly [number, number, number], pose: Pose): XY {
+    const m = pose.matrix
+    return {
+      x: pose.cx + (x * m[0] + y * m[1] + z * m[2]) * pose.scale,
+      y: pose.cy - (x * m[3] + y * m[4] + z * m[5]) * pose.scale,
+    }
+  }
+  matchAngle(other: Camera) {
+    this.yaw = other.yaw
+    this.pitch = other.pitch
+    this.view = other.view
+    this.rotate(0, 0, false)
+    this.fit()
   }
   pick(point: XY, pose: Pose) {
     const p = this.positions,

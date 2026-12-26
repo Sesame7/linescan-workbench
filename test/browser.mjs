@@ -8,7 +8,9 @@ import { encode, decode } from 'fast-png'
 import { zipSync } from 'fflate'
 import { pgm, tiff } from './helpers.mjs'
 import { ply } from '../app/points.ts'
+import { grille, BANDS } from '../app/analysis.ts'
 import { exerciseTools } from './tools-browser.mjs'
+import { exerciseProcessing, csvRows } from './process-browser.mjs'
 
 const work = resolve('work/browser')
 await mkdir(work, { recursive: true })
@@ -111,10 +113,22 @@ try {
     await page.setViewportSize({ width, height })
     await settle()
     const overflow = await page.evaluate(() => {
-      return ['body', '#bar', '#modes', '#zoomBar', '.plotbar', '#rulerBar', '#review'].filter(q => {
+      return [
+        'body',
+        '#bar',
+        '#modes',
+        '#zoomBar',
+        '.plotbar',
+        '#rulerBar',
+        '#review',
+        '#processing',
+        '#processBody',
+        '#partList',
+        '#traceBar',
+      ].filter(q => {
         const el = document.querySelector(q)
         return (
-          el.offsetWidth &&
+          el?.offsetWidth &&
           (el.scrollWidth > el.clientWidth + 2 || el.getBoundingClientRect().right > innerWidth + 1)
         )
       })
@@ -370,6 +384,19 @@ try {
     info,
     photograph,
   })
+  await exerciseProcessing(page, {
+    click,
+    content,
+    visible,
+    open,
+    save,
+    shot,
+    settle,
+    size,
+    waitText,
+    photograph,
+    info,
+  })
   if (process.argv.includes('--sample')) {
     page.setDefaultTimeout(45000)
     const waitImage = async (full = false) => {
@@ -379,6 +406,154 @@ try {
         return idle('#panels') && (!full || idle('#strip')) && document.querySelector('#working').hidden
       }, full)
       assert.ok(!(await visible('#viewError')) && !(await visible('#toast')))
+    }
+    const grilleMatches = [
+      'direction,side,region_id,image_first_scan_line,image_last_scan_line,cloud_first_scan_line,cloud_last_scan_line,intersection_lines,union_lines,line_interval_iou,sampling_step,peak_height_frame,peak_height_row,peak_column,offset_lines',
+    ]
+    async function processScan(direction) {
+      await click('#fit')
+      await waitImage(true)
+      await page.keyboard.press('t')
+      await page.waitForSelector('#processing[aria-busy=false] .partRow', { timeout: 120000 })
+      const report = csvRows(
+        await readFile(await save('#processExport', '20240301-' + direction + '-regions.csv'), 'utf8'),
+      )
+      assert.ok(report.length > 2)
+      const first = report[0]
+      assert.equal(first.unit, 'relative')
+      assert.equal(first.sampling_step, '19')
+      assert.equal(first.scope_first_scan_line, '0')
+      assert.equal(first.scope_last_scan_line, '95949')
+      assert.equal(first.scope_first_column, '0')
+      assert.equal(first.scope_last_column, '4095')
+      assert.equal(first.connectivity, 'space')
+      assert.equal(first.offset_lines, direction === 'OUT' ? '795' : '0')
+      // Prior image-analysis windows are used only by this independent check.
+      const ds = {
+        cols: 4096,
+        rows: 950,
+        first: direction === 'OUT' ? 32 : 52,
+        last: direction === 'OUT' ? 132 : 152,
+        defaults: { image: {} },
+        presets: direction.toLowerCase(),
+      }
+      const regions = ['left', 'right'].map(side => {
+        const { top: a, bottom: b } = grille(ds, side, 1420)
+        const candidates = report
+          .filter(p => Number(p.first_column) <= BANDS[0] && Number(p.last_column) >= BANDS.at(-1))
+          .map(p => {
+            const u = Number(p.first_scan_line),
+              v = Number(p.last_scan_line) + 1
+            const intersection = Math.max(0, Math.min(v, b) - Math.max(a, u))
+            const union = v - u + (b - a) - intersection
+            return { p, u, v, intersection, union, iou: intersection / union }
+          })
+          .sort((x, y) => y.iou - x.iou)
+        const best = candidates[0]
+        assert.ok(best?.iou > 0.91)
+        const { p, u, v, intersection, union, iou } = best
+        grilleMatches.push(
+          [
+            direction,
+            side,
+            p.region_id,
+            a,
+            b - 1,
+            u,
+            v - 1,
+            intersection,
+            union,
+            iou,
+            p.sampling_step,
+            p.peak_frame,
+            p.peak_row,
+            p.peak_column,
+            p.offset_lines,
+          ].join(','),
+        )
+        return p
+      })
+      assert.ok(regions.every(Boolean) && regions[0] !== regions[1])
+      const selected = regions[0]
+      const line = Number(selected.peak_scan_line) + Number(selected.offset_lines)
+      assert.equal(Number(selected.peak_frame), (direction === 'OUT' ? 32 : 52) + Math.floor(line / 950))
+      assert.equal(Number(selected.peak_row), line % 950)
+      await click('[data-part="' + selected.region_id + '"]')
+      await settle()
+      assert.ok(parseFloat(await content('#actual')) > 100)
+      await photograph('regions-' + direction)
+      // The camera should stay on the same grille when the processing panel gives
+      // way to the ruler. Try nearby columns to skip the physical gaps in the grille.
+      await page.keyboard.press('m')
+      await page.locator('#rulerBar').waitFor()
+      await settle()
+      const bounds = await page.locator('#sceneCanvas').boundingBox()
+      for (const fraction of [0.425, 0.575]) {
+        let picked = false
+        for (const offset of [0, 8, -8, 16, -16, 24, -24]) {
+          const x = bounds.x + fraction * bounds.width + offset,
+            y = bounds.y + bounds.height / 2
+          await page.mouse.move(x, y)
+          await settle()
+          if ((await content('#probe')).startsWith('区域 ' + selected.region_id + 'R 帧')) {
+            await page.mouse.click(x, y)
+            picked = true
+            break
+          }
+        }
+        assert.ok(picked, 'A point on the selected grille must remain near the center')
+      }
+      await waitText('#rulerValue', '相对单位')
+      const measured = csvRows(
+        await readFile(await save('#rulerSave', 'grille-' + direction + '-distance.csv'), 'utf8'),
+      )
+      const picks = measured.filter(row => row.type === 'point')
+      assert.equal(picks.length, 2)
+      for (const p of picks) {
+        assert.equal(p.region_id, selected.region_id)
+        assert.equal(p.coordinate_system, 'UVH')
+        assert.equal(p.coordinate_unit, 'relative')
+        assert.equal(Number(p.source_y), p.scan_line * p.display_pitch)
+        assert.equal(
+          (p.frame - ds.first) * ds.rows + Number(p.row),
+          Number(p.scan_line) + Number(p.offset_lines),
+        )
+      }
+      const distance = Math.hypot(
+        ...[...'xyz'].map(k => picks[1]['source_' + k] - picks[0]['source_' + k]),
+      )
+      assert.ok(Math.abs(Number(measured.find(v => v.metric === '距离').value) - distance) < 1e-7)
+      await page.keyboard.press('Escape')
+      await settle()
+      assert.equal(
+        await page.getAttribute('.partRow[aria-pressed=true]', 'data-part'),
+        selected.region_id,
+      )
+      await click('#goPart')
+      await waitText(
+        '#probe',
+        direction === 'OUT'
+          ? 'R 帧/行 ' + selected.peak_frame + '/' + selected.peak_row
+          : '帧 ' + selected.peak_frame + '行 ' + selected.peak_row,
+      )
+      await waitText('#probe', '列 ' + selected.peak_column)
+      await waitImage(true)
+      await photograph('region-source-' + direction)
+      await click('#traceClose')
+      console.log(
+        direction,
+        'full span, step',
+        first.sampling_step,
+        'input',
+        first.input_points,
+        'removed',
+        first.removed,
+        'reference',
+        first.support,
+        'regions',
+        report.length,
+        'source OK',
+      )
     }
     await size(1440, 900)
     await open(resolve('data/20240301'), 'OUT', '#directoryDialog')
@@ -469,6 +644,7 @@ try {
     assert.equal(inReport.trim().split(/\r?\n/).length, 206)
     assert.match(inReport, /interval,height,52,210,52,518,210,518,low,/)
     await click('#reviewClose')
+    await processScan('IN')
     await click('#switcher')
     await click('[data-group="0"]')
     await waitText('#fileTitle', 'OUT')
@@ -485,6 +661,8 @@ try {
     assert.equal(outReport.trim().split(/\r?\n/).length, 208)
     assert.match(outReport, /interval,height,133,668,133,790,95823,95945,low,/)
     await click('#reviewClose')
+    await processScan('OUT')
+    await writeFile(resolve(work, '20240301-grille-regions.csv'), grilleMatches.join('\r\n') + '\r\n')
     console.log(
       'Original IN/OUT inspections, cancellation, reverse navigation and aligned height rows OK',
     )

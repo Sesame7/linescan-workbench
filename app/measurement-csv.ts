@@ -1,7 +1,9 @@
 import type { XYZ } from './geometry.ts'
 import type { Result } from './dimensions.ts'
 import type { Scale } from './scale.ts'
-import { recordAt, type Dataset, type Options, type Scalar } from './model.ts'
+import { recordAt, type Cloud, type Dataset, type Options, type Scalar } from './model.ts'
+import type { Preview } from './process-view.ts'
+import { frameFields, frameValues, unitKey } from './process-output.ts'
 
 export interface Mark {
   raw: XYZ
@@ -18,9 +20,35 @@ export function measurementCSV(
   ds: Dataset,
   settings: Options,
   cal: Scale,
+  processed?: { view: Preview; source: Cloud },
 ) {
-  const header =
+  let header =
     'type,tool,view,metric,value,unit,point,source,frame,row,column,scan_line,display_index,x_input,y_input,z_input,column_mm,line_mm,x_mm,z_mm,xyz_mm,display_step,display_pitch,offset_lines,missing_value,minimum,maximum'
+  const shared: (number | string | undefined)[] = []
+  if (processed) {
+    const { view, source } = processed
+    const transformed = view.stage === 'parts' || view.stage === 'level'
+    const system = transformed
+      ? view.result.datum
+        ? 'UVH'
+        : 'XYZ'
+      : source.origin
+        ? ds.paired || ds.axis
+          ? 'x_line_z'
+          : 'column_line_z'
+        : 'input_xyz'
+    header +=
+      ',process_stage,coordinate_system,coordinate_unit,sampling_step,' +
+      frameFields.join(',') +
+      ',region_id,input_index,source_x,source_y,source_z'
+    shared.push(
+      view.stage,
+      system,
+      transformed ? unitKey(view.result) : source.origin ? 'mixed' : 'source',
+      source.step,
+      ...frameValues(view.result, source),
+    )
+  }
   const out = [header]
   const { step, pitch, offset, missing, floor, ceiling } = settings
   const opts = [
@@ -35,14 +63,37 @@ export function measurementCSV(
     missing,
     floor,
     ceiling,
+    ...shared,
   ]
   for (const m of result.readings)
     out.push(
-      ['result', tool, domain, m.name, m.value, m.unit, ...Array(10).fill(null), ...opts].join(','),
+      [
+        'result',
+        tool,
+        domain,
+        m.name,
+        m.value,
+        m.unit,
+        ...Array(10).fill(null),
+        ...opts,
+        ...(processed ? Array(5) : []),
+      ].join(','),
     )
   marks.forEach(({ raw, channel, col, line, index }, i) => {
     const pos =
       line != null ? (ds.record ?? recordAt(ds, line, channel === 'height' ? offset : 0)) : undefined
+    const provenance: number[] = []
+    if (processed) {
+      const { view, source } = processed
+      const j = view.ids[index!]
+      provenance.push(
+        view.result.labels[j],
+        source.sourceIds?.[j] ?? j,
+        source.xyz[3 * j],
+        source.xyz[3 * j + 1],
+        source.xyz[3 * j + 2],
+      )
+    }
     out.push(
       [
         'point',
@@ -64,6 +115,7 @@ export function measurementCSV(
           ? raw.z
           : null,
         ...opts,
+        ...provenance,
       ].join(','),
     )
   })

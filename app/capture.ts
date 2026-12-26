@@ -47,7 +47,7 @@ export async function snapshot(ws: Workspace) {
     h = Math.round(bounds.height)
   const compact = w < 580
   const bar = compact ? 54 : 38
-  const caption = ws.ruler.caption
+  const caption = ws.ruler.caption || ws.process.caption
   const height = h + (graph ? chart.clientHeight + bar : 0) + (caption ? 35 : 0)
   const surface = document.createElement('canvas')
   const ratio = Math.min(clamp(devicePixelRatio, 1, 2), Math.sqrt(24_000_000 / (w * height)))

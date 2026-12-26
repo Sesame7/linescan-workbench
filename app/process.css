@@ -1,0 +1,397 @@
+#workspace.processing {
+  --process-width: 306px;
+  position: relative;
+  padding-right: var(--process-width);
+}
+#processing {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: var(--process-width);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border-left: 1px solid var(--line);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+#processBody {
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+#processScale {
+  color: var(--accent);
+  font-size: 12px;
+  padding: 0 8px;
+}
+.processSummary {
+  padding: 14px 15px 10px;
+  flex: none;
+}
+#stageTabs {
+  padding: 3px;
+  background: #edf2f3;
+  border-radius: 9px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin-bottom: 10px;
+}
+#stageTabs button {
+  min-height: 30px;
+  padding: 0 5px;
+  border-radius: 6px;
+  color: #46595e;
+}
+#stageTabs button[aria-pressed='true'] {
+  color: var(--accent);
+  font-weight: 600;
+  background: #fff;
+  box-shadow: 0 1px 4px #23343220;
+}
+.processLine,
+.basePick > div,
+.partActions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.processLine > span {
+  flex: 1;
+  color: #52676d;
+}
+#inspectNoise {
+  margin-right: auto;
+  padding: 0 4px;
+  color: #52676d;
+}
+#inspectNoise[aria-pressed='true'] {
+  background: #ffebe7;
+  color: #9f422f;
+}
+.processLine b {
+  color: var(--ink);
+  font-weight: 600;
+  margin-left: 5px;
+}
+#planeSummary span {
+  font-size: 12px;
+  margin-left: 4px;
+  color: var(--muted);
+}
+.processLine button,
+#isolatePart {
+  padding: 0 7px;
+  gap: 5px;
+  min-height: 31px;
+  color: var(--accent);
+}
+.processLine i[data-i] svg {
+  width: 15px;
+  height: 15px;
+}
+.partNote {
+  color: #89570d;
+  font-size: 12px;
+  margin: 6px 0 2px;
+}
+#processBody > .partNote {
+  margin: 0 15px 8px;
+}
+.partHeader,
+.partRow {
+  display: grid;
+  grid-template-columns: 61px minmax(0, 1fr) 65px;
+  align-items: center;
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.partHeader {
+  padding: 11px 16px 5px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+#partList {
+  overflow: auto;
+  padding: 5px 6px;
+  flex: 0 1 auto;
+  min-height: 96px;
+}
+#partList button {
+  width: 100%;
+}
+.partRow {
+  text-align: left;
+  margin: 1px 0;
+  min-height: 38px;
+  padding: 0 10px;
+}
+.partRow span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.partRow span:nth-child(2),
+.partHeader span:nth-child(2) {
+  text-align: center;
+}
+.partRow span:last-child,
+.partHeader span:last-child {
+  text-align: right;
+}
+.partRow span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.partRow b {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex: none;
+  box-shadow: inset 0 0 0 1px #10292412;
+}
+.partRow[aria-pressed='true'] {
+  font-weight: 600;
+}
+#partDetails {
+  flex: none;
+  border-top: 1px solid var(--line);
+  padding: 10px 15px 14px;
+}
+.partActions > span {
+  flex: 1;
+  color: var(--muted);
+  font-size: 12px;
+}
+.partActions .icon {
+  width: 27px;
+  min-height: 29px;
+  color: var(--accent);
+}
+#partMore {
+  margin-top: 10px;
+  font-size: 12px;
+}
+#partMore summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+#partMore dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 11px 6px;
+  margin: 14px 0 0;
+}
+#partMore dt {
+  color: var(--muted);
+}
+#partMore dd {
+  text-align: right;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.noParts {
+  padding: 16px 18px;
+  color: var(--muted);
+  border-top: 1px solid var(--line);
+}
+.basePick {
+  padding: 16px;
+}
+.basePick span {
+  margin-left: auto;
+  color: var(--muted);
+}
+.basePick p {
+  color: var(--muted);
+  margin: 10px 0 18px;
+}
+.basePick #pickAuto {
+  margin-right: auto;
+  padding-inline: 5px;
+  color: var(--accent);
+}
+#scene.anchoring #sceneCanvas {
+  cursor: crosshair;
+}
+#pipeline .pair {
+  margin-top: 15px;
+  justify-content: space-between;
+}
+#pipeline #processApply {
+  min-width: 108px;
+}
+#pipeline input::placeholder {
+  font:
+    12px 'Microsoft YaHei UI',
+    sans-serif;
+  color: #77878b;
+}
+#pipeline dl {
+  margin-top: 14px;
+}
+#roiCloud {
+  color: var(--accent);
+}
+#traceBar {
+  position: absolute;
+  bottom: 14px;
+  left: 14px;
+  background: var(--glass);
+  border: 1px solid #ffffff26;
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  z-index: 1;
+}
+#traceBar button {
+  gap: 2px;
+  color: white;
+  font-size: 12px;
+  min-height: 29px;
+  padding: 0 6px;
+}
+#traceBar button:hover {
+  background: #ffffff21;
+}
+#traceBar .icon {
+  width: 26px;
+  color: #b1c7cd;
+  padding: 0;
+}
+#traceBar svg {
+  width: 15px;
+  height: 15px;
+}
+@media (max-width: 680px) {
+  #traceBar {
+    left: 7px;
+    bottom: 7px;
+  }
+}
+@media (max-width: 365px) {
+  #traceBar {
+    bottom: 47px;
+  }
+}
+@media (max-width: 880px) {
+  #workspace.processing {
+    padding-right: 0;
+  }
+  #processing {
+    position: static;
+    flex: none;
+    width: 100%;
+    height: min(41dvh, 318px);
+    border: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  #processing .reviewHead {
+    min-height: 36px;
+    padding-left: 12px;
+  }
+  #processing .reviewHead button {
+    min-height: 29px;
+  }
+  .processSummary {
+    display: grid;
+    grid-template-columns: auto auto;
+    align-items: center;
+    padding: 6px 12px;
+    gap: 4px 10px;
+  }
+  #stageTabs,
+  .processSummary p {
+    grid-column: 1/-1;
+    margin: 0;
+  }
+  #stageTabs button {
+    min-height: 25px;
+    font-size: 12px;
+  }
+  .processLine,
+  .processLine button {
+    font-size: 12px;
+    min-height: 25px;
+    gap: 2px;
+    padding-inline: 0;
+  }
+  .processLine button i[data-i],
+  #planeSummary span {
+    display: none;
+  }
+  #inspectNoise {
+    padding-inline: 0;
+  }
+  .processLine {
+    justify-content: space-between;
+  }
+  .partRow,
+  .partHeader {
+    grid-template-columns: 75px minmax(0, 1fr) 75px;
+  }
+  .partRow {
+    min-height: 30px;
+  }
+  .partHeader {
+    padding: 6px 16px 1px;
+  }
+  #partList {
+    min-height: 70px;
+  }
+  #partDetails {
+    padding: 4px 14px 8px;
+  }
+  #partMore {
+    margin-top: 4px;
+  }
+}
+@media (max-width: 380px) {
+  #workspace.processing #scene #triad {
+    display: none;
+  }
+  .processSummary {
+    gap: 2px 8px;
+    padding-inline: 9px;
+  }
+  .processLine b {
+    margin: 0;
+  }
+  .processLine,
+  .processLine button {
+    font-size: 11.5px;
+  }
+}
+@media (min-width: 640px) and (max-width: 880px) and (max-height: 560px) {
+  #workspace.processing {
+    padding-right: 258px;
+  }
+  #processing {
+    position: absolute;
+    width: 258px;
+    height: auto;
+  }
+  .processSummary {
+    display: block;
+  }
+  #stageTabs {
+    margin-bottom: 5px;
+  }
+  .partRow,
+  .partHeader {
+    grid-template-columns: 63px minmax(0, 1fr) 56px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 560px) {
+  #roiCloud {
+    font-size: 0;
+    gap: 0;
+  }
+}

@@ -1,5 +1,5 @@
 import { $, q, all, btn, icon, esc, input, bytes, pressed } from './ui.ts'
-import { clamp, type Index, type Group } from './model.ts'
+import { clamp, version, type Index, type Group } from './model.ts'
 let menu: HTMLElement | undefined, anchor: HTMLElement | undefined
 let drawerOwner: HTMLElement | undefined
 export function closeMenu() {
@@ -163,7 +163,7 @@ export function title(group?: Group, count = 0) {
 export function about() {
   showDrawer(
     btn('info'),
-    'LineScan Workbench',
+    'LineScan Workbench · v' + version,
     `<fieldset><h3>本地查看</h3><p>选择文件、文件夹或将数据拖入窗口。读取和处理在当前浏览器完成。</p></fieldset>
     <fieldset><h3>支持格式</h3><dl class="long">
     <dt>图像</dt><dd>BMP · PNG · JPEG · WebP</dd>
@@ -177,5 +177,5 @@ export function about() {
   )
 }
 export function shortcuts() {
-  return `<dl class="long"><dt>缩放 / 平移</dt><dd>滚轮 / 拖动</dd><dt>适应 / 原始像素</dt><dd>F / 1</dd><dt>切换数据</dt><dd>[ / ]</dd><dt>跳到帧</dt><dd>J</dd><dt>剖面 / 选区</dt><dd>P / R</dd><dt>测量 / 采集检查</dt><dd>M / Q</dd><dt>撤销一点 / 清空</dt><dd>Backspace / Delete</dd><dt>显示 / 详情</dt><dd>S / I</dd><dt>点云平移</dt><dd>右键拖动</dd></dl>`
+  return `<dl class="long"><dt>缩放 / 平移</dt><dd>滚轮 / 拖动</dd><dt>适应 / 原始像素</dt><dd>F / 1</dd><dt>切换数据</dt><dd>[ / ]</dd><dt>跳到帧</dt><dd>J</dd><dt>剖面 / 选区</dt><dd>P / R</dd><dt>测量 / 采集检查</dt><dd>M / Q</dd><dt>点云处理</dt><dd>T</dd><dt>撤销一点 / 清空</dt><dd>Backspace / Delete</dd><dt>显示 / 详情</dt><dd>S / I</dd><dt>点云平移</dt><dd>右键拖动</dd></dl>`
 }

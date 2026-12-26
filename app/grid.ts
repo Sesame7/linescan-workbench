@@ -424,7 +424,7 @@ export function boxFrom(a: Location, b: Location) {
   }
 }
 export function sizeText(ds: Dataset) {
-  if (ds.kind === 'points') return comma(ds.totalPoints!) + ' 点'
+  if (ds.kind === 'points') return '原始 ' + comma(ds.totalPoints!) + ' 点'
   const count = lineCount(ds)
   return comma(ds.cols) + ' × ' + comma(count) + (ds.frames < 2 ? '   ' + ds.format : '')
 }

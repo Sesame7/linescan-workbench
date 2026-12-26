@@ -18,6 +18,7 @@ export function calibrate(
   paired: boolean,
   distance: number | undefined,
   apply: (scale: Scale) => void,
+  owner = btn('rulerScale'),
 ) {
   const form = (id: string, title: string, initial?: number) =>
     `<label class="form-row">${title}<input type="number" min="0" step="any" id="${id}" value="${initial ?? ''}"></label>`
@@ -36,11 +37,11 @@ export function calibrate(
     : ''
   if (
     !showDrawer(
-      btn('rulerScale'),
+      owner,
       '测量标定',
       `<div id="scaleForm">
     <fieldset>${fields}</fieldset>${encoder}${reference}
-    <p>仅用于当前数据的测量，不改变原始坐标。</p>
+    <p>仅用于当前数据的测量和处理，保留原始坐标。</p>
     <div class="pair"><button id="scaleRemove">清除标定</button><button class="solid" id="scaleApply">应用</button></div></div>`,
     )
   )

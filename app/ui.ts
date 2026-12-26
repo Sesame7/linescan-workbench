@@ -46,6 +46,9 @@ export const icons: Record<string, string> = {
   plus: 'M5 12h14m-7-7v14',
   fit: 'M3.5 9V4h5m7 0h5v5M3.5 15v5h5m7 0h5v-5',
   cloud: 'm12 2 9 5v10l-9 5-9-5V7l9-5Zm0 10L3 7m9 5 9-5m-9 5v10',
+  layers: 'm12 3 10 5-10 5L2 8l10-5Zm-10 10 10 5 10-5M2 17l10 5 10-5',
+  locate: 'M12 2v5m0 10v5M2 12h5m10 0h5m-3 0a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z',
+  eye: 'M2 12Q12-3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',
   check: 'm5 12 5 5L20 6',
   ruler:
     'm3 15 12-12a1.4 1.4 0 0 1 2 0l4 4a1.4 1.4 0 0 1 0 2L9 21a1.4 1.4 0 0 1-2 0l-4-4a1.4 1.4 0 0 1 0-2Zm3-3 3 3m0-6 2 2m1-5 3 3',

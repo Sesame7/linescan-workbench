@@ -32,3 +32,10 @@ export function spatialAxes(ds: Dataset, opt: Options, s: Scale): Axes {
     ? { x, y: s.pitch, z: s.z, unit: 'mm' }
     : { x: measured ? 1 : opt.step, y: opt.pitch, z: 1, unit: '相对单位' }
 }
+
+/** makeCloud already applied the display pitches. Convert exactly once to measurement units. */
+export function cloudAxes(ds: Dataset, opt: Options, s: Scale): Axes {
+  const axes = spatialAxes(ds, opt, s)
+  if (ds.kind === 'points') return axes
+  return { ...axes, x: ds.paired || ds.axis ? axes.x : axes.x / opt.step, y: axes.y / opt.pitch }
+}

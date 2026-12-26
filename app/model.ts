@@ -1,3 +1,6 @@
+declare const __WORKBENCH_VERSION__: string
+export const version = typeof __WORKBENCH_VERSION__ === 'string' ? __WORKBENCH_VERSION__ : 'development'
+
 /** All source coordinates are zero based. Frame IDs keep the original numbering. */
 export type Samples =
   | Uint8Array
@@ -96,6 +99,7 @@ export interface Options extends Limits {
 }
 export interface Dataset extends Group {
   reference?: boolean
+  gauge?: boolean
   streamLines?: number
   usedFiles?: number
   /** width across the sensor, rows per frame */
@@ -177,6 +181,8 @@ export interface Cloud {
   rgb?: Uint8Array
   light?: Uint8Array
   origin?: Uint32Array
+  /** Index within the decoded finite XYZ set, before display filtering. */
+  sourceIds?: Uint32Array
   texture?: { samples: Float64Array; channels: number; inverted: boolean; unmatched: number }
   step: number
   total: number
@@ -185,6 +191,10 @@ export interface Cloud {
   sampled: number
 }
 export interface Methods {
+  process: {
+    args: import('./processing.ts').Job
+    result: import('./processing.ts').Processed
+  }
   plane: {
     args: { settings: Options; box: Bounds; axes: import('./scale.ts').Axes }
     result: import('./geometry.ts').PlaneResult
@@ -193,7 +203,10 @@ export interface Methods {
     args: { settings: Options; criteria: import('./inspection.ts').Criteria }
     result: import('./inspection.ts').Report
   }
-  index: { args: { items: Input[]; demo?: boolean; reference?: boolean }; result: Index }
+  index: {
+    args: { items: Input[]; demo?: boolean; reference?: boolean; gauge?: boolean }
+    result: Index
+  }
   open: {
     args: {
       id: number

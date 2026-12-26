@@ -28,7 +28,7 @@ export function residuals(f: Residuals, unit: string) {
     metric('有效点', f.count, '点', true),
   ]
 }
-export function planeReadings(f: PlaneResult, unit: string): Result {
+export function planeReadings(f: PlaneResult, unit: string, leveled = false): Result {
   const values = residuals(f, unit)
   values.pop()
   // Exactly three noncollinear points define a plane but cannot assess form error.
@@ -41,10 +41,13 @@ export function planeReadings(f: PlaneResult, unit: string): Result {
       metric('倾角', inclination, '°', f.count > 3),
       metric('有效点', f.count, '点'),
       metric('总数', f.total, '点', true),
-      ...(['x', 'y', 'z'] as const).flatMap(axis => [
-        metric('中心 ' + axis.toUpperCase(), f.center[axis], unit, true),
-        metric('法向量 ' + axis.toUpperCase(), f.normal[axis], '', true),
-      ]),
+      ...(['x', 'y', 'z'] as const).flatMap((axis, i) => {
+        const name = leveled ? 'UVH'[i] : axis.toUpperCase()
+        return [
+          metric('中心 ' + name, f.center[axis], unit, true),
+          metric('法向量 ' + name, f.normal[axis], '', true),
+        ]
+      }),
     ],
   }
 }
@@ -74,8 +77,8 @@ export function geometry(tool: GeometryTool, points: XYZ[], axes: Axes, zName = 
         readings: [
           dist,
           ...(tool === 'space' ? [height] : []),
-          metric(tool === 'space' ? 'ΔX' : 'Δ列', d.x, unit, tool === 'space'),
-          metric(tool === 'space' ? 'ΔY' : 'Δ行', d.y, unit, tool === 'space'),
+          metric(tool === 'space' ? (zName === 'H' ? 'ΔU' : 'ΔX') : 'Δ列', d.x, unit, tool === 'space'),
+          metric(tool === 'space' ? (zName === 'H' ? 'ΔV' : 'ΔY') : 'Δ行', d.y, unit, tool === 'space'),
         ],
       }
     }
@@ -119,6 +122,6 @@ export function geometry(tool: GeometryTool, points: XYZ[], axes: Axes, zName = 
       }
     }
     case 'plane':
-      return planeReadings(fitPlane(p), unit)
+      return planeReadings(fitPlane(p), unit, zName === 'H')
   }
 }

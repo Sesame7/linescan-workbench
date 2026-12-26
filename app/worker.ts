@@ -5,6 +5,7 @@ import { pixels } from './pixels.ts'
 import { getRegion } from './analysis.ts'
 import { inspectScan } from './inspection.ts'
 import { planeInBox } from './plane.ts'
+import { processPoints } from './processing.ts'
 import type { Calibration } from './register.ts'
 
 declare const __LR_SIGNATURES__: Signatures
@@ -19,6 +20,18 @@ async function handle(req: RequestMessage) {
     self.postMessage({ id, value }, { transfer })
   }
   switch (req.kind) {
+    case 'process': {
+      const result = await processPoints(
+        req.args,
+        (done, total) => {
+          if (canceled.has(id)) throw new Error('已取消')
+          self.postMessage({ id, progress: [done, total] })
+        },
+        true,
+      )
+      if (!canceled.has(id)) send(result, [result.xyz.buffer, result.labels.buffer])
+      return
+    }
     case 'plane': {
       const result = await planeInBox(engine, req.args, (done, total) => {
         if (canceled.has(id)) throw new Error('已取消')
@@ -37,7 +50,7 @@ async function handle(req: RequestMessage) {
       return
     }
     case 'index':
-      return send(await engine.index(req.args.items, req.args.demo, req.args.reference))
+      return send(await engine.index(req.args.items, req.args.demo, req.args.reference, req.args.gauge))
     case 'open': {
       const next = await engine.select(req.args)
       if (canceled.has(id)) return
@@ -72,6 +85,7 @@ async function handle(req: RequestMessage) {
       })
       const transfer: Transferable[] = [cloud.xyz.buffer]
       if (cloud.origin) transfer.push(cloud.origin.buffer)
+      if (cloud.sourceIds) transfer.push(cloud.sourceIds.buffer)
       if (cloud.rgb) transfer.push(cloud.rgb.buffer)
       if (cloud.light) transfer.push(cloud.light.buffer)
       if (cloud.texture) transfer.push(cloud.texture.samples.buffer)
@@ -108,6 +122,6 @@ self.onmessage = ({ data }: { data: RequestMessage | { cancel: number } | { acce
   }
   // An inspection retains its own Engine reference and yields regularly. Do not queue
   // interaction or a new selection behind a long read of the previous recording.
-  if (data.kind === 'inspect' || data.kind === 'plane') void pending.then(run)
+  if (data.kind === 'inspect' || data.kind === 'plane' || data.kind === 'process') void pending.then(run)
   else pending = pending.then(run)
 }

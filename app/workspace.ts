@@ -1,5 +1,5 @@
 import type { Client } from './client.ts'
-import type { Dataset, Index, Methods, Options, Probe, View } from './model.ts'
+import type { Bounds, Dataset, Index, Methods, Options, Probe, View } from './model.ts'
 import { clamp, recordAt } from './model.ts'
 import { GridView, busy, viewError, readout, sizeText } from './grid.ts'
 import { $, all, btn, q, pressed, fmt, input, icon, toast } from './ui.ts'
@@ -10,6 +10,7 @@ import { Scene } from './scene.ts'
 import { Measure } from './measure.ts'
 import { Review } from './review.ts'
 import { Ruler } from './ruler.ts'
+import { Processing } from './processing-ui.ts'
 import { snapshot } from './capture.ts'
 
 export class Workspace {
@@ -23,6 +24,8 @@ export class Workspace {
   measure?: Measure
   review: Review
   ruler: Ruler
+  process: Processing
+  cloudArea?: Bounds
   settings: Options
   mode: View
   latest?: Probe
@@ -87,7 +90,9 @@ export class Workspace {
     }
     this.review = new Review(this)
     this.ruler = new Ruler(this)
+    this.process = new Processing(this)
     this.setMode(this.mode, true)
+    if (ds.gauge) this.process.open()
     this.updateIssues()
   }
   destroy() {
@@ -127,9 +132,15 @@ export class Workspace {
   }
   setMode(mode: View, initial = false) {
     if (!initial && mode === this.mode) return
+    this.process.clearTrace()
+    if (mode !== 'cloud') {
+      this.process.close()
+      this.cloudArea = undefined
+    }
     this.mode = mode
     for (const el of all('[data-view]')) pressed(el, el.dataset.view === mode)
     const cloud = mode === 'cloud'
+    $('process').hidden = !cloud
     for (const el of all('[data-camera]')) el.hidden = !cloud
     btn('actual').title = cloud ? '还原比例 (1)' : '原始像素 (1)'
     $('zoomBar').hidden = false
@@ -157,7 +168,8 @@ export class Workspace {
     if (onDrawer(btn('display'))) displayOptions(this, true)
   }
   legend() {
-    const st = this.settings.height ?? this.scene?.range
+    const converted = this.mode === 'cloud' && this.scene?.transformed
+    const st = converted ? this.scene?.range : (this.settings.height ?? this.scene?.range)
     const el = $('legend')
     const owner = this.mode === 'compare' ? $('panelB') : $('stage')
     if (el.parentElement !== owner) owner.append(el)
@@ -179,13 +191,18 @@ export class Workspace {
     $('warning').textContent =
       this.mode === 'passes'
         ? '配准位置为估计值'
-        : this.mode === 'cloud' && this.grid && !this.ds.reference
-          ? this.settings.pitch === this.ds.defaults.pitch
-            ? '点云按估计行距显示'
-            : '点云按自定行距显示'
-          : ''
+        : converted
+          ? this.scene?.presentation?.result.axes.unit === '相对单位'
+            ? '未完整标定 · 相对单位'
+            : ''
+          : this.mode === 'cloud' && this.grid && !this.ds.reference
+            ? this.settings.pitch === this.ds.defaults.pitch
+              ? '点云按估计行距显示'
+              : '点云按自定行距显示'
+            : ''
   }
   apply(reset = true) {
+    this.process.clearTrace()
     this.legend()
     this.grid?.changed(reset)
     this.scene?.update()
@@ -263,7 +280,18 @@ export class Workspace {
     else this.grid?.zoom(factor)
   }
   key(key: string) {
-    if (this.ruler.active && key === 'backspace') this.ruler.undo()
+    if (this.process.tracing && (key === 'escape' || key === 't'))
+      $(key === 't' ? 'traceReturn' : 'traceClose').click()
+    else if (this.process.active && key === 'escape') this.process.escape()
+    else if (this.process.picking && key === 'backspace') this.process.undo()
+    else if (
+      key === 't' &&
+      (this.mode === 'cloud' ||
+        (this.settings.height && this.ds.kind !== 'profile' && this.mode !== 'passes'))
+    ) {
+      if (this.mode === 'cloud') $('process').click()
+      else this.process.open(this.measure?.tool === 'region' ? this.grid?.overlays.box : undefined)
+    } else if (this.ruler.active && key === 'backspace') this.ruler.undo()
     else if (this.ruler.active && key === 'delete') this.ruler.clear()
     else if (key === 'escape' && this.ruler.active) this.ruler.close()
     else if (key === 'escape' && this.review.active) this.review.close()

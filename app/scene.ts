@@ -2,10 +2,12 @@ import { Camera, paintCloud, positions, type Preset } from './camera.ts'
 import { renderer } from './renderer.ts'
 import { gesture, clientPoint, type XY } from './view.ts'
 import type { Workspace } from './workspace.ts'
-import { clamp, message, recordAt, type Cloud } from './model.ts'
+import { clamp, message, recordAt, version, type Cloud } from './model.ts'
 import { $, btn, all, canvas, fmt, comma, pressed, download, setupCanvas, toast } from './ui.ts'
 import { busy, readout, viewError, pair } from './grid.ts'
 import { aborted } from './client.ts'
+import { colorPreview, stages, type Preview } from './process-view.ts'
+import { processedPLY } from './process-output.ts'
 
 export function plyBlob(cloud: Cloud, colors: Uint8Array, ws?: Pick<Workspace, 'ds' | 'settings'>) {
   const { xyz, origin } = cloud,
@@ -15,6 +17,7 @@ export function plyBlob(cloud: Cloud, colors: Uint8Array, ws?: Pick<Workspace, '
     'ply',
     'format binary_little_endian 1.0',
     'comment LineScan Workbench - visible selection, coordinates in source units',
+    'comment workbench_version ' + version,
     origin
       ? 'comment y = scan_line * line_pitch, z = measured value'
       : 'comment XYZ coordinates as imported',
@@ -72,6 +75,8 @@ export class Scene {
   private cloud?: Cloud
   private colors?: Uint8Array
   private camera?: Camera
+  private preview?: Preview
+  private originalCamera?: Camera
   private loader?: AbortController
   private refreshId = 0
   private pickId = 0
@@ -95,17 +100,37 @@ export class Scene {
     this.observer.observe(this.surface)
   }
   get range() {
+    return this.preview?.cloud ?? this.cloud
+  }
+  get source() {
     return this.cloud
   }
+  get scope() {
+    return this.changed().area
+  }
+  get presentation() {
+    return this.preview
+  }
+  get transformed() {
+    return this.preview?.stage === 'level' || this.preview?.stage === 'parts'
+  }
+  get generating() {
+    return !!this.loader
+  }
   get nativeColors() {
-    return !!(this.cloud?.rgb || this.cloud?.texture) && this.rgb
+    return (
+      this.preview?.stage === 'rejects' ||
+      (this.transformed
+        ? this.preview?.stage === 'parts'
+        : !!(this.cloud?.rgb || this.cloud?.texture) && this.rgb)
+    )
   }
   get loaded() {
     return !!this.cloud && !!this.colors && !this.loader && this.positionKey === this.changed().key
   }
   private changed() {
     const { grid, settings } = this.ws
-    const area = grid?.view.area ?? { top: 0, bottom: 0, left: 0, right: 0 }
+    const area = this.ws.cloudArea ?? grid?.view.area ?? { top: 0, bottom: 0, left: 0, right: 0 }
     const { pitch, step, floor, ceiling, missing, offset, scan, reverse } = settings
     const key = JSON.stringify({ area, pitch, step, floor, ceiling, missing, offset, scan, reverse })
     return { area, key }
@@ -121,6 +146,9 @@ export class Scene {
     this.loader?.abort()
     const token = new AbortController()
     this.loader = token
+    this.ws.process.loading()
+    this.preview = undefined
+    this.originalCamera = undefined
     this.cloud = undefined
     this.colors = undefined
     this.camera = undefined
@@ -155,21 +183,81 @@ export class Scene {
         this.loader = undefined
         busy()
         $('scene').setAttribute('aria-busy', 'false')
+        this.ws.process.ready()
       }
     }
+  }
+  present(view?: Preview) {
+    if (!this.active || !this.cloud || !this.camera || !this.colors) return
+    if (this.preview !== view) {
+      if (!this.preview) this.originalCamera = this.camera
+      if (view) {
+        const cam = new Camera(view.geometry.vertices)
+        cam.matchAngle(this.camera)
+        this.camera = cam
+      } else if (this.originalCamera) {
+        this.camera = this.originalCamera
+        this.originalCamera = undefined
+      }
+      this.lastPose = undefined
+      this.preview = view
+      readout([])
+    }
+    if (!this.ws.process.selected) this.camera.pivot = undefined
+    this.upload()
+  }
+  /** Keep the current view when possible. Bring tiny or offscreen selections into context. */
+  focusPart(id: number) {
+    const view = this.preview,
+      cam = this.camera
+    if (!view || view.stage !== 'parts' || view.isolated || !cam || !id) return
+    const w = this.surface.clientWidth,
+      h = this.surface.clientHeight
+    if (!w || !h) return
+    const pose = cam.pose(w, h)
+    let left = Infinity,
+      right = -Infinity,
+      top = Infinity,
+      bottom = -Infinity
+    for (let i = 0; i < view.ids.length; i++) {
+      if (view.result.labels[view.ids[i]] !== id) continue
+      const p = cam.project(i, pose)
+      left = Math.min(left, p.x)
+      right = Math.max(right, p.x)
+      top = Math.min(top, p.y)
+      bottom = Math.max(bottom, p.y)
+    }
+    if (!Number.isFinite(left)) return
+    const extent = Math.max((right - left) / w, (bottom - top) / h)
+    const part = view.result.parts[id - 1]
+    cam.pivot = view.geometry.point(part.cx, part.cy, (part.low + part.high) / 2)
+    if (extent > 0.14 && left >= 8 && right <= w - 8 && top >= 8 && bottom <= h - 8) return
+    const x = (left + right) / 2,
+      y = (top + bottom) / 2
+    cam.zoomAt(0.52 / Math.max(0.002, extent), w, h, { x, y })
+    cam.pan(w / 2 - x, h / 2 - y, w, h)
+    this.refresh()
   }
   recolor() {
     if (!this.cloud || !this.camera) return
     this.colors = paintCloud(this.cloud, this.ws.settings, this.rgb)
-    this.renderer!.update(this.camera.vertices, this.colors)
+    this.upload()
+  }
+  private upload() {
+    if (!this.cloud || !this.camera || !this.colors) return
+    const view = this.preview
+    if (view) colorPreview(view, this.cloud, this.colors, this.ws.settings, this.ws.process.selected)
+    this.renderer!.update(this.camera.vertices, view?.colors ?? this.colors)
     this.camera.size = this.size
     this.ws.legend()
     $('zoomBar').hidden = false
     $('cloudStats').hidden = false
-    const missing = this.rgb ? this.cloud.texture?.unmatched : 0
+    const missing = this.rgb && !view ? this.cloud.texture?.unmatched : 0
     $('cloudStats').textContent =
+      (this.ws.cloudArea ? '选区 · ' : '') +
+      (view ? (view.stage === 'rejects' ? '红色为剔除点' : stages[view.stage]) + ' · ' : '') +
       (this.cloud.step > 1 ? '抽样 ' : '') +
-      comma(this.cloud.sampled) +
+      comma(this.range!.sampled) +
       ' 点' +
       (missing ? ' · ' + comma(missing) + ' 无图像' : '')
     this.refresh()
@@ -212,17 +300,14 @@ export class Scene {
         const dx = p.x - prev.x,
           dy = p.y - prev.y
         if (!this.camera) return
-        if (pan) {
-          this.camera.panX += dx
-          this.camera.panY += dy
-        } else this.camera.rotate(dx * 0.006, -dy * 0.006)
+        if (pan) this.camera.pan(dx, dy, c.clientWidth, c.clientHeight)
+        else this.camera.rotate(dx * 0.006, -dy * 0.006)
         this.refresh()
       },
       wheel: (d, p) => this.zoom(Math.exp(-clamp(d, -420, 420) * 0.0017), p),
       pinch: (ratio, p, delta) => {
         if (!this.camera) return
-        this.camera.panX += delta.x
-        this.camera.panY += delta.y
+        this.camera.pan(delta.x, delta.y, c.clientWidth, c.clientHeight)
         this.zoom(ratio, p)
       },
       hover: p => this.requestPick(p),
@@ -231,14 +316,15 @@ export class Scene {
           !moved &&
           e.button === 0 &&
           !pan &&
-          this.ws.ruler.active &&
+          (this.ws.ruler.active || this.ws.process.active) &&
           this.loaded &&
           this.camera &&
           this.lastPose &&
           this.cloud
         ) {
           const k = this.camera.pick(p, this.lastPose)
-          if (k >= 0) this.ws.ruler.pickCloud(k, this.cloud)
+          if (!this.ws.ruler.active) this.ws.process.pick(k)
+          else if (k >= 0) this.ws.ruler.pickCloud(k, this.range!)
           else toast('未选中点云中的点')
         }
         if (!moved) this.requestPick(p)
@@ -252,9 +338,9 @@ export class Scene {
     c.addEventListener(
       'dblclick',
       e => {
-        if (!this.camera || !this.lastPose || this.ws.ruler.active) return
+        if (!this.camera || !this.lastPose || this.ws.ruler.active || this.ws.process.picking) return
         const k = this.camera.pick(clientPoint(e, c), this.lastPose)
-        const origin = this.cloud?.origin
+        const origin = this.range?.origin
         if (k < 0 || !origin) {
           this.fit()
           return
@@ -302,7 +388,9 @@ export class Scene {
         readout([])
         return
       }
-      const { xyz, origin } = this.cloud
+      const { xyz, origin } = this.range!
+      const leveled = this.transformed && !!this.preview?.result.datum
+      const label = this.preview?.result.labels[this.preview.ids[k]]
       const line = origin?.[k * 2 + 1],
         col = origin?.[k * 2]
       const ds = this.ws.ds
@@ -317,12 +405,13 @@ export class Scene {
           depthRow: src.row,
         }
       readout([
+        label === -1 ? '<em>剔除点</em>' : label ? pair('区域', label) : undefined,
         src && ds.frames > 1 ? pair(ds.paired ? 'R 帧' : '帧', src.frame) : undefined,
         src ? pair('行', src.row) : undefined,
         col != null ? pair('列', col) : undefined,
-        pair('X', fmt(xyz[3 * k], 4)),
-        pair('Y', fmt(xyz[3 * k + 1], 4)),
-        pair(ds.paired ? 'R' : 'Z', fmt(xyz[3 * k + 2], 4)),
+        pair(leveled ? 'U' : 'X', fmt(xyz[3 * k], 4)),
+        pair(leveled ? 'V' : 'Y', fmt(xyz[3 * k + 1], 4)),
+        pair(leveled ? 'H' : ds.paired ? 'R' : 'Z', fmt(xyz[3 * k + 2], 4)),
       ])
     })
   }
@@ -330,11 +419,13 @@ export class Scene {
     const surface = canvas('sceneMeasure')
     const camera = this.camera,
       pose = this.lastPose
-    surface.hidden = !this.ws.ruler.active || !this.active || !camera || !pose
+    surface.hidden =
+      !(this.ws.ruler.active || this.ws.process.hasOverlay) || !this.active || !camera || !pose
     if (surface.hidden || !camera || !pose) return
     const { ctx, w, h } = setupCanvas(surface)
     ctx.clearRect(0, 0, w, h)
-    this.ws.ruler.paintCloud(ctx, i => camera.project(i, pose))
+    if (this.ws.ruler.active) this.ws.ruler.paintCloud(ctx, i => camera.project(i, pose))
+    else this.ws.process.draw(ctx, camera, pose)
   }
   private refresh() {
     if (this.refreshId || !this.active) return
@@ -361,7 +452,14 @@ export class Scene {
       opts = this.ws.settings,
       grid = ds.kind !== 'points'
     ctx.clearRect(0, 0, w, h)
-    const axes = grid && opts.scan ? ['Y', 'X', ds.paired ? 'R' : 'Z'] : ['X', 'Y', 'Z']
+    const leveled = this.transformed && this.preview?.result.datum
+    const axes = leveled
+      ? grid && opts.scan
+        ? ['V', 'U', 'H']
+        : ['U', 'V', 'H']
+      : grid && opts.scan
+        ? ['Y', 'X', ds.paired ? 'R' : 'Z']
+        : ['X', 'Y', 'Z']
     const signs = grid ? [1, -1, ds.paired ? -1 : 1] : [1, 1, 1]
     if (grid && opts.reverse) signs[opts.scan ? 0 : 1] *= -1
     if (grid && ds.paired && ds.presets) signs[opts.scan ? 1 : 0] *= -1
@@ -395,6 +493,20 @@ export class Scene {
     this.refresh()
   }
   save() {
+    if (this.loaded && this.preview && this.cloud) {
+      const v = this.preview
+      const name = v.isolated ? 'region-' + v.isolated : v.stage
+      download(
+        processedPLY(v, {
+          ds: this.ws.ds,
+          settings: this.ws.settings,
+          source: this.cloud,
+          area: this.scope,
+        }),
+        this.ws.baseName + '-' + name + '.ply',
+      )
+      return
+    }
     if (this.loaded && this.cloud && this.colors)
       download(plyBlob(this.cloud, this.colors, this.ws), this.ws.baseName + '-points.ply')
   }

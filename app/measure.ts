@@ -184,6 +184,7 @@ export class Measure {
     if (!this.single) this.show(tool === this.tool ? 'none' : tool)
   }
   show(tool: Tool) {
+    this.ws.process.clearTrace()
     if (tool !== 'none' && this.ws.review.active) this.ws.review.close()
     if (this.ws.ruler.active && (tool !== 'section' || !this.ws.ruler.profile)) this.ws.ruler.close()
     const grid = this.grid
@@ -241,6 +242,18 @@ export class Measure {
       ${this.side !== 'free' ? '<select id="band" aria-label="采样带">' + BANDS.map((c, i) => '<option value="' + i + '">列 ' + c + '</option>').join('') + '</select>' : ''}
       ${this.byLine ? `<label class="pair">低于<input type="number" id="coverageMin" min="0" max="100" step="0.1" aria-label="有效率阈值" value="${this.threshold}">%</label><button id="toLow" title="定位最长连续低有效率区间" aria-label="定位最长连续低有效率区间" hidden>定位</button>` : ''}
       ${this.channel === 'image' && this.side === 'free' ? '<button id="peaks" title="查找重复的亮度峰">周期</button>' : ''}`)
+    if (!section && quality && !this.byLine && this.channel === 'height') {
+      toolbar.insertAdjacentHTML(
+        'beforeend',
+        '<button id="roiCloud" title="处理选区点云 (T)" aria-label="处理选区点云">' +
+          icon('cloud') +
+          '选区点云</button>',
+      )
+      $('roiCloud').onclick = () => {
+        const box = this.grid.overlays.box
+        if (box) this.ws.process.open(box)
+      }
+    }
     if ($('source')) {
       const source = $<HTMLSelectElement>('source')
       source.value = this.byLine ? 'coverage' : this.channel
