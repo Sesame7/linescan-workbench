@@ -132,6 +132,7 @@ export class Ruler {
       this.ws.surface.resetScale()
     }
     this.cal = { ...scale }
+    this.ws.legend()
   }
   get profileSelection() {
     if (!this.profile || this.section?.path || this.marks.length !== this.target) return

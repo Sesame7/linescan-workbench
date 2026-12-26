@@ -169,7 +169,12 @@ export async function extract(engine: Engine, job: ExtractJob, progress?: Progre
     if ((i & 15) === 15 || w > 32768) await tick(((i + 1) * 0.55) / h)
   }
   const meta = {
-    schema: corrected ? 'linescan-workbench/cut-2' : 'linescan-workbench/cut-1',
+    schema: ds.cut?.laser
+      ? 'linescan-workbench/cut-3'
+      : corrected
+        ? 'linescan-workbench/cut-2'
+        : 'linescan-workbench/cut-1',
+    laser: ds.cut?.laser,
     flat: corrected,
     version,
     ...source,

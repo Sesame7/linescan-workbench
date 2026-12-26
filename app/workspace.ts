@@ -18,6 +18,7 @@ import { snapshot } from './capture.ts'
 import { SliceView } from './slice-view.ts'
 
 export class Workspace {
+  openDerived?: (file: File) => void
   ds: Dataset
   index: Index
   client: Client
@@ -266,6 +267,8 @@ export class Workspace {
   }
   legend() {
     const converted = this.mode === 'cloud' && this.scene?.transformed
+    const scale = this.ruler?.scaleValues ?? {}
+    const laser = !!this.ds.cut?.laser && !converted
     const st = converted ? this.scene?.range : (this.settings.height ?? this.scene?.range)
     const el = $('legend')
     const owner = this.mode === 'compare' ? $('panelB') : $('stage')
@@ -278,13 +281,22 @@ export class Workspace {
       !!(this.mode === 'cloud' && this.scene?.nativeColors)
     if (!el.hidden && st) {
       const spans = all('span', el)
-      spans[0].textContent = fmt(st.low)
-      spans[1].textContent = fmt(st.high)
+      const factor = laser ? (scale.z ?? 1) : 1
+      spans[0].textContent = fmt(st.low * factor)
+      spans[1].textContent = fmt(st.high * factor) + (laser ? (scale.z ? ' mm' : ' px') : '')
       q('b', el).style.background =
         'linear-gradient(to right,' +
         palettes[this.settings.palette].map(c => 'rgb(' + c.join(',') + ')').join(',') +
         ')'
     }
+    const measured = this.ds.axis || this.ds.paired
+    const across = measured ? scale.x : scale.column
+    const calibrated = scale.z && scale.pitch && across
+    const same = (a: number, b: number) => Math.abs(a - b) <= 1e-10 * Math.max(a, b)
+    const proportional =
+      calibrated &&
+      same(scale.pitch!, this.settings.pitch * scale.z!) &&
+      same(across!, (measured ? 1 : this.settings.step) * scale.z!)
     $('warning').textContent =
       this.mode === 'passes'
         ? '配准位置为估计值'
@@ -292,10 +304,12 @@ export class Workspace {
           ? this.scene?.presentation?.result.axes.unit === '相对单位'
             ? '未完整标定 · 相对单位'
             : ''
-          : this.mode === 'cloud' && this.grid && !this.ds.reference && !this.ds.strip
-            ? this.settings.pitch === this.ds.defaults.pitch
-              ? '点云按估计行距显示'
-              : '点云按自定行距显示'
+          : this.mode === 'cloud' && this.grid && !proportional
+            ? calibrated
+              ? '显示比例与标定不一致'
+              : this.settings.pitch === this.ds.defaults.pitch
+                ? '点云按估计行距显示'
+                : '点云按自定行距显示'
             : ''
   }
   closeTools() {
@@ -341,7 +355,7 @@ export class Workspace {
   }
   get hasCurrentPlan() {
     return this.surface.active
-      ? (this.surface.feature?.canSave ?? true)
+      ? (this.surface.subtool?.canSave ?? true)
       : !!(
           this.measure?.patternSpec ||
           this.series.active ||

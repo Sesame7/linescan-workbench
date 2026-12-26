@@ -15,9 +15,10 @@ URL = "https://zenodo.org/api/records/8190119/files/billett%20dataset%20upload.z
 LENGTH = 51_867_448
 MD5 = "57b87def0545413d5eada28aad5394bc"  # Publisher's ZIP checksum
 DEFAULT = ROOT / "data/external/profiles-csv.zip"
+CAMERA = ROOT / "data/external/billet-v1.zip"
 
 
-def download(path):
+def download(path, full=False):
     if path.exists():
         raise FileExistsError(path)
     with urllib.request.urlopen(URL, timeout=90) as response:
@@ -25,6 +26,10 @@ def download(path):
     if len(buf) != LENGTH or hashlib.md5(buf, usedforsecurity=False).hexdigest() != MD5:
         raise ValueError("The Zenodo archive differs from the published v1 checksum")
     path.parent.mkdir(parents=True, exist_ok=True)
+    if full:
+        with path.open("xb") as dest:
+            dest.write(buf)
+        return
     with (
         zipfile.ZipFile(io.BytesIO(buf)) as original,
         zipfile.ZipFile(path, "x", compression=8) as out,
@@ -59,11 +64,13 @@ def profile(stream):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--file", type=Path, default=DEFAULT)
+    parser.add_argument("--file", type=Path)
+    parser.add_argument("--camera", action="store_true", help="Use the complete archive with camera images")
     parser.add_argument("--download", action="store_true", help="Fetch Zenodo 8190119 if absent")
     args = parser.parse_args()
+    args.file = args.file or (CAMERA if args.camera else DEFAULT)
     if args.download and not args.file.exists():
-        download(args.file)
+        download(args.file, full=args.camera)
     sizes = []
     with zipfile.ZipFile(args.file) as archive:
         for name in sorted(archive.namelist()):

@@ -15,11 +15,13 @@ import { checkAlignment, type AlignmentSpec } from './alignment.ts'
 import { checkTiming, embeddedTiming, type TimingSpec } from './timing.ts'
 import { checkPattern, type PatternSpec } from './pattern.ts'
 import { checkedFeature, type FeatureSpec } from './feature.ts'
+import { checkedLaser, type LaserSpec } from './laser.ts'
 
 const schema = 'linescan-workbench/plan-1'
 const extended = 'linescan-workbench/plan-2'
 const regional = 'linescan-workbench/plan-3'
 const formatFor = (a: PlanAction) =>
+  a.kind === 'laser' ||
   (a.kind === 'surface' && (a.spec.peer?.pass || a.spec.peer?.block)) ||
   (a.kind === 'series' && (a.rule.metric === 'zone' || a.rule.metric.endsWith('_zone')))
     ? regional
@@ -31,6 +33,7 @@ const formatFor = (a: PlanAction) =>
       ? extended
       : schema
 export type PlanAction =
+  | { kind: 'laser'; spec: LaserSpec }
   | { kind: 'feature'; spec: FeatureSpec }
   | { kind: 'pattern'; spec: PatternSpec }
   | { kind: 'timing'; spec: TimingSpec }
@@ -117,6 +120,9 @@ function readAction(
     const fields = fieldsFor(ds, channel, tool, scale)
     unit = checkRule(rule, fields).unit
     checked = { kind: 'series', spec, rule }
+  } else if (action.kind === 'laser') {
+    checked = { kind: 'laser', spec: checkedLaser(ds, action.spec) }
+    unit = '%'
   } else if (windowAction(action)) {
     check(object(action.spec) && object(action.spec.box), issue)
     const box = { ...action.spec.box }

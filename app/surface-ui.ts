@@ -19,6 +19,8 @@ import { blockAt } from './blocks.ts'
 import { ridgeDetails } from './ridge.ts'
 import { surfaceForm } from './surface-form.ts'
 import { FeaturePanel } from './feature-ui.ts'
+import { LaserPanel } from './laser-ui.ts'
+import { laserPossible, type LaserSpec } from './laser.ts'
 import type { FeatureSpec } from './feature.ts'
 import { select } from './box-fields.ts'
 import { stripSurface } from './strip.ts'
@@ -70,7 +72,8 @@ function surfaceLayer(s: Surface, heat: boolean) {
   })
 }
 export class SurfacePanel {
-  feature?: FeaturePanel
+  subtool?: FeaturePanel | LaserPanel
+  private lastLaser?: LaserSpec
   private previous?: { panel: FeaturePanel; signature: string }
   private ws: Workspace
   private draft?: SurfaceSpec
@@ -93,12 +96,13 @@ export class SurfacePanel {
       () => {
         if (!this.active) return
         if (select('surfaceType').value === 'feature') this.openFeature()
+        else if (select('surfaceType').value === 'laser') this.openLaser()
         else this.edit(this.draft!)
       },
       { signal: ws.signal },
     )
     on('surfaceExport', () => {
-      if (this.feature) return this.feature.export()
+      if (this.subtool) return this.subtool.export()
       if (this.done) {
         const { s, job } = this.done
         download(surfaceCSV(ws.ds, job, s), ws.baseName + '-surface.csv')
@@ -113,7 +117,7 @@ export class SurfacePanel {
     return !!this.grid && this.ws.mode !== 'cloud' && this.ws.ds.kind !== 'profile'
   }
   get caption() {
-    if (this.feature) return this.feature.caption
+    if (this.subtool) return this.subtool.caption
     const s = this.done?.s
     if (!s) return
     const p = s.spots[this.selected]
@@ -144,7 +148,7 @@ export class SurfacePanel {
   refresh() {
     if (!this.active || this.signature === this.key()) return
     this.signature = this.key()
-    if (this.feature) return this.feature.refresh()
+    if (this.subtool) return this.subtool.refresh()
     if (!this.form) {
       this.edit(this.draft!)
       this.error('数据参数已更改，请重新检测')
@@ -160,18 +164,23 @@ export class SurfacePanel {
     $('surfaceExport').hidden = $('surfaceScale').hidden = true
     this.grid.setTool('none')
   }
-  private suspendFeature() {
-    if (!this.feature) return
-    this.previous = this.feature.suspend()
-      ? { panel: this.feature, signature: this.signature }
+  private suspendTool() {
+    if (!this.subtool) return
+    if (this.subtool instanceof LaserPanel) {
+      this.lastLaser = this.subtool.suspend()
+      this.subtool = undefined
+      return
+    }
+    this.previous = this.subtool.suspend()
+      ? { panel: this.subtool, signature: this.signature }
       : undefined
-    this.feature = undefined
+    this.subtool = undefined
   }
   close(back = false) {
     if (!this.active) return
-    const origin = this.feature?.origin
-    const channel = this.feature?.channel
-    this.suspendFeature()
+    const origin = this.subtool?.origin
+    const channel = this.subtool?.channel
+    this.suspendTool()
     if (this.form)
       try {
         this.draft = this.form.read()
@@ -194,7 +203,7 @@ export class SurfacePanel {
     else this.open()
   }
   escape() {
-    if (this.feature?.busy) this.feature.edit()
+    if (this.subtool?.busy) this.subtool.edit()
     else if (this.task) this.edit(this.draft!)
     else this.close(true)
   }
@@ -253,6 +262,8 @@ export class SurfacePanel {
     this.signature = this.key()
     $('workspace').classList.add('sweeping')
     $('surface').hidden = false
+    select('surfaceType').querySelector<HTMLOptionElement>('[value=laser]')!.hidden =
+      !laserPossible(ds) || this.ws.mode === 'height'
     this.edit(spec)
     if (run)
       void this.run().then(() => {
@@ -272,6 +283,17 @@ export class SurfacePanel {
         }
       })
   }
+  openLaser(s?: LaserSpec, run = false) {
+    if (!this.available || !laserPossible(this.ws.ds) || this.ws.mode === 'height') return
+    if (!this.active) this.open()
+    const b = this.grid.overlays.box ?? this.draft!.box
+    if (onDrawer(btn('surfaceScale'))) closeDrawer()
+    this.suspendTool()
+    this.stop()
+    select('surfaceType').value = 'laser'
+    this.subtool = new LaserPanel(this.ws, b, s ?? (this.returnRegion ? undefined : this.lastLaser))
+    this.subtool.start(run)
+  }
   openFeature(s?: FeatureSpec, run = false, locate = false) {
     if (!this.available) return
     if (!this.active) this.open(s ? { ...defaultSurface(), channel: s.channel, box: s.box } : undefined)
@@ -283,7 +305,7 @@ export class SurfacePanel {
     const box = s?.box ?? this.grid.overlays.box ?? this.draft!.box
     if (onDrawer(btn('surfaceScale'))) closeDrawer()
     this.stop()
-    this.feature?.close()
+    this.suspendTool()
     select('surfaceType').value = 'feature'
     const last = this.previous
     const reuse =
@@ -293,8 +315,8 @@ export class SurfacePanel {
       (this.ws.mode === 'compare' || last.panel.channel === channel) &&
       (!this.returnRegion ||
         (Object.keys(box) as (keyof Bounds)[]).every(k => last.panel.origin[k] === box[k]))
-    this.feature = reuse ? last.panel : new FeaturePanel(this.ws, box, channel)
-    this.feature.start(s, run, locate)
+    this.subtool = reuse ? last.panel : new FeaturePanel(this.ws, box, channel)
+    this.subtool.start(s, run, locate)
   }
   private calibrate() {
     try {
@@ -320,11 +342,11 @@ export class SurfacePanel {
     }
   }
   box(box: Bounds) {
-    if (this.feature) return this.feature.box(box)
+    if (this.subtool) return this.subtool.box(box)
     this.form?.box(box)
   }
   private edit(spec: SurfaceSpec) {
-    this.suspendFeature()
+    this.suspendTool()
     select('surfaceType').value = 'surface'
     this.stop()
     this.draft = spec

@@ -256,6 +256,7 @@ export interface Methods {
   surface: { args: import('./surface.ts').SurfaceJob; result: import('./surface.ts').Surface }
   learnFeature: { args: import('./feature.ts').WindowJob; result: import('./matcher.ts').Template }
   locateFeatures: { args: import('./feature.ts').FeatureJob; result: import('./feature.ts').PartsFound }
+  laser: { args: import('./laser.ts').LaserJob; result: import('./laser.ts').LaserResult }
   refine: {
     args: import('./refinement.ts').RefineJob
     result: import('./refinement.ts').Refinement

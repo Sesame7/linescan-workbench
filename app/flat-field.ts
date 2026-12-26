@@ -65,6 +65,7 @@ export const supportsFlat = (ds: Dataset) =>
   !!ds.defaults.image &&
   ds.linearGray &&
   !ds.cut?.flat &&
+  !ds.cut?.laser &&
   ds.cols <= flatColumns &&
   ds.kind !== 'profile' &&
   ds.kind !== 'points'

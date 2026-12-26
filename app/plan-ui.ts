@@ -12,11 +12,12 @@ import { dimensions } from './part-rule.ts'
 import { names } from './suite.ts'
 import { patternDescription } from './pattern.ts'
 import { featureDescription, heightUnit } from './feature.ts'
+import { laserDescription } from './laser.ts'
 export function currentPlan(ws: Workspace) {
   let action: PlanAction
   if (ws.series.active) action = { kind: 'series', ...ws.series.selection() }
   else if (ws.measure?.patternSpec) action = { kind: 'pattern', spec: ws.measure.patternSpec }
-  else if (ws.surface.feature) action = { kind: 'feature', spec: ws.surface.feature.selection() }
+  else if (ws.surface.subtool) action = ws.surface.subtool.action()
   else if (ws.surface.active) action = { kind: 'surface', spec: ws.surface.selection() }
   else if (ws.sync.canSave) action = ws.sync.action()
   else if (ws.process.canSavePlan) action = { kind: 'processing', ...ws.process.recipe }
@@ -72,6 +73,17 @@ function summary(ws: Workspace, p: Plan) {
         ['原值阈值', String(edges.level ?? '自动')],
         ['最小对比度', String(edges.contrast)],
       )
+  } else if (a.kind === 'laser') {
+    const { roi: b, depth, zero, travel, transverse } = a.spec
+    pairs.push(
+      ['帧内列', b.left + ' – ' + (b.right - 1)],
+      ['帧内行', b.top + ' – ' + (b.bottom - 1)],
+      ['条件', laserDescription(a.spec)],
+      ['光条零位', zero + ' px'],
+      ['位移比例', depth ? depth + ' mm/px' : '未标定'],
+    )
+    if (travel) pairs.push(['扫描步长', travel + ' mm/帧'])
+    if (transverse) pairs.push(['横向比例', transverse + ' mm/px'])
   } else if (a.kind === 'feature') {
     const { channel, box, model } = a.spec
     pairs.push(
@@ -182,7 +194,7 @@ function summary(ws: Workspace, p: Plan) {
     .filter(k => p.scale[k])
     .map(k => keys[k] + ' ' + fmt(p.scale[k], 6))
     .join(' · ')
-  pairs.push(['标定', scale ? scale + ' mm' : '无'])
+  if (a.kind !== 'laser') pairs.push(['标定', scale ? scale + ' mm' : '无'])
   return pairs.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')
 }
 export function applyPlan(
@@ -202,6 +214,7 @@ export function applyPlan(
   if (a.kind === 'series') ws.series.open({ spec: a.spec, rule: a.rule }, true, locate)
   else if (a.kind === 'pattern') ws.measure!.loadPattern(a.spec, locate !== undefined)
   else if (a.kind === 'feature') ws.surface.openFeature(a.spec, true, locate !== undefined)
+  else if (a.kind === 'laser') ws.surface.openLaser(a.spec, true)
   else if (a.kind === 'surface') ws.surface.open(a.spec, true, audit ?? locate !== undefined)
   else if (a.kind === 'alignment') ws.sync.open(a.spec, true, locate)
   else if (a.kind === 'timing') ws.sync.openTiming(a.spec, true, locate)

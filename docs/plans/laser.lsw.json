@@ -1,0 +1,50 @@
+{
+  "schema": "linescan-workbench/plan-3",
+  "version": "0.26.0",
+  "input": {
+    "cols": 384,
+    "image": "PGM · 8",
+    "height": null,
+    "rgb": false,
+    "paired": false,
+    "axis": false,
+    "points": null,
+    "ordinate": null,
+    "preset": "",
+    "raw": null
+  },
+  "settings": {
+    "reverse": false,
+    "scan": true,
+    "offset": 0,
+    "pitch": 1,
+    "step": 1,
+    "floor": null,
+    "ceiling": null,
+    "missing": null
+  },
+  "scale": {},
+  "allLines": false,
+  "action": {
+    "kind": "laser",
+    "spec": {
+      "roi": {
+        "left": 0,
+        "top": 0,
+        "right": 384,
+        "bottom": 176
+      },
+      "frame": null,
+      "vertical": false,
+      "level": null,
+      "minWidth": 1,
+      "maxWidth": 48,
+      "minValid": 92,
+      "zero": 122,
+      "depth": -0.05,
+      "transverse": 0.2,
+      "travel": 0.8
+    }
+  },
+  "unit": "%"
+}

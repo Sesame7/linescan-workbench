@@ -51,6 +51,9 @@ export class FeaturePanel {
   get busy() {
     return !!this.task
   }
+  action() {
+    return { kind: 'feature' as const, spec: this.selection() }
+  }
   selection() {
     if (this.form) return this.form.read()
     if (!this.draft) throw new Error('请先提取模板')

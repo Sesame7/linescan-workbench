@@ -275,8 +275,16 @@ export class GridView {
       if (revision !== this.hoverRevision || !this.running) return
       const ds = this.ds
       const adjusted = this.overlays.corrected?.(at)
+      const stripe = ds.cut?.laser
       const items = [
-        ds.frames > 1 ? pair('帧', p.frame) : undefined,
+        stripe
+          ? pair(
+              '相机帧',
+              ds.cut!.first + ds.cut!.box.top + at.line + ds.cut!.lag + this.settings.offset,
+            )
+          : ds.frames > 1
+            ? pair('帧', p.frame)
+            : undefined,
         p.sensor?.counter !== undefined
           ? pair(ds.recording || ds.embedded?.us ? '设备行' : '采集帧', p.sensor.counter)
           : undefined,
@@ -286,11 +294,13 @@ export class GridView {
           ? pair(
               p.image.length > 2
                 ? 'RGB'
-                : ds.cut?.flat
-                  ? '校正'
-                  : adjusted !== undefined
-                    ? '原灰度'
-                    : '灰度',
+                : stripe
+                  ? '峰值'
+                  : ds.cut?.flat
+                    ? '校正'
+                    : adjusted !== undefined
+                      ? '原灰度'
+                      : '灰度',
               p.image
                 .slice(0, 3)
                 .map(n => fmt(n))
@@ -302,7 +312,16 @@ export class GridView {
         p.value !== undefined && this.settings.offset !== 0
           ? pair('R 帧/行', p.depthFrame + '/' + p.depthRow)
           : undefined,
-        p.value !== undefined ? pair(ds.paired ? 'R' : 'Z', fmt(p.value, 4), p.valid) : undefined,
+        stripe && p.value !== undefined && Number.isFinite(p.value)
+          ? pair(
+              stripe.vertical ? '光条列' : '光条行',
+              fmt(stripe.zero + stripe.sign * p.value, 3),
+              p.valid,
+            )
+          : undefined,
+        p.value !== undefined
+          ? pair(stripe ? '位移 px' : ds.paired ? 'R' : 'Z', fmt(p.value, 4), p.valid)
+          : undefined,
         p.x != null ? pair('X', fmt(p.x, 4), p.valid) : undefined,
         p.other
           ? pair(

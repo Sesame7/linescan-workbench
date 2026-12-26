@@ -8,6 +8,7 @@ export const cutName = 'linescan_workbench_v1.npy'
 export const cutLimit = 160 * 1024 * 1024
 export const clocks = ['clock', 'counter', 'encoder'] as const
 export interface Cut {
+  laser?: { vertical: boolean; zero: number; sign: number }
   flat?: { target: number; saturation: number | null }
   box: Bounds
   first: number
@@ -57,7 +58,8 @@ export async function cutEntry(name: string, path: string, files: Source[]): Pro
     throw new Error(issue)
   }
   const flat = data?.schema === 'linescan-workbench/cut-2'
-  check((flat || data?.schema === 'linescan-workbench/cut-1') && data.box, issue)
+  const laser = data?.schema === 'linescan-workbench/cut-3'
+  check((laser || flat || data?.schema === 'linescan-workbench/cut-1') && data.box, issue)
   check(data.clockUs === undefined || data.clockUs === true, issue)
   const microseconds = data.clockUs === true
   const {
@@ -92,6 +94,18 @@ export async function cutEntry(name: string, path: string, files: Source[]): Pro
     height = member('height'),
     x = member('x')
   const axis = member('x_axis')
+  if (laser)
+    check(
+      height &&
+        !x &&
+        !axis &&
+        rows === 1 &&
+        typeof data.laser?.vertical === 'boolean' &&
+        Number.isFinite(data.laser.zero) &&
+        Math.abs(data.laser.zero) <= 1e9 &&
+        [1, -1].includes(data.laser.sign),
+      issue,
+    )
   if (flat)
     check(
       image &&
@@ -107,6 +121,9 @@ export async function cutEntry(name: string, path: string, files: Source[]): Pro
   const settings = checkedSettings(data.settings, { defaults: { image, height } })
   check(!settings.offset, issue)
   const cut: Cut = {
+    ...(laser && {
+      laser: { vertical: data.laser.vertical, zero: data.laser.zero, sign: data.laser.sign },
+    }),
     ...(flat && { flat: { target: data.flat.target, saturation: data.flat.saturation } }),
     first,
     rows,
@@ -143,6 +160,7 @@ export async function cutEntry(name: string, path: string, files: Source[]): Pro
         r.mode = ch === 'image' ? 'image' : 'height'
         r.format =
           'NPZ · ' + (ch === 'height' ? 'Z' : ch === 'x' ? 'X' : r.channels >= 3 ? 'RGB' : '图像')
+        if (laser) r.format = ch === 'height' ? 'NPZ · 光条位移' : 'NPZ · 光条峰值'
         if (ch === 'image') Object.assign(r, { inverted, alphaMax, white })
         if (flat && ch === 'image') {
           check(r.channels === 1, issue)

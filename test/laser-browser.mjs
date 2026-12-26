@@ -1,0 +1,93 @@
+import { zipSync, unzipSync } from 'fflate'
+import { readFile } from 'node:fs/promises'
+import assert from 'node:assert/strict'
+import { csvRows } from './process-browser.mjs'
+import { laserSample } from '../scripts/laser.mjs'
+
+export async function exerciseLaser(
+  page,
+  { click, open, visible, waitText, save, size, photograph, settle },
+) {
+  const raw = Buffer.from(zipSync(laserSample(), { level: 1 }))
+  await open({ name: 'camera.zip', mimeType: 'application/zip', buffer: raw }, '01-reference')
+  await page.waitForSelector('#panels[aria-busy=false]')
+  await page.keyboard.press('d')
+  await page.selectOption('#surfaceType', 'laser')
+  await page.selectOption('#laserFrames', 'one')
+  await page.fill('#laserFrame', '1011')
+  await page.press('#laserFrame', 'Tab')
+  await page.fill('#laserMin', '0')
+  await click('#laserRun')
+  await waitText('#dError', '宽度')
+  await page.fill('#laserMin', '1')
+  await size(360, 740)
+  await page.selectOption('#laserFrames', 'all')
+  await click('#laserScale summary')
+  for (const [k, v] of Object.entries({
+    Depth: '-0.05',
+    Travel: '0.8',
+    Across: '0.2',
+    Zero: '122',
+    Valid: '92',
+  }))
+    await page.fill('#laser' + k, v)
+  await size(1440, 900)
+  const plan = await save('#dSave', 'laser.lsw.json')
+  const parsed = JSON.parse(await readFile(plan, 'utf8'))
+  assert.equal(parsed.action.kind, 'laser')
+  assert.equal(parsed.action.spec.frame, null)
+  await click('#laserRun')
+  await click('#laserCancel')
+  await click('#laserRun')
+  await waitText('#dVerdict', '提取完成')
+  await page.fill('#laserAt', '1027')
+  await page.press('#laserAt', 'Tab')
+  await waitText('#dAt', '384 / 384')
+  await click('#laserShow')
+  await click('#laserShow')
+  await page.mouse.move(1, 1)
+  await page.waitForSelector('#panels[aria-busy=false]')
+  await settle()
+  await photograph('laser-center')
+  const header = csvRows(await readFile(await save('#surfaceExport', 'stripe-frames.csv'), 'utf8'))
+  assert.equal(header.length, 96)
+  assert.equal(+header[26].camera_frame, 1027)
+  const points = csvRows(await readFile(await save('#laserFrameCSV', 'stripe-points.csv'), 'utf8'))
+  assert.ok(Math.abs(+points[66].z_mm - 1.45) < 0.003)
+  await click('#surfaceClose')
+  await page.keyboard.press(']')
+  await waitText('#fileTitle', '02-reflections')
+  await page.setInputFiles('#planFile', plan)
+  await waitText('#planSummary', '光条零位')
+  await click('#planApply')
+  await waitText('#dVerdict', '复核 9 帧')
+  await waitText('#laserIssue', '缺帧')
+  assert.equal(await page.inputValue('#laserAt'), '1041')
+  await click('#laserReview')
+  assert.equal(await page.inputValue('#laserAt'), '1053')
+  await waitText('#dAt', '121 / 0')
+  await size(360, 740)
+  assert.ok(await visible('#laserReview'))
+  await size(1440, 900)
+  await click('#surfaceClose')
+  await page.keyboard.press('[')
+  await waitText('#fileTitle', '01-reference')
+  await page.setInputFiles('#planFile', plan)
+  await click('#planApply')
+  await waitText('#dVerdict', '提取完成')
+  const out = await save('#laserOpen', 'calibrated.npz')
+  await waitText('#fileTitle', 'scan-laser.npz')
+  assert.ok(unzipSync(await readFile(out))['laser_reason.npy'])
+  await page.waitForSelector('#panels[aria-busy=false]')
+  await click('[data-view=cloud]')
+  await page.waitForSelector('#scene[aria-busy=false]')
+  await waitText('#legend', 'mm')
+  assert.equal((await page.locator('#warning').textContent()).trim(), '')
+  await settle()
+  await photograph('laser-cloud')
+  await click('[data-view=height]')
+  await page.keyboard.press('d')
+  assert.ok(await page.locator('#surfaceType option[value=laser]').evaluate(el => el.hidden))
+  await click('#surfaceClose')
+  console.log('Laser frames, cancellation, plan transfer, review, signed scale, height map and cloud OK')
+}

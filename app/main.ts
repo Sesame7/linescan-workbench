@@ -107,6 +107,7 @@ async function choose(
     a => void change(a),
     project,
   )
+  current.openDerived = file => void open([{ path: file.name, file }])
   if (project) {
     merge?.()
     restoreProject(current, project)

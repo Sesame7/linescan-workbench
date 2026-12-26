@@ -132,15 +132,18 @@
   background: var(--paper);
   border-radius: 8px;
 }
-#sTracking {
+#sTracking,
+#laserScale {
   font-size: 12px;
   color: var(--muted);
 }
-#sTracking summary {
+#sTracking summary,
+#laserScale summary {
   cursor: pointer;
   width: max-content;
 }
-#sTracking[open] summary {
+#sTracking[open] summary,
+#laserScale[open] summary {
   margin-bottom: 8px;
   color: var(--accent);
 }
@@ -288,6 +291,19 @@
   gap: 4px;
   margin: 14px 0 5px;
   text-align: center;
+}
+#laserAt {
+  width: 96px;
+}
+.laserFiles {
+  padding: 10px 16px 14px;
+}
+#laserShow[aria-pressed='true'] {
+  background: var(--accent-soft, #dff2ee);
+  color: var(--accent);
+}
+#laserOne .sGroup {
+  margin-bottom: 0;
 }
 .sStats b {
   color: var(--ink);

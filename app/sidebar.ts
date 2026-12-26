@@ -50,7 +50,7 @@ export function dataInfo(ws: Workspace, force = false) {
   const rawAt = (depth: boolean) => {
     if (!ds.cut) return
     const loc = original(ds.cut, line + (depth ? opts.offset : 0), depth)
-    return loc.frame + ' · 行 ' + loc.row
+    return ds.cut.laser ? String(loc.frame) : loc.frame + ' · 行 ' + loc.row
   }
   const g = ds.rows && recordAt(ds, line),
     r = ds.rows && recordAt(ds, line, opts.offset)
@@ -79,18 +79,35 @@ export function dataInfo(ws: Workspace, force = false) {
    ${data('文件', ds.files + ' 个 · ' + bytes(ds.size))}
    ${ds.faces ? data('三角形', comma(ds.faces)) : ''}
    ${
-     ds.cut
-       ? data(
-           '原始行列',
-           ds.cut.box.top +
-             line +
-             ' · ' +
-             (ds.cut.box.left + (ws.latest?.col ?? Math.floor(grid?.view.col ?? 0))),
+     ds.cut?.laser
+       ? data('源相机帧', rawAt(true)) +
+         data(
+           ds.cut.laser.vertical ? '源图行' : '源图列',
+           ds.cut.box.left + (ws.latest?.col ?? Math.floor(grid?.view.col ?? 0)),
          ) +
-         (opts.image ? data('原图帧', rawAt(false)) : '') +
-         (opts.height ? data('原高度帧', rawAt(true)) : '') +
-         (Object.keys(ds.cut.scale).length ? data('标定来源', '原值包') : '')
-       : ''
+         data('光条零位', fmt(ds.cut.laser.zero) + ' px') +
+         data(
+           '位移正向',
+           ds.cut.laser.vertical
+             ? ds.cut.laser.sign > 0
+               ? '向右'
+               : '向左'
+             : ds.cut.laser.sign > 0
+               ? '向下'
+               : '向上',
+         )
+       : ds.cut
+         ? data(
+             '原始行列',
+             ds.cut.box.top +
+               line +
+               ' · ' +
+               (ds.cut.box.left + (ws.latest?.col ?? Math.floor(grid?.view.col ?? 0))),
+           ) +
+           (opts.image ? data('原图帧', rawAt(false)) : '') +
+           (opts.height ? data('原高度帧', rawAt(true)) : '') +
+           (Object.keys(ds.cut.scale).length ? data('标定来源', '原值包') : '')
+         : ''
    }
    ${ds.timing || ds.embedded ? data('时序', ds.timing ? leaf(ds.timing) : ds.cut ? '原值包' : ds.recording ? '逐行记录' : 'Profile 内置') : ''}
    ${ds.recording ? data('设备行号', ds.recording.first + ' – ' + ds.recording.end) : ''}

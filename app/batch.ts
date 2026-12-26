@@ -11,6 +11,8 @@ import { grade, interval, INVALID, type Grade } from './series.ts'
 import { seriesCSV } from './series-output.ts'
 import { inspectSurface, surfaceStatus } from './surface.ts'
 import { locateFeatures, heightUnit } from './feature.ts'
+import { traceLaser, frameBox, laserLayout } from './laser.ts'
+import { laserCSV, laserNPZ } from './laser-output.ts'
 import { featureCSV } from './feature-output.ts'
 import { surfaceCSV } from './surface-output.ts'
 import { countsOf } from './scores.ts'
@@ -147,6 +149,37 @@ export async function evaluate(
         ? await seriesCSV(ds, job, s, g, (d, t) => progress(0.8 * t + 0.2 * d, t))
         : undefined,
       detailSkipped: !canSave,
+    }
+  }
+  if (a.kind === 'laser') {
+    const { spec } = a
+    const r = await traceLaser(e, { settings, spec }, (n, t) => progress(0.8 * n, t))
+    const { count } = laserLayout(ds, spec)
+    const first = r.frames[r.worst]
+    const b = frameBox(ds, first.frame, spec.roi)
+    const csv = details ? laserCSV(ds, r) : undefined
+    const npz =
+      csv && r.valid && csv.size <= bytes
+        ? await laserNPZ(ds, r, (n, t) => progress(0.8 * t + 0.2 * n, t))
+        : undefined
+    return {
+      status: r.review ? 'review' : 'ok',
+      metric: '光条有效率',
+      unit: '%',
+      mean: (r.valid * 100) / r.total,
+      min: (first.valid * 100) / count,
+      max: (r.frames.reduce((v, f) => Math.max(v, f.valid), 0) * 100) / count,
+      valid: r.valid,
+      total: r.total,
+      col: Math.floor((b.left + b.right) / 2),
+      ...position(ds, Math.floor((b.top + b.bottom) / 2), 0),
+      note: combined([
+        r.frames.length + ' 帧',
+        r.review && r.review + ' 帧需复核',
+        r.saturated && r.saturated + ' 点饱和',
+      ]),
+      csv,
+      npz,
     }
   }
   if (a.kind === 'feature') {
@@ -340,6 +373,12 @@ export async function runGroup(
         delete row.csv
         row.detailSkipped = true
       } else left -= row.csv.size
+      if (row.npz) {
+        if (!row.csv || row.npz.size > left) {
+          delete row.npz
+          row.detailSkipped = true
+        } else left -= row.npz.size
+      }
     }
     items.push(row)
     update(1, 1)

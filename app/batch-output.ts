@@ -7,6 +7,7 @@ import { esc, fmt } from './ui.ts'
 import { references, signs } from './surface.ts'
 import { dimensions } from './part-rule.ts'
 import { seriesTools } from './series.ts'
+import { laserDescription } from './laser.ts'
 import { patternDescription } from './pattern.ts'
 import { windowAction, type Plan } from './plan.ts'
 import { featureDescription, heightUnit } from './feature.ts'
@@ -32,6 +33,7 @@ export function limits(low: number | null, high: number | null, unit: string) {
 }
 export function description(p: Plan) {
   const a = p.action
+  if (a.kind === 'laser') return laserDescription(a.spec)
   if (a.kind === 'feature')
     return featureDescription(a.spec) + (a.spec.height ? ' ' + heightUnit(p.scale) : '')
   if (a.kind === 'pattern') return patternDescription(a.spec.rule)
@@ -106,7 +108,7 @@ export const asValue = (v?: number, unit?: string) =>
 export const location = (r: Summary) =>
   r.line === undefined ? '' : '行 ' + r.line + (r.col !== undefined ? ' · 列 ' + r.col : '')
 export const historyText = (run: Run) =>
-  JSON.stringify(run, (key, v) => (key === 'csv' ? undefined : v)) + '\n'
+  JSON.stringify(run, (key, v) => (key === 'csv' || key === 'npz' ? undefined : v)) + '\n'
 const signature = (s: Suite) => {
   const q = structuredClone(s.tasks)
   for (const { plan: p } of q) {
@@ -193,6 +195,7 @@ export function change(r: Summary, old?: Comparison, i = 0, j = 0) {
 }
 export function summaryCSV(run: Run, old?: Comparison) {
   const audited = run.groups.some(g => g.items.some(r => r.score || r.maskIssue))
+  const lasers = run.suite.tasks.some(t => t.plan.action.kind === 'laser')
   const lines = [
     row([
       'time_utc',
@@ -221,6 +224,7 @@ export function summaryCSV(run: Run, old?: Comparison) {
       'sample_step',
       'condition',
       'detail_csv',
+      ...(lasers ? ['profile_npz'] : []),
       'workbench_version',
       ...(audited ? ['mask_result', ...scoreColumns, 'mask_error'] : []),
       ...(old ? ['previous_time_utc', 'previous_status', 'previous_mean', 'delta_mean'] : []),
@@ -259,6 +263,7 @@ export function summaryCSV(run: Run, old?: Comparison) {
           r.step,
           description(plan),
           r.csv ? detailName(i, j) : '',
+          ...(lasers ? [r.npz ? detailName(i, j).replace('.csv', '.npz') : ''] : []),
           run.version,
           ...(audited ? [imageResult(r.score), ...scoreCells(r.score), r.maskIssue] : []),
           ...(old
@@ -363,6 +368,7 @@ export async function archive(
   run.groups.forEach((g, i) =>
     g.items.forEach((r, j) => {
       if (r.csv) files.push([detailName(i, j), r.csv])
+      if (r.npz) files.push([detailName(i, j).replace('.csv', '.npz'), r.npz])
     }),
   )
   return pack(files, progress)
