@@ -60,6 +60,9 @@ export class Ruler {
   get scaleValues() {
     return this.cal
   }
+  get anchors() {
+    return this.active ? this.marks : []
+  }
   setScale(scale: Scale) {
     if (JSON.stringify(scale) !== JSON.stringify(this.cal)) {
       this.ws.series.resetScale()

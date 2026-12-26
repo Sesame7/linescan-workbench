@@ -1,0 +1,131 @@
+import { check, sourceAt, type Points, type Raster, type Samples } from './model.ts'
+import { checkedContext, type Context, type Evidence, type Note } from './notes.ts'
+import { pace, type Progress } from './window.ts'
+import { leaf, type Channel } from './catalog.ts'
+import type { Engine } from './data.ts'
+
+async function hash(bytes: Uint8Array) {
+  const sum = await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>)
+  return Array.from(new Uint8Array(sum), b => b.toString(16).padStart(2, '0')).join('')
+}
+const json = (data: unknown) => hash(new TextEncoder().encode(JSON.stringify(data)))
+const cache = new WeakMap<Raster | Points, Promise<string>>()
+async function signature(source: Raster | Points) {
+  const values: (Samples | undefined)[] =
+    source.kind === 'points'
+      ? [source.xyz, source.rgb, source.mesh?.faces, source.mesh?.edits?.codes, source.mesh?.edits?.raw]
+      : [source.data, source.axis, source.mask, source.absent]
+  const chunks: unknown[] = [source.kind, source.format]
+  if (source.kind === 'raster') chunks.push(source.width, source.height, source.channels, source.invalid)
+  for (const array of values) {
+    if (!array) {
+      chunks.push(null)
+      continue
+    }
+    // Keep the temporary Web Crypto buffer bounded, including for large XYZ pages.
+    const piece = 4194304
+    chunks.push(array.constructor.name, array.byteLength)
+    for (let i = 0; i < array.byteLength; i += piece)
+      chunks.push(
+        await hash(
+          new Uint8Array(array.buffer, array.byteOffset + i, Math.min(piece, array.byteLength - i)),
+        ),
+      )
+  }
+  return json(chunks)
+}
+function stamp(data: Raster | Points) {
+  let task = cache.get(data)
+  if (!task) {
+    task = signature(data)
+    cache.set(data, task)
+    task.catch(() => cache.delete(data))
+  }
+  return task
+}
+
+/** Fingerprint the actual decoded frames touched by a mark, including the
+ * paired channel at its own offset. A missing frame is part of the layout. */
+export async function evidence(
+  engine: Engine,
+  context: Context,
+  progress?: Progress,
+): Promise<Evidence> {
+  const ds = engine.active
+  const c = checkedContext(context, ds)
+  const { focus: f } = c
+  const images: Evidence['images'] = [],
+    coordinates: number[] = []
+  const signatures: unknown[] = [
+    ds.kind,
+    ds.first,
+    ds.last,
+    ds.cols,
+    ds.rows,
+    ds.streamLines,
+    ds.pointOffset,
+    ds.paired,
+    ds.axis,
+    ds.presets,
+    c,
+  ]
+  const tick = pace(progress)
+  if (f.kind === 'cloud') {
+    const p = engine.points!
+    signatures.push(await stamp(p))
+    for (const id of f.ids) {
+      const i = (id - (p.pointOffset ?? 0)) * 3
+      coordinates.push(p.xyz[i], p.xyz[i + 1], p.xyz[i + 2])
+    }
+  } else {
+    const lookup = new Map(ds.listed.map(s => [s.number, s]))
+    const channels: Channel[] = []
+    if (ds.defaults.image) channels.push('image')
+    if (ds.defaults.height) channels.push('height')
+    if (ds.paired) channels.push('x')
+    const { top, bottom, left, right } = f.box
+    let found = false
+    for (const [k, channel] of channels.entries()) {
+      const offset = channel === 'image' ? 0 : c.settings.offset
+      for (let line = top; line < bottom; ) {
+        const { frame, row } = sourceAt(ds, line, offset)
+        const stop = Math.min(bottom, line + ds.rows - row)
+        const r = await engine.layer(frame, channel)
+        const file = leaf(lookup.get(frame)?.[channel] ?? '')
+        signatures.push([channel, frame, file, r ? await stamp(r) : null])
+        if (r && f.channel === channel) {
+          found = true
+          if (
+            channel === 'image' &&
+            !ds.cut &&
+            !ds.streamLines &&
+            /\.(?:bmp|png|jpe?g|webp|tiff?|pgm)$/i.test(file)
+          )
+            images.push({
+              file,
+              hash: await stamp(r),
+              frame,
+              cols: ds.cols,
+              rows: ds.rows,
+              box: { left, top: row, right, bottom: row + stop - line },
+            })
+        }
+        line = stop
+        await tick((k + (line - top) / (bottom - top)) / channels.length)
+      }
+    }
+    check(found, '标注范围内缺少此通道的数据')
+  }
+  await tick(1, true)
+  return { digest: await json(signatures), images, coordinates }
+}
+
+export async function verifyNote(engine: Engine, n: Note, progress?: Progress) {
+  const got = await evidence(engine, n, progress)
+  check(
+    got.digest === n.digest &&
+      JSON.stringify(got.images) === JSON.stringify(n.images) &&
+      JSON.stringify(got.coordinates) === JSON.stringify(n.coordinates),
+    '原始内容或标注位置不匹配，已保留当前视图',
+  )
+}

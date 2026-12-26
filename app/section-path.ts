@@ -94,6 +94,10 @@ export class SectionPath {
     this.ws.measure!.refresh()
     this.grid.refresh()
   }
+  load(segment: Segment) {
+    this.change('segment')
+    this.run(segment)
+  }
   draw(a: Location, b: Location, preview: boolean) {
     const column = this.direction === 'column'
     const segment = { a, b: column ? { line: b.line, col: a.col } : b }

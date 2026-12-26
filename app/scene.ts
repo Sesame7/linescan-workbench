@@ -1,5 +1,6 @@
 import { Camera, paintCloud, layout, type Preset } from './camera.ts'
 import { drawSection3D } from './section-path.ts'
+import { pinDots } from './tiles.ts'
 import { renderer } from './renderer.ts'
 import { gesture, clientPoint, type XY } from './view.ts'
 import type { Workspace } from './workspace.ts'
@@ -38,6 +39,7 @@ export class Scene {
   private requestKey = ''
   private cursor?: Probe
   private lastPose?: ReturnType<Camera['pose']>
+  notePoints?: number[]
   rgb: boolean
   mesh = false
   recipe = defaultMesh()
@@ -501,6 +503,7 @@ export class Scene {
         this.ws.process.hasOverlay ||
         section ||
         this.ws.slice?.active ||
+        this.notePoints?.length ||
         this.cursor?.valid
       ) ||
       !this.active ||
@@ -513,6 +516,13 @@ export class Scene {
     else if (this.ws.slice?.active && this.project) this.ws.slice.draw(ctx, this.project, camera, pose)
     else if (section && this.project) drawSection3D(ctx, this.ws, section, this.project, camera, pose)
     else this.ws.process.draw(ctx, camera, pose)
+    if (this.notePoints?.length && !this.preview && this.project) {
+      const points = []
+      const xyz = this.notePoints
+      for (let i = 0; i < xyz.length; i += 3)
+        points.push(camera.projectPoint(this.project(xyz[i], xyz[i + 1], xyz[i + 2]), pose))
+      pinDots(ctx, points)
+    }
     const p = this.cursor
     if (this.ws.grid?.joint && p?.valid && p.value !== undefined && this.project) {
       const q = camera.projectPoint(

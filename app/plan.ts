@@ -1,7 +1,7 @@
 import { check, lineCount, version, type Bounds, type Dataset, type Options } from './model.ts'
 import type { Scale } from './scale.ts'
 import { cloudAxes, checkedScale, checkedSettings, type Settings } from './scale.ts'
-import { dimensions, type Layout } from './raw.ts'
+import { checkedLayout, type Layout } from './raw.ts'
 import { checkCriteria, type Criteria } from './inspection.ts'
 import { checkParameters, type Parameters } from './processing.ts'
 import { checkRule, checkSpec, fieldsFor, type Rule, type SweepSpec } from './series.ts'
@@ -83,11 +83,7 @@ export async function planText(file: File) {
 export function rawLayout(text: string, size: number): Layout {
   const raw = documentOf(text).input.raw
   check(raw && object(raw), '此方案没有 RAW 布局')
-  const { cols, mode, format, little, skip, stride } = raw
-  check(typeof little === 'boolean' && (mode === 'image' || mode === 'height'), 'RAW 布局无效')
-  const q = { cols, mode, format, little, skip, stride }
-  dimensions(size, q)
-  return q
+  return checkedLayout(size, raw)
 }
 function compatible(a: Plan['input'], ds: Dataset) {
   const b = layout(ds)

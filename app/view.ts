@@ -86,6 +86,16 @@ export class Viewport {
     }
     this.constrain()
   }
+  frameArea(b: Bounds, margin = 0.87, padding = 1) {
+    this.line = (b.top + b.bottom) / 2
+    this.col = (b.left + b.right) / 2
+    this.zoomTo(
+      Math.min(
+        this.across / (b.right - b.left + 2 * padding),
+        this.along / (b.bottom - b.top + 2 * padding),
+      ) * margin,
+    )
+  }
   setAxes(scan: boolean, reverse: boolean) {
     const native = this.scale === 1 && this.fitScale > 1
     const ratio = this.scale / this.fitScale

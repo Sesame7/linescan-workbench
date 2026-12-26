@@ -20,6 +20,7 @@ interface Demand {
   priority: number
 }
 export interface Overlays {
+  pins?: Location[]
   path?: import('./transect.ts').Segment
   pending?: import('./transect.ts').Segment
   paint?: (ctx: CanvasRenderingContext2D, view: Viewport, channel: Scalar) => void
@@ -331,6 +332,11 @@ function drawOverlay(ctx: CanvasRenderingContext2D, v: Viewport, o: Overlays, ch
     lineAt(selected.start, '#ffba50', 1.5)
     if (selected.end - selected.start > 1) lineAt(selected.end - 1, '#ffba50', 1.5)
   }
+  if (o.pins)
+    pinDots(
+      ctx,
+      o.pins.map(p => v.to(p.line + 0.5, p.col + 0.5)),
+    )
   if (o.cursor) {
     lineAt(o.cursor.line, '#ffffff90', 1, true)
     const p = v.to(o.cursor.line + 0.5, o.cursor.col + 0.5)
@@ -432,4 +438,18 @@ export function readableRange(view: Viewport, channel: Scalar, opts: Options) {
 export function lineTitle(ds: Viewport['ds'], line: number, offset: number) {
   const loc = recordAt(ds, line, offset)
   return ds.frames > 1 ? '帧 ' + loc.frame + '  ·  行 ' + loc.row : '行 ' + loc.row
+}
+
+export function pinDots(ctx: CanvasRenderingContext2D, points: { x: number; y: number }[]) {
+  ctx.save()
+  ctx.fillStyle = '#ffbf4e'
+  ctx.strokeStyle = '#243540'
+  ctx.lineWidth = 1.7
+  for (const { x, y } of points) {
+    ctx.beginPath()
+    ctx.arc(x, y, 5, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+  }
+  ctx.restore()
 }

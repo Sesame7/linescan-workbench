@@ -112,11 +112,8 @@ export class Measure {
     this.showPeaks = true
     this.rule = spec.rule
     this.channel = spec.channel
-    const v = this.grid.view,
-      b = spec.box
-    v.line = (b.top + b.bottom) / 2
-    v.col = (b.left + b.right) / 2
-    v.zoomTo(Math.min(v.across / (b.right - b.left + 2), v.along / (b.bottom - b.top + 2)) * 0.87)
+    const b = spec.box
+    this.grid.view.frameArea(b)
     this.controls()
     this.box(b, false)
   }

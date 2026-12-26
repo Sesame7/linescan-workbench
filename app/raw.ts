@@ -11,6 +11,14 @@ export interface Layout {
   stride: number
   mode: Scalar
 }
+export function checkedLayout(size: number, raw: Layout) {
+  check(raw && typeof raw === 'object', '缺少 RAW 布局')
+  const { cols, mode, format, little, skip, stride } = raw
+  check(typeof little === 'boolean' && (mode === 'image' || mode === 'height'), 'RAW 布局无效')
+  const q = { cols, mode, format, little, skip, stride }
+  dimensions(size, q)
+  return q
+}
 export function dimensions(size: number, layout: Layout) {
   const { cols, format, skip, stride } = layout
   check(['u1', 'u2', 'u4', 'i2', 'f4', 'f8'].includes(format), '请选择数值类型')

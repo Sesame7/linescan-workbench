@@ -227,6 +227,7 @@ export function inputPoint(c: Pick<Cloud, 'sourceIds' | 'pointOffset'>, index: n
   return (c.pointOffset ?? 0) + (c.sourceIds?.[index] ?? index)
 }
 export interface Methods {
+  evidence: { args: import('./notes.ts').Context; result: import('./notes.ts').Evidence }
   slice: { args: import('./slice.ts').SliceJob; result: import('./slice.ts').Slice }
   transect: { args: import('./transect.ts').TransectJob; result: Section }
   originals: { args: Record<string, never>; result: Blob }
@@ -267,6 +268,7 @@ export interface Methods {
       full?: boolean
       raw?: import('./raw.ts').Layout
       interpret?: Scalar
+      verifyNote?: import('./notes.ts').Note
     }
     result: Dataset
   }

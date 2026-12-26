@@ -1,4 +1,5 @@
 import { Engine, type Signatures } from './data.ts'
+import { evidence, verifyNote } from './evidence.ts'
 import { makeCloud } from './cloud.ts'
 import { extract } from './extract.ts'
 import { originals } from './ply-output.ts'
@@ -36,6 +37,8 @@ async function handle(req: RequestMessage) {
     self.postMessage({ id, progress: [done, total] })
   }
   switch (req.kind) {
+    case 'evidence':
+      return send(await evidence(engine, req.args, progress))
     case 'slice': {
       check(engine.points, '剖切需要独立三维文件')
       const s = await slice(engine.points, req.args, progress)
@@ -94,6 +97,7 @@ async function handle(req: RequestMessage) {
       )
     case 'open': {
       const next = await engine.select(req.args)
+      if (req.args.verifyNote) await verifyNote(next, req.args.verifyNote, progress)
       if (canceled.has(id)) return
       // Keep the previous source until the UI acknowledges this exact, uncanceled selection.
       prepared.set(id, next)

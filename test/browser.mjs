@@ -16,6 +16,7 @@ import { exerciseBatch } from './batch-browser.mjs'
 import { exerciseCommission } from './commission-browser.mjs'
 import { exercisePatterns } from './pattern-browser.mjs'
 import { exerciseMesh } from './mesh-browser.mjs'
+import { exerciseNotes } from './notes-browser.mjs'
 import { exerciseProcessing, csvRows } from './process-browser.mjs'
 
 const work = resolve('work/browser')
@@ -445,6 +446,7 @@ try {
   })
   await exercisePatterns(page, { click, open, waitText, visible, save, size, photograph })
   await exerciseMesh(page, { click, open, waitText, visible, content, save, size, photograph })
+  await exerciseNotes(page, { click, open, visible, waitText, save, size, info, settle, photograph })
   if (process.argv.includes('--sample')) {
     page.setDefaultTimeout(45000)
     const waitImage = async (full = false) => {

@@ -181,11 +181,7 @@ export class Workspace {
     this.setMode('cloud', false, this.mode === 'cloud' && !!this.scene?.mesh, true)
     const view = grid.view
     if (area) {
-      view.line = (area.top + area.bottom) / 2
-      view.col = (area.left + area.right) / 2
-      view.zoomTo(
-        Math.min(view.along / (area.bottom - area.top), view.across / (area.right - area.left)) * 0.9,
-      )
+      view.frameArea(area, 0.9, 0)
       if (!measure.path.segment) grid.select(Math.floor((area.top + area.bottom) / 2))
     } else if (!measure.path.segment) {
       const line = target?.line ?? grid.overlays.line ?? Math.floor(view.line)

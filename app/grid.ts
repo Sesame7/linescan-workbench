@@ -238,6 +238,7 @@ export class GridView {
     this.refresh()
   }
   select(line: number) {
+    this.overlays.pins = undefined
     const next = clamp(Math.round(line), 0, this.view.lines - 1)
     this.overlays.line = next
     this.handlers.section(next)
@@ -368,6 +369,7 @@ export class GridView {
               drawing = true
               this.handlers.drawing()
             }
+            this.overlays.pins = undefined
             this.overlays.box = boxFrom(this.origin, at)
             this.overlays.indications = undefined
             this.overlays.ranges = undefined
@@ -382,6 +384,7 @@ export class GridView {
           if (this.dragging === 'path' && this.origin) {
             this.handlers.path(this.origin, moved ? this.view.pixel(pt, true)! : this.origin, false)
           } else if (this.dragging === 'box' && this.origin && moved) {
+            this.overlays.pins = undefined
             this.overlays.box = boxFrom(this.origin, this.view.pixel(pt, true)!)
             this.handlers.region(this.overlays.box)
             this.refresh()

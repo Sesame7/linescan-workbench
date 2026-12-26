@@ -8,6 +8,8 @@ import { readPlan } from './plan.ts'
 import { recipeText as planText, firstLayout as rawLayout, isSuite, type Item } from './suite.ts'
 import { previewPlan, savePlan, applyPlan } from './plan-ui.ts'
 import { openBatch } from './batch-ui.ts'
+import { openNotes } from './notes-ui.ts'
+import { readNotes } from './notes.ts'
 
 type Choice = Methods['open']['args']
 let current: Workspace | undefined
@@ -67,7 +69,7 @@ async function choose(
     if (current.client !== client) current.client.close()
   }
   title(ds, index.groups.length)
-  current = new Workspace(client, index, ds, args, a => void change(a))
+  current = new Workspace(client, index, ds, { ...args, verifyNote: undefined }, a => void change(a))
   if (plan !== undefined) {
     try {
       loadRecipe(current, plan)
@@ -118,7 +120,20 @@ async function open(source: Input[] | 'demo' | 'reference' | 'gauge' | 'strip' |
         : Array.isArray(source)
           ? source
           : await readDrop(source as DataTransfer, token.signal)
+    const notes = items.filter(i => /\.lsw-notes\.json$/i.test(i.path) && i.path === i.file.name)
+    if (notes.length > 1) throw Error('每次只能载入一份标注文件')
+    const notebook = notes.length ? await readNotes(notes[0].file) : undefined
+    if (token.signal.aborted) return
+    if (notebook) {
+      items = items.filter(i => i !== notes[0])
+      if (!items.length) {
+        if (!current) throw Error('请先打开标注对应的数据')
+        openNotes(current, change, notebook)
+        return
+      }
+    }
     const plans = items.filter(i => /\.lsw\.json$/i.test(i.path) && i.path === i.file.name)
+    if (notebook && plans.length) throw Error('请分开载入标注和检测方案')
     let plan: string | undefined
     if (plans.length > 1) throw new Error('每次只能载入一个检测方案')
     if (plans.length === 1 || (items.length === 1 && /\.json$/i.test(items[0].file.name))) {
@@ -140,6 +155,7 @@ async function open(source: Input[] | 'demo' | 'reference' | 'gauge' | 'strip' |
         q('#loading span').textContent = '读取数据 · ' + (group.id + 1) + ' / ' + index.groups.length
       try {
         await choose(client, index, { id: group.id }, token, plan)
+        if (current && notebook && !token.signal.aborted) openNotes(current, change, notebook)
         if (firstError && !token.signal.aborted) toast('已跳过无法读取的文件，可在数据列表中重试')
         return
       } catch (error) {
@@ -215,6 +231,9 @@ $('saveNative').onclick = async () => {
 $('batchOpen').onclick = () => {
   if (current) openBatch(current, follow)
 }
+$('notesOpen').onclick = () => {
+  if (current) openNotes(current, change)
+}
 $('savePlan').onclick = () => {
   if (current) savePlan(current)
 }
@@ -275,6 +294,7 @@ document.addEventListener('keydown', e => {
     e.ctrlKey ||
     e.altKey ||
     e.target instanceof HTMLInputElement ||
+    e.target instanceof HTMLTextAreaElement ||
     e.target instanceof HTMLSelectElement
   )
     return
@@ -284,7 +304,10 @@ document.addEventListener('keydown', e => {
     return
   }
   if (!current) return
-  if (key === 'a') {
+  if (key === 'n') {
+    e.preventDefault()
+    $('notesOpen').click()
+  } else if (key === 'a') {
     e.preventDefault()
     $('batchOpen').click()
   } else if (key === '[' || key === ']') {
