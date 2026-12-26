@@ -19,6 +19,7 @@ export type TextMode = 'auto' | 'matrix' | 'xz' | 'xyz'
 export type Kind = 'sequence' | 'image' | 'height' | 'points' | 'table' | 'profile'
 export const rejection = { absent: 1, invalid: 2, x: 4, missing: 8, range: 16 } as const
 export interface Raster {
+  flat?: { raw: Float64Array; rawFlags: Uint8Array; bias: Float64Array; gain: Float64Array }
   clockUs?: boolean
   transect?: import('./transect.ts').SavedPath
   /** Vendor Profile CSV keeps a camera counter and a raw clock without guessing its units. */
@@ -116,6 +117,8 @@ export interface Options extends Limits {
   height?: Stretch
 }
 export interface Dataset extends Group {
+  imageWhite?: number
+  linearGray?: boolean
   pointOffset?: number
   pathScale?: import('./scale.ts').Scale
   cut?: import('./cut.ts').Cut
@@ -166,6 +169,7 @@ export interface Bounds {
   bottom: number
 }
 export interface Probe extends Location {
+  rawImage?: number
   sensor?: { counter?: number; clock?: number; encoder?: number }
   frame: number
   row: number
@@ -236,6 +240,7 @@ export function inputPoint(c: Pick<Cloud, 'sourceIds' | 'pointOffset'>, index: n
   return (c.pointOffset ?? 0) + (c.sourceIds?.[index] ?? index)
 }
 export interface Methods {
+  flat: { args: import('./flat-field.ts').FlatJob; result: import('./flat-field.ts').FlatPreview }
   masks: { args: { all: boolean }; result: import('./masks.ts').Masks }
   evidence: { args: import('./notes.ts').Context; result: import('./notes.ts').Evidence }
   slice: { args: import('./slice.ts').SliceJob; result: import('./slice.ts').Slice }

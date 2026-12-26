@@ -1,8 +1,11 @@
 import { spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
-import { mkdir, readFile, mkdtemp } from 'node:fs/promises'
+import { mkdir, readFile, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { unzipSync } from 'fflate'
+import { unzipSync, zipSync } from 'fflate'
+import { input, open } from './helpers.mjs'
+import { flatSample } from '../scripts/flat-sample.mjs'
+import { inspectFlat } from '../app/flat-field.ts'
 
 await mkdir('work', { recursive: true })
 const tmp = await mkdtemp('work/inspect-')
@@ -91,6 +94,29 @@ assert.deepEqual(
 )
 assert.equal(result.groups[0].items[0].mean, 6)
 assert.equal(result.groups[0].items[2].over, 40)
+const shots = flatSample()
+const { engine } = await open(Object.entries(shots).map(([k, v]) => input(k, v)))
+const flat = await inspectFlat(engine, {
+  spec: { light: { id: 3, start: 0 }, dark: { id: 1, start: 0 }, minimum: 20, saturation: null },
+  box: { left: 0, right: 1024, top: 0, bottom: 256 },
+})
+const profile = join(tmp, 'flat.lsw-flat.json'),
+  images = join(tmp, 'flat.zip'),
+  calibrated = join(tmp, 'calibrated')
+await writeFile(profile, JSON.stringify(flat.profile.file))
+await writeFile(images, zipSync(shots))
+const params = ['--flat', profile, '--group', '1', '--group', '3', images]
+run([...params, '--out', calibrated])
+run([...params, '--out', calibrated], 1)
+run([...params, '--out', join(tmp, 'bad'), '--strict'], 1)
+const blocks = await readFile(join(calibrated, 'blocks.csv'), 'utf8')
+assert.equal(blocks.trim().split(/\r?\n/).length, 3)
+assert.match(blocks, /g0003-part00001.npz/)
+const npz = await readFile(join(calibrated, 'g0001-part00001.npz'))
+const parts = await open([input('part.npz', npz)])
+const center = await parts.engine.probe({ line: 128, col: 535 }, parts.ds.defaults)
+assert.equal(center.image[0], flat.data[128 * 1024 + 535])
+assert.ok(Number.isFinite(center.rawImage))
 console.log(
-  'Standalone Node CLI, strict exits, legacy plan, frame mode, simulator and historical reports OK',
+  'Standalone Node CLI, strict exits, legacy plan, frame mode, simulator, flat-field correction and historical reports OK',
 )

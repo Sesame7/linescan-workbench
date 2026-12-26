@@ -8,6 +8,7 @@ export const cutName = 'linescan_workbench_v1.npy'
 export const cutLimit = 160 * 1024 * 1024
 export const clocks = ['clock', 'counter', 'encoder'] as const
 export interface Cut {
+  flat?: { target: number; saturation: number | null }
   box: Bounds
   first: number
   rows: number
@@ -55,7 +56,8 @@ export async function cutEntry(name: string, path: string, files: Source[]): Pro
   } catch {
     throw new Error(issue)
   }
-  check(data?.schema === 'linescan-workbench/cut-1' && data.box, issue)
+  const flat = data?.schema === 'linescan-workbench/cut-2'
+  check((flat || data?.schema === 'linescan-workbench/cut-1') && data.box, issue)
   check(data.clockUs === undefined || data.clockUs === true, issue)
   const microseconds = data.clockUs === true
   const {
@@ -90,10 +92,22 @@ export async function cutEntry(name: string, path: string, files: Source[]): Pro
     height = member('height'),
     x = member('x')
   const axis = member('x_axis')
+  if (flat)
+    check(
+      image &&
+        data.flat &&
+        Number.isFinite(data.flat.target) &&
+        data.flat.target > 0 &&
+        (data.flat.saturation === null ||
+          (Number.isFinite(data.flat.saturation) && data.flat.saturation > 0)) &&
+        !inverted,
+      issue,
+    )
   check((image || height) && (!x || height) && (!axis || (!x && height)), issue)
   const settings = checkedSettings(data.settings, { defaults: { image, height } })
   check(!settings.offset, issue)
   const cut: Cut = {
+    ...(flat && { flat: { target: data.flat.target, saturation: data.flat.saturation } }),
     first,
     rows,
     lag,
@@ -130,6 +144,52 @@ export async function cutEntry(name: string, path: string, files: Source[]): Pro
         r.format =
           'NPZ · ' + (ch === 'height' ? 'Z' : ch === 'x' ? 'X' : r.channels >= 3 ? 'RGB' : '图像')
         if (ch === 'image') Object.assign(r, { inverted, alphaMax, white })
+        if (flat && ch === 'image') {
+          check(r.channels === 1, issue)
+          const read = async (key: string, rows = 1) => {
+            const a = member(key)
+            check(a && a.size <= w * rows * 8 + 512, issue)
+            const part = npy(await a.read())
+            check(part.width === w && part.height === rows && part.channels === 1, issue)
+            return part.data
+          }
+          const raw = await read('image_raw', h),
+            rawFlags = await read('image_raw_flags', h)
+          const bias = await read('flat_bias'),
+            gain = await read('flat_gain')
+          check(
+            raw instanceof Float64Array &&
+              rawFlags instanceof Uint8Array &&
+              bias instanceof Float64Array &&
+              gain instanceof Float64Array,
+            issue,
+          )
+          const limit = cut.flat?.saturation ?? Infinity
+          const mismatch = '平场灰度、原图或系数不一致'
+          for (let x = 0; x < w; x++)
+            check(
+              Number.isNaN(gain[x])
+                ? Number.isNaN(bias[x]) || Number.isFinite(bias[x])
+                : Number.isFinite(gain[x]) && gain[x] > 0 && Number.isFinite(bias[x]),
+              mismatch,
+            )
+          for (let k = 0; k < raw.length; k++) {
+            const x = k % w,
+              flag = rawFlags[k],
+              v = raw[k]
+            check(
+              flag === rejection.absent ||
+                flag === rejection.invalid ||
+                (flag === 0 && Number.isFinite(v)),
+              mismatch,
+            )
+            const result = !flag && v < limit ? (v - bias[x]) * gain[x] : NaN
+            if (Number.isFinite(result)) check(m.data[k] === 0 && r.data[k] === result, mismatch)
+            else check(m.data[k] === (flag || rejection.invalid) && Number.isNaN(r.data[k]), mismatch)
+          }
+          r.flat = { raw, rawFlags, bias, gain }
+          r.format = 'NPZ · 平场灰度'
+        }
         const mask = ch === 'x' ? rejection.x | rejection.absent : rejection.invalid | rejection.absent
         // Missing sentinel and display range are user choices, never bake them into the native mask.
         r.mask = Uint8Array.from(m.data, b => Number(!(b & mask)))

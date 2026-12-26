@@ -1,4 +1,4 @@
-import { readSection, type Engine } from './data.ts'
+import { readSection, whiteOf, type Engine } from './data.ts'
 import {
   check,
   lineCount,
@@ -61,7 +61,14 @@ export async function readWindow(
   box: Bounds,
   channel: Scalar,
   settings: Options,
-  options: { limit: number; coordinates?: boolean; tick?: Pace; from?: number; to?: number },
+  options: {
+    limit: number
+    coordinates?: boolean
+    mono?: boolean
+    tick?: Pace
+    from?: number
+    to?: number
+  },
 ): Promise<WindowData> {
   const ds = engine.active
   check((channel === 'height' || channel === 'image') && ds.defaults[channel], '缺少所需通道')
@@ -87,6 +94,14 @@ export async function readWindow(
     const { frame, row } = sourceAt(ds, line, depth ? settings.offset : 0)
     const stop = Math.min(bottom, line + rowsForFrame(ds, frame) - row)
     const r = await engine.layer(frame, channel)
+    if (r && options.mono)
+      check(
+        r.channels === 1 &&
+          !r.inverted &&
+          r.format === ds.defaults.image?.type &&
+          whiteOf(r) === ds.imageWhite,
+        '平场要求单通道、正向光度且编码一致',
+      )
     const coord = depth && ds.paired ? await engine.layer(frame, 'x') : undefined
     if (!r || (depth && ((ds.paired && !coord) || (ds.axis && !r.axis)))) {
       missingLines += stop - line

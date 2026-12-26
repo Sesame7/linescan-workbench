@@ -1,4 +1,4 @@
-import { channelAt, validAt, type Engine } from './data.ts'
+import { channelAt, validAt, whiteOf, type Engine } from './data.ts'
 import { crc32 } from './zip.ts'
 import {
   check,
@@ -199,8 +199,7 @@ class Findings {
 }
 function whiteLevel(r: Raster, user: number | null) {
   if (user != null) return user
-  if (r.white) return r.white
-  return r.data instanceof Uint8Array || r.data instanceof Uint8ClampedArray ? 255 : undefined
+  return whiteOf(r)
 }
 interface Previous {
   raster: Raster

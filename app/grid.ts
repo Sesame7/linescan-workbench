@@ -274,6 +274,7 @@ export class GridView {
       })
       if (revision !== this.hoverRevision || !this.running) return
       const ds = this.ds
+      const adjusted = this.overlays.corrected?.(at)
       const items = [
         ds.frames > 1 ? pair('帧', p.frame) : undefined,
         p.sensor?.counter !== undefined
@@ -283,13 +284,21 @@ export class GridView {
         pair('列', p.col),
         p.image
           ? pair(
-              p.image.length > 2 ? 'RGB' : '灰度',
+              p.image.length > 2
+                ? 'RGB'
+                : ds.cut?.flat
+                  ? '校正'
+                  : adjusted !== undefined
+                    ? '原灰度'
+                    : '灰度',
               p.image
                 .slice(0, 3)
                 .map(n => fmt(n))
                 .join(' '),
             )
           : undefined,
+        p.rawImage !== undefined ? pair('原灰度', fmt(p.rawImage)) : undefined,
+        adjusted !== undefined ? pair('校正', fmt(adjusted)) : undefined,
         p.value !== undefined && this.settings.offset !== 0
           ? pair('R 帧/行', p.depthFrame + '/' + p.depthRow)
           : undefined,

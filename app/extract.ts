@@ -1,4 +1,4 @@
-import { rejectionAt, type Engine } from './data.ts'
+import { rejectionAt, whiteOf, type Engine } from './data.ts'
 import { checkedBox, pace, type Progress } from './window.ts'
 import { checkedScale, checkedSettings, type Scale } from './scale.ts'
 import {
@@ -14,8 +14,10 @@ import {
 import { clocks, cutLimit, cutName, original, sourceMap } from './cut.ts'
 import { pack } from './pack.ts'
 import { asNpy } from './numeric.ts'
+import { flatProfile, flatValue, type FlatFile } from './flat-field.ts'
 
 export interface ExtractJob {
+  flat?: FlatFile
   box: Bounds
   settings: Options
   scale: Scale
@@ -42,9 +44,14 @@ export async function extract(engine: Engine, job: ExtractJob, progress?: Progre
   const scale = checkedScale(job.scale)
   const cfg = checkedSettings(settings, ds)
   const source = sourceMap(ds, box, cfg.offset)
+  const profile = job.flat ? flatProfile(ds, job.flat) : undefined
+  const corrected = profile
+    ? { target: profile.target, saturation: profile.file.saturation }
+    : ds.cut?.flat
   const estimate = (channels: number) =>
     n * ((image ? channels * 8 + 1 : 0) + (height ? 9 : 0) + (measured ? 8 : 0)) +
     (8 * h + w) * 8 +
+    (corrected ? n * 9 + w * 16 : 0) +
     65536
   check(estimate(image?.rgb ? 3 : 1) <= cutLimit, tooLarge)
   const z = height ? floats(n) : undefined,
@@ -52,6 +59,14 @@ export async function extract(engine: Engine, job: ExtractJob, progress?: Progre
   let axis: Float64Array | undefined
   const flags = height ? new Uint8Array(n).fill(rejection.absent) : undefined
   const visible = image ? new Uint8Array(n).fill(rejection.absent) : undefined
+  const flat = corrected
+    ? {
+        raw: floats(n),
+        rawFlags: new Uint8Array(n).fill(rejection.absent),
+        bias: profile?.bias.slice(left, right) ?? floats(w),
+        gain: profile?.gain.slice(left, right) ?? floats(w),
+      }
+    : undefined
   const sensor: NonNullable<Raster['acquisition']> = {}
   let picture: Float64Array | undefined,
     channels = 0,
@@ -71,6 +86,18 @@ export async function extract(engine: Engine, job: ExtractJob, progress?: Progre
       af = a.frame
       gray = await engine.layer(af, 'image')
       if (gray) {
+        if (corrected)
+          check(
+            gray.channels === 1 &&
+              !gray.inverted &&
+              gray.format === ds.defaults.image?.type &&
+              whiteOf(gray) === ds.imageWhite,
+            '平场要求相同的单通道图像格式',
+          )
+        if (gray.flat && flat) {
+          flat.bias.set(gray.flat.bias.subarray(left, right))
+          flat.gain.set(gray.flat.gain.subarray(left, right))
+        }
         if (!picture) {
           channels = gray.channels
           check(estimate(channels) <= cutLimit, tooLarge)
@@ -115,6 +142,15 @@ export async function extract(engine: Engine, job: ExtractJob, progress?: Progre
                 (!Number.isFinite(gray.data[p + 1]) || !Number.isFinite(gray.data[p + 2])))
             ? rejection.invalid
             : 0
+        if (flat) {
+          const idx = dest + j
+          flat.raw[idx] = gray.flat?.raw[k] ?? v
+          flat.rawFlags[idx] = gray.flat?.rawFlags[k] ?? visible[idx]
+          if (profile) {
+            picture[idx] = visible[idx] ? NaN : flatValue(v, left + j, profile)
+            if (!visible[idx] && !Number.isFinite(picture[idx])) visible[idx] = rejection.invalid
+          }
+        }
       }
     }
     if (z && flags) {
@@ -133,13 +169,14 @@ export async function extract(engine: Engine, job: ExtractJob, progress?: Progre
     if ((i & 15) === 15 || w > 32768) await tick(((i + 1) * 0.55) / h)
   }
   const meta = {
-    schema: 'linescan-workbench/cut-1',
+    schema: corrected ? 'linescan-workbench/cut-2' : 'linescan-workbench/cut-1',
+    flat: corrected,
     version,
     ...source,
     settings: { ...cfg, offset: 0 },
     scale,
     inverted,
-    white,
+    white: corrected ? undefined : white,
     alphaMax,
     rejection,
     sourceFormat: ds.format,
@@ -158,6 +195,12 @@ export async function extract(engine: Engine, job: ExtractJob, progress?: Progre
     save('image_flags', visible, [h, w])
   }
   save('height', z, [h, w])
+  if (flat) {
+    save('image_raw', flat.raw, [h, w])
+    save('image_raw_flags', flat.rawFlags, [h, w])
+    save('flat_bias', flat.bias)
+    save('flat_gain', flat.gain)
+  }
   save('height_flags', flags, [h, w])
   save('x', u, [h, w])
   if (ds.axis && !ds.paired) save('x_axis', axis ?? floats(w))

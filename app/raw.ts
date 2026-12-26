@@ -48,7 +48,10 @@ export function rawRaster(bytes: ArrayBuffer, layout: Layout): Raster {
   const { format, skip, little, mode } = layout
   if (isPacked(format)) {
     const decoded = unpackLines(new Uint8Array(bytes), format, cols, rows, skip, step)
-    return mono(decoded, cols, rows, 'RAW · ' + packed[format], mode)
+    return {
+      ...mono(decoded, cols, rows, 'RAW · ' + packed[format], mode),
+      white: 2 ** Number(format.slice(1)) - 1,
+    }
   }
   let src = bytes,
     at = skip

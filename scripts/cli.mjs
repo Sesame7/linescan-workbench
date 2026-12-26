@@ -3,6 +3,7 @@ import { mkdir, readdir, lstat, readFile, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { record } from './record.mjs'
+import { correctFiles } from './flat.mjs'
 import { Engine } from '../app/data.ts'
 import { check, groupLabel, message, version } from '../app/model.ts'
 import {
@@ -22,6 +23,7 @@ import { archive, historyText, reportHTML, summaryCSV, readHistory } from '../ap
 const usage = `LineScan Workbench ${version}
   node LineScan-CLI.mjs --list <file or directory> [...]
   node LineScan-CLI.mjs --plan item.lsw.json --out <new directory> <input> [...]
+  node LineScan-CLI.mjs --flat file.lsw-flat.json --out <new directory> <input> [...]
   node LineScan-CLI.mjs --sample strip --plan strip.lsw.json --out run-01
   node LineScan-CLI.mjs --simulate [--lag 23] --out <new directory>
   node LineScan-CLI.mjs --record --out <new directory>   (stdin, lines-1 JSONL)
@@ -66,15 +68,23 @@ async function sources(paths) {
 }
 async function readSmall(path, limit) {
   const s = await lstat(path)
-  check(s.isFile() && s.size <= limit, '方案或历史文件无效或过大')
+  check(s.isFile() && s.size <= limit, '参数或历史文件无效或过大')
   return readFile(path, 'utf8')
+}
+async function outputDirectory(path) {
+  const dir = resolve(path)
+  await mkdir(dirname(dir), { recursive: true })
+  await mkdir(dir)
+  const save = async (name, body) =>
+    writeFile(join(dir, name), body instanceof Blob ? body.stream() : body, { flag: 'wx' })
+  return { dir, save }
 }
 const options = Object.fromEntries([
   ['simulate', { type: 'boolean' }],
   ['record', { type: 'boolean' }],
   ['rate', { type: 'string' }],
   ['lag', { type: 'string' }],
-  ...['plan', 'sample', 'mode', 'interpret', 'out', 'history'].map(k => [k, { type: 'string' }]),
+  ...['plan', 'flat', 'sample', 'mode', 'interpret', 'out', 'history'].map(k => [k, { type: 'string' }]),
   ...['list', 'help', 'frames', 'full', 'compact', 'strict'].map(k => [k, { type: 'boolean' }]),
   ['group', { type: 'string', multiple: true }],
 ])
@@ -100,16 +110,20 @@ export async function cli({ signatures, alignment, ranges }, args = process.argv
       )
       check(q.lag === undefined || /^[+-]?\d+$/.test(q.lag), '模拟偏移应为整数行')
       const data = await simulate(q.lag === undefined ? 23 : Number(q.lag))
-      const dir = resolve(q.out)
-      await mkdir(dirname(dir), { recursive: true })
-      await mkdir(dir)
-      for (const [name, body] of Object.entries(data))
-        await writeFile(join(dir, name), body, { flag: 'wx' })
+      const { dir, save } = await outputDirectory(q.out)
+      for (const [name, body] of Object.entries(data)) await save(name, body)
       console.log(dir)
       return
     }
     check(q.lag === undefined, '--lag 仅适用于 --simulate')
-    check(q.list || (q.plan && q.out), '请选择方案与新输出目录，使用 --help 查看用法')
+    if (q.flat !== undefined)
+      check(
+        q.flat &&
+          q.out &&
+          Object.keys(q).every(k => ['flat', 'out', 'group', 'mode', 'interpret', 'full'].includes(k)),
+        '平场校正需要系数和新输出目录，仅支持 --group、--mode、--interpret 和 --full',
+      )
+    check(q.list || ((q.flat || q.plan) && q.out), '请选择方案与新输出目录，使用 --help 查看用法')
     check(!q.mode || ['auto', 'matrix', 'xz', 'xyz'].includes(q.mode), '无效的表格格式')
     check(!q.interpret || ['image', 'height'].includes(q.interpret), '无效的通道')
     check(
@@ -132,8 +146,13 @@ export async function cli({ signatures, alignment, ranges }, args = process.argv
     }
     const chosen = new Set((q.group ?? []).map(v => Number(v) - 1))
     for (const n of chosen) check(Number.isInteger(n) && index.groups[n], '组号超出范围')
-    const text = await readSmall(q.plan, 512 * 1024)
     const groups = index.groups.filter(g => !chosen.size || chosen.has(g.id))
+    if (q.flat) {
+      const text = await readSmall(q.flat, 16 * 1024 * 1024)
+      await correctFiles(engine, groups, q, text, await outputDirectory(q.out))
+      return
+    }
+    const text = await readSmall(q.plan, 512 * 1024)
     check(!q.frames || groups.length === 1, '逐帧模式请用 --group 指定一组数据')
     const targets = groups.map(g => {
       const args = { id: g.id, mode: q.mode, interpret: q.interpret, full: !!q.full }
@@ -168,15 +187,7 @@ export async function cli({ signatures, alignment, ranges }, args = process.argv
       q.compact ? 0 : detailBudget,
     )
     const old = q.history ? readHistory(run, await readSmall(q.history, 64 * 1024 * 1024)) : undefined
-    const dir = resolve(q.out)
-    await mkdir(dirname(dir), { recursive: true })
-    await mkdir(dir)
-    const save = async (name, body) =>
-      writeFile(
-        join(dir, name),
-        body instanceof Blob ? new Uint8Array(await body.arrayBuffer()) : body,
-        { flag: 'wx' },
-      )
+    const { dir, save } = await outputDirectory(q.out)
     await save('report.html', reportHTML(run, old))
     await save('summary.csv', summaryCSV(run, old))
     const masks = evaluationCSV(run)

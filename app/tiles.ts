@@ -21,6 +21,7 @@ interface Demand {
   priority: number
 }
 export interface Overlays {
+  corrected?: (p: Location) => number | undefined
   reference?: (ctx: CanvasRenderingContext2D, v: Viewport) => void
   pins?: Location[]
   path?: import('./transect.ts').Segment

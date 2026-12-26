@@ -1,5 +1,6 @@
 import { Engine, type Signatures } from './data.ts'
 import { inspectMasks } from './masks.ts'
+import { inspectFlat } from './flat-field.ts'
 import { evidence, verifyNote } from './evidence.ts'
 import { makeCloud } from './cloud.ts'
 import { extract } from './extract.ts'
@@ -39,6 +40,10 @@ async function handle(req: RequestMessage) {
     self.postMessage({ id, progress: [done, total] })
   }
   switch (req.kind) {
+    case 'flat': {
+      const r = await inspectFlat(engine, req.args, progress)
+      return send(r, [r.data.buffer])
+    }
     case 'masks': {
       const masks = await inspectMasks(engine, req.args.all, progress)
       return send(masks, masks.current ? [masks.current.buffer] : [])

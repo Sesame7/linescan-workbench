@@ -517,8 +517,25 @@
   margin: 0;
 }
 #syncTabs {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   border-top: 0;
   padding-bottom: 0;
+}
+#flatBand summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--muted);
+}
+#flatBand[open] summary {
+  margin-bottom: 10px;
+}
+#flatSave,
+#flatLoad {
+  background: #e6f5f0;
+  color: var(--accent);
+  font-size: 13px;
 }
 #tName {
   display: block;

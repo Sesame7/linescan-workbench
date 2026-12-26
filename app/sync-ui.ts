@@ -15,6 +15,8 @@ import { bindBox, boxFields, numeric } from './box-fields.ts'
 import { outline } from './overlay.ts'
 import type { Workspace } from './workspace.ts'
 import { TimingView } from './timing-ui.ts'
+import { FlatView } from './flat-ui.ts'
+import { supportsFlat } from './flat-field.ts'
 import type { TimingSpec } from './timing.ts'
 import type { PlanAction } from './plan.ts'
 
@@ -23,6 +25,7 @@ export class SyncPanel {
   active = false
   private ws: Workspace
   private timing: TimingView
+  private flat: FlatView
   private task?: AbortController
   private roi?: ReturnType<typeof bindBox>
   private draft?: AlignmentSpec
@@ -33,10 +36,22 @@ export class SyncPanel {
   constructor(ws: Workspace) {
     this.ws = ws
     this.timing = new TimingView(ws)
+    this.flat = new FlatView(ws)
+    $('syncFlat').addEventListener(
+      'click',
+      () => {
+        if (!this.flat.active && supportsFlat(ws.ds)) {
+          const box = this.roi?.read()
+          this.show('flat')
+          this.flat.open(box)
+        }
+      },
+      { signal: ws.signal },
+    )
     $('syncLag').addEventListener(
       'click',
       () => {
-        if (this.timing.active) this.open()
+        if (this.timing.active || this.flat.active) this.open()
       },
       { signal: ws.signal },
     )
@@ -52,6 +67,7 @@ export class SyncPanel {
       'click',
       () => {
         if (this.timing.active) return this.timing.download()
+        if (this.flat.active) return this.flat.download()
         if (this.result)
           download(alignmentCSV(ws.ds, this.result, ws.settings), ws.baseName + '-alignment.csv')
       },
@@ -73,6 +89,7 @@ export class SyncPanel {
     )
   }
   get canSave() {
+    if (this.flat.active) return false
     return this.timing.active ? this.timing.canSave : this.active && !this.task
   }
   action(): PlanAction {
@@ -80,6 +97,7 @@ export class SyncPanel {
     return { kind: 'alignment', spec: this.selection() }
   }
   get caption() {
+    if (this.flat.active) return this.flat.caption
     if (this.timing.active) return this.timing.caption
     const r = this.result
     if (!r || !this.active) return
@@ -110,6 +128,7 @@ export class SyncPanel {
   close() {
     if (!this.active) return
     this.timing.close()
+    this.flat.close()
     if (this.roi)
       try {
         this.draft = this.selection()
@@ -121,12 +140,13 @@ export class SyncPanel {
     $('workspace').classList.remove('sweeping')
   }
   escape() {
-    if (this.timing.cancel()) return
+    if (this.timing.cancel() || this.flat.cancel()) return
     if (this.task) this.edit(this.draft!)
     else this.close()
   }
   refresh() {
     if (!this.active || this.timing.active) return
+    if (this.flat.active) return this.flat.refresh()
     if (this.key() !== this.signature) {
       this.signature = this.key()
       if (!this.roi) {
@@ -136,12 +156,13 @@ export class SyncPanel {
     } else if (this.result) this.report(this.result)
     else if (this.roi) input('cOffset').value = String(this.ws.settings.offset)
   }
-  private show(timing: boolean) {
+  private show(tab: 'time' | 'lag' | 'flat') {
     closeMenu()
     closeDrawer()
     const ws = this.ws
     ws.review.close()
-    if (!timing) ws.setMode('compare')
+    if (tab === 'lag') ws.setMode('compare')
+    else if (tab === 'flat' && ws.mode !== 'compare') ws.setMode('image')
     else if (ws.mode === 'cloud' || ws.mode === 'passes')
       ws.setMode(this.paired ? 'compare' : ws.settings.image ? 'image' : 'height')
     ws.measure!.show('none')
@@ -149,13 +170,16 @@ export class SyncPanel {
     this.signature = this.key()
     $('workspace').classList.add('sweeping')
     $('sync').hidden = false
-    $('syncTabs').hidden = !this.paired
-    pressed($('syncLag'), !timing)
-    pressed($('syncTime'), timing)
+    $('syncLag').hidden = !this.paired
+    $('syncFlat').hidden = !supportsFlat(ws.ds)
+    $('syncTabs').hidden = !this.paired && $('syncFlat').hidden
+    pressed($('syncLag'), tab === 'lag')
+    pressed($('syncTime'), tab === 'time')
+    pressed($('syncFlat'), tab === 'flat')
   }
   openTiming(spec?: TimingSpec, run = false, locate?: number) {
     if (!this.available) return
-    this.show(true)
+    this.show('time')
     this.timing.open(spec, run, locate)
   }
   open(spec?: AlignmentSpec, run = false, locate?: number) {
@@ -171,11 +195,12 @@ export class SyncPanel {
         spec.windows = Math.min(spec.windows, Math.max(1, Math.floor((box.bottom - box.top) / 1600)))
       }
     }
-    this.show(false)
+    this.show('lag')
     this.edit(spec)
     if (run) void this.run(locate)
   }
   box(b: Bounds) {
+    if (this.flat.active) return this.flat.box(b)
     this.roi?.set(b)
   }
   selection() {

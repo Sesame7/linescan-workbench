@@ -46,6 +46,11 @@ import { tiffPages } from './tiff-pages.ts'
 import { RAW, previewRaw, rawRaster, streamSlots, type Layout } from './raw.ts'
 
 export type Signatures = Record<string, [string, string]>
+export function whiteOf(r: Raster) {
+  return (
+    r.white ?? (r.data instanceof Uint8Array || r.data instanceof Uint8ClampedArray ? 255 : undefined)
+  )
+}
 async function decode(file: RecordFile, mode: TextMode, raw?: Layout): Promise<Decoded> {
   if (file.unpack) return file.unpack()
   const suffix = ext(file.path)
@@ -230,6 +235,12 @@ export class Engine {
           (result.axis?.byteLength || 0) +
           (result.mask?.byteLength ?? 0) +
           (result.absent?.byteLength ?? 0) +
+          (result.flat
+            ? result.flat.raw.byteLength +
+              result.flat.rawFlags.byteLength +
+              result.flat.bias.byteLength +
+              result.flat.gain.byteLength
+            : 0) +
           (result.transect ? result.width * 24 : 0) +
           Object.values(result.acquisition ?? {}).reduce((n, a) => n + (a?.byteLength ?? 0), 0),
       )
@@ -495,6 +506,7 @@ export class Engine {
       return describe(row ?? s)
     })
     const canReinterpret =
+      !entry.cut?.flat &&
       !recording &&
       !entry.cut &&
       parsed.channels === 1 &&
@@ -520,6 +532,8 @@ export class Engine {
       other,
       otherId,
       otherHeight,
+      linearGray: hasImage && parsed.channels === 1 && !parsed.inverted,
+      imageWhite: hasImage ? whiteOf(parsed) : undefined,
       format: parsed.format,
       embedded:
         parsed.acquisition && (parsed.acquisition.clock || parsed.acquisition.encoder)
@@ -633,6 +647,7 @@ export class Engine {
         : undefined,
       other,
       image: a ? rawPixel(a, row * ds.cols + col) : undefined,
+      rawImage: a?.flat?.raw[row * ds.cols + col],
       value: r ? channelAt(r, k) : undefined,
       x: x ? channelAt(x, k) : r?.axis?.[col],
       valid: r ? validAt(r, x, k, options, ds) : false,

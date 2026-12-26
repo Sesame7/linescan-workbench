@@ -75,6 +75,7 @@ export function dataInfo(ws: Workspace, force = false) {
    ${ds.kind === 'points' ? data('有效点', comma(ds.totalPoints!)) : data(ds.frames > 1 && !ds.streamLines ? '每帧' : '尺寸', comma(ds.cols) + ' × ' + comma(ds.streamLines ?? ds.rows))}
    ${ds.frames > 1 && !ds.streamLines ? data('帧号', ds.first + ' – ' + ds.last) : ''}
    ${ds.tiffPages && ds.tiffPages > 1 ? data('TIFF 页数', comma(ds.tiffPages)) : ''}
+   ${ds.cut?.flat ? data('平场目标响应', fmt(ds.cut.flat.target)) : ''}
    ${data('文件', ds.files + ' 个 · ' + bytes(ds.size))}
    ${ds.faces ? data('三角形', comma(ds.faces)) : ''}
    ${
