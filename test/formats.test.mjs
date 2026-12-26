@@ -161,7 +161,7 @@ test('XYZ header may reorder fields, invalid coordinates do not become zero', ()
   const pts = textData('2\n0 1 2 400 4 5 6\n7 8 9 50 1 2 3', 'pts')
   assert.deepEqual([...pts.rgb], [4, 5, 6, 1, 2, 3])
 })
-test('ASCII PLY handles custom scalars and ignores faces', () => {
+test('ASCII PLY handles custom scalars and skips degenerate faces', () => {
   const points = ply(
     asText(
       'ply\nformat ascii 1.0\nelement vertex 2\nproperty float z\nproperty uchar v\nproperty float y\nproperty float x\nelement face 1\nproperty list uchar int vertex_indices\nend_header\n30 0 20 10\n60 0 50 40\n3 0 1 0\n',
@@ -210,7 +210,7 @@ test('PCD LZF planar fields are re-interleaved', () => {
   assert.deepEqual([...pcd(data.buffer).xyz], [1, 2, 3, 4, 5, 6])
   assert.throws(() => pcd(data.buffer.slice(0, -2)))
 })
-test('OBJ retains vertices only', () => {
+test('OBJ retains vertices when the face is degenerate', () => {
   const model = textData('v 0 0 0\nv 1 5 2\nvt 0 0\nf 1 2 1\n', 'obj')
   assert.deepEqual([...model.xyz], [0, 0, 0, 1, 5, 2])
 })

@@ -3,6 +3,8 @@ import {
   clamp,
   quantiles,
   rangeOK,
+  measuredZ,
+  rejection,
   sourceAt,
   type Bounds,
   type Cloud,
@@ -10,17 +12,20 @@ import {
   type Points,
   type Raster,
 } from './model.ts'
-import { channelAt, validAt, type Engine } from './data.ts'
+import { channelAt, validAt, rejectionAt, type Engine } from './data.ts'
 import { relief } from './pixels.ts'
 
 const budget = 1_100_000
-function listCloud(p: Points, options: Options): Cloud {
+export const meshCapacity = 2_000_000
+function listCloud(p: Points, options: Options, mesh: boolean): Cloud {
   const values = p.xyz
+  const derived = p.mesh?.edits
+  const height = (i: number) => (!mesh ? measuredZ(p, i) : values[i * 3 + 2])
   const z: number[] = []
   const n = values.length / 3
   let filtered = 0
   for (let i = 0; i < n; i++) {
-    const h = values[i * 3 + 2]
+    const h = height(i)
     if (rangeOK(h, options)) {
       if (filtered % Math.max(1, Math.floor(n / 50000)) === 0) z.push(h)
       filtered++
@@ -28,19 +33,21 @@ function listCloud(p: Points, options: Options): Cloud {
   }
   check(filtered, '没有落在筛选范围内的点')
   const { low, high } = quantiles(z)
-  const sampled = Math.min(filtered, budget)
+  if (mesh) check(p.mesh && filtered <= meshCapacity, '网格超过 200 万顶点，请缩小筛选范围')
+  const sampled = Math.min(filtered, mesh ? meshCapacity : budget)
   const xyz = new Float64Array(sampled * 3)
   const sourceIds = new Uint32Array(sampled)
   const rgb = p.rgb ? new Uint8Array(xyz.length) : undefined
   let j = 0,
     count = 0
   for (let i = 0; i < values.length && j < sampled; i += 3) {
-    if (!rangeOK(values[i + 2], options)) continue
+    const z = height(i / 3)
+    if (!rangeOK(z, options)) continue
     if (count++ < Math.floor((j * filtered) / sampled)) continue
     sourceIds[j] = i / 3
     xyz[j * 3] = values[i]
     xyz[j * 3 + 1] = values[i + 1]
-    xyz[j * 3 + 2] = values[i + 2]
+    xyz[j * 3 + 2] = z
     if (rgb && p.rgb) {
       rgb[j * 3] = p.rgb[i]
       rgb[j * 3 + 1] = p.rgb[i + 1]
@@ -48,7 +55,7 @@ function listCloud(p: Points, options: Options): Cloud {
     }
     j++
   }
-  return {
+  const result: Cloud = {
     xyz,
     rgb,
     sourceIds,
@@ -58,6 +65,37 @@ function listCloud(p: Points, options: Options): Cloud {
     low,
     high,
   }
+  if (mesh && p.mesh) {
+    // Filtering may remove vertices. Reject their incident faces without reconnecting across the gap.
+    const map = new Uint32Array(n)
+    for (let j = 0; j < sampled; j++) map[sourceIds[j]] = j + 1
+    const src = p.mesh.faces
+    const faces = new Uint32Array(src.length)
+    let used = 0
+    for (let k = 0; k < src.length; k += 3) {
+      const a = map[src[k]],
+        b = map[src[k + 1]],
+        c = map[src[k + 2]]
+      if (a && b && c) {
+        faces[used++] = a - 1
+        faces[used++] = b - 1
+        faces[used++] = c - 1
+      }
+    }
+    check(used, '筛选后没有完整的三角形')
+    result.mesh = { faces: faces.subarray(0, used) }
+    if (derived) {
+      const codes = Uint8Array.from(sourceIds, i => derived.codes[i])
+      const raw = Float64Array.from(sourceIds, i => derived.raw[i])
+      let smoothed = 0,
+        filled = 0
+      for (const v of codes)
+        if (v === 1) smoothed++
+        else if (v === 2) filled++
+      result.mesh.edits = { codes, raw, smoothed, filled }
+    }
+  }
+  return result
 }
 /** Bounds are in acquisition order, with half-open line and column intervals. */
 export async function makeCloud(
@@ -65,8 +103,9 @@ export async function makeCloud(
   area: Bounds,
   settings: Options,
   progress: (done: number, total: number) => void = () => {},
+  grid?: Int32Array,
 ): Promise<Cloud> {
-  if (engine.points) return listCloud(engine.points, settings)
+  if (engine.points) return listCloud(engine.points, settings, !!grid)
   const ds = engine.active,
     w = ds.cols,
     h = ds.rows
@@ -75,13 +114,17 @@ export async function makeCloud(
   const span = (right - left) * (bottom - top)
   check(settings.height && span > 0 && left >= 0 && right <= w, '当前区域没有高度信息')
   const { low, high } = settings.height
-  const step = Math.max(
-    1,
-    Math.ceil(Math.sqrt(span / budget)),
-    Math.ceil((bottom - top) / budget),
-    Math.ceil((right - left) / budget),
-  )
-  const size = Math.ceil((right - left) / step) * Math.ceil((bottom - top) / step)
+  const step = grid
+    ? 1
+    : Math.max(
+        1,
+        Math.ceil(Math.sqrt(span / budget)),
+        Math.ceil((bottom - top) / budget),
+        Math.ceil((right - left) / budget),
+      )
+  const size = grid
+    ? Math.min(meshCapacity, span)
+    : Math.ceil((right - left) / step) * Math.ceil((bottom - top) / step)
   const xyz = new Float64Array(size * 3),
     origin = new Uint32Array(size * 2),
     light = new Uint8Array(size)
@@ -123,7 +166,14 @@ export async function makeCloud(
       for (let col = left; col < right; col += step) {
         let j = Math.min(col + (step >> 1), right - 1)
         let k = row * w + j
-        if (!validAt(r, x, k, settings, ds)) {
+        const reason = rejectionAt(r, x, k, settings, ds)
+        if (reason) {
+          if (
+            grid &&
+            !(reason & (rejection.invalid | rejection.missing | rejection.absent)) &&
+            reason & rejection.range
+          )
+            grid[(line - top) * (right - left) + j - left] = -1
           if (step === 1) continue
           // Alternating invalid returns are common. Seek a real pair in the same cell.
           const end = Math.min(right, col + step)
@@ -141,6 +191,10 @@ export async function makeCloud(
         const v = channelAt(r, k)
         const u = x ? channelAt(x, k) : r.axis ? r.axis[j] : j * settings.step
         if (!Number.isFinite(u)) continue
+        if (grid) {
+          check(n < size, '网格超过 200 万顶点，请缩小选区')
+          grid[(line - top) * (right - left) + j - left] = n + 1
+        }
         xyz[n * 3] = u
         xyz[n * 3 + 1] = line * settings.pitch
         xyz[n * 3 + 2] = v
@@ -150,7 +204,13 @@ export async function makeCloud(
         if (texture) {
           const pixel = imageBase + j
           const v = image ? channelAt(image, pixel) : NaN
-          if (image && Number.isFinite(v) && v !== image.invalid && image.channels >= channels) {
+          if (
+            image &&
+            (!image.mask || image.mask[pixel]) &&
+            Number.isFinite(v) &&
+            v !== image.invalid &&
+            image.channels >= channels
+          ) {
             texture.samples[n * channels] = v
             if (channels === 3) {
               texture.samples[n * 3 + 1] = image.data[pixel * image.channels + 1]

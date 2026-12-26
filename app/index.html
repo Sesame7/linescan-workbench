@@ -21,7 +21,7 @@
       id="fileDialog"
       type="file"
       multiple
-      accept=".bmp,.png,.jpg,.jpeg,.webp,.tif,.tiff,.npy,.npz,.pgm,.pfm,.raw,.bin,.r16,.f32,.csv,.tsv,.txt,.asc,.xyz,.xyzrgb,.pts,.ply,.pcd,.las,.obj,.zip,.json"
+      accept=".bmp,.png,.jpg,.jpeg,.webp,.tif,.tiff,.npy,.npz,.pgm,.pfm,.raw,.bin,.r16,.f32,.csv,.tsv,.txt,.asc,.xyz,.xyzrgb,.pts,.ply,.pcd,.las,.obj,.stl,.zip,.json"
     />
     <input hidden id="directoryDialog" type="file" webkitdirectory multiple />
     <input hidden id="planFile" type="file" accept=".json" />
@@ -167,7 +167,7 @@
           <canvas id="sceneCanvas" tabindex="0" aria-label="三维点云"></canvas>
           <canvas id="sceneMeasure" aria-hidden="true" hidden></canvas>
           <canvas id="triad" aria-hidden="true"></canvas>
-          <div id="cloudStats"></div>
+          <button id="cloudStats" disabled></button>
         </div>
         <div id="legend" hidden><span></span><b></b><span></span></div>
         <div id="warning"></div>
@@ -328,6 +328,7 @@
     <div class="menu" id="saveMenu" role="menu" hidden>
       <button id="saveImage"><i data-i="image"></i>保存画面 PNG</button>
       <button id="saveSection"><i data-i="wave"></i>导出截面 CSV</button>
+      <button id="saveNative"><i data-i="roi"></i>导出原值 NPZ</button>
       <button id="saveCloud"><i data-i="cloud"></i>导出当前点云 PLY</button>
       <button id="savePlan" hidden><i data-i="inspect"></i>保存检测方案</button>
     </div>

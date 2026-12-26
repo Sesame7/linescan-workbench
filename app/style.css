@@ -544,6 +544,19 @@ canvas {
 }
 #cloudStats {
   font-variant-numeric: tabular-nums;
+  min-height: 0;
+  opacity: 1;
+}
+#cloudStats:not(:disabled) {
+  pointer-events: auto;
+}
+#cloudStats:not(:disabled)::after {
+  content: '⇄';
+  margin-left: 7px;
+  color: #92e6d1;
+}
+#cloudStats:not(:disabled):hover {
+  border-color: #92e6d1;
 }
 #legend {
   display: flex;

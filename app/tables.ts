@@ -1,5 +1,6 @@
 import { check, shape, mono, MAX_SAMPLES, type Decoded, type TextMode, type Raster } from './model.ts'
 import { PointWriter } from './points.ts'
+import { Faces } from './faces.ts'
 
 export function arrayAsTable(r: Raster, mode: TextMode): Decoded {
   const { width, height, data } = r
@@ -186,8 +187,21 @@ export function textData(text: string, suffix: string, mode: TextMode = 'auto'):
   check(lines.length, '没有找到数值行')
   if (suffix === 'obj') {
     const writer = new PointWriter('OBJ')
+    const faces = new Faces()
+    let count = 0
     for (const s of lines) {
+      if (/^\s*f\s/.test(s)) {
+        const row = s.split('#')[0].trim().split(/\s+/).slice(1)
+        faces.add(
+          row.map(k => {
+            const id = Number(k.split('/')[0])
+            return id < 0 ? count + id : id - 1
+          }),
+        )
+        continue
+      }
       if (!/^\s*v\s/.test(s)) continue
+      count++
       const row = s.trim().split(/\s+/)
       if (row.length >= 7)
         writer.add(
@@ -200,7 +214,7 @@ export function textData(text: string, suffix: string, mode: TextMode = 'auto'):
         )
       else writer.add(num(row[1]), num(row[2]), num(row[3]))
     }
-    return writer.finish('仅显示顶点，未加载网格面')
+    return faces.attach(writer.finish())
   }
   const at = lines.findIndex(s => s.trim() === 'Profile')
   if (at >= 0 && lines[at + 3] && /,Axis,/i.test(lines[at + 3])) return profileTable(lines, at)

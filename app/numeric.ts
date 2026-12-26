@@ -36,7 +36,7 @@ export function numeric(
     for (let i = 0; i < data.length; i += bytes) data.subarray(i, i + bytes).reverse()
   return new Type(data.buffer)
 }
-export function npy(data: ArrayBuffer): Raster {
+export function npy(data: ArrayBuffer, color = false): Raster {
   const view = new DataView(data)
   check(
     view.byteLength >= 10 && view.getUint32(0) === 0x934e554d && view.getUint16(4) === 0x5059,
@@ -56,12 +56,17 @@ export function npy(data: ArrayBuffer): Raster {
     .filter(Boolean)
     .map(Number)
   const order = text.match(/['"]fortran_order['"]\s*:\s*(True|False)/)?.[1]
-  check(dtype && order && dims && (dims.length === 1 || dims.length === 2), '仅支持一维或二维数值 NPY')
+  const stacked = color && dims?.length === 3 && order === 'False' && [2, 3, 4].includes(dims[2])
+  check(
+    dtype && order && dims && (dims.length === 1 || dims.length === 2 || stacked),
+    '仅支持一维或二维数值 NPY',
+  )
   const height = dims.length === 1 ? 1 : dims[0],
-    width = dims.at(-1)!
-  shape(width, height)
+    width = stacked ? dims[1] : dims.at(-1)!,
+    channels = stacked ? dims[2] : 1
+  shape(width, height, channels)
   const offset = start + len,
-    count = width * height,
+    count = width * height * channels,
     type = dtype[2],
     le = dtype[1] !== '>'
   check(Number(type.slice(1)) * count + offset === view.byteLength, 'NPY 数组长度异常')
@@ -91,7 +96,32 @@ export function npy(data: ArrayBuffer): Raster {
       for (let x = 0; x < width; x++) copy[y * width + x] = values[x * height + y]
     values = copy
   }
-  return mono(values, width, height, 'NPY · ' + dtype[2])
+  return {
+    kind: 'raster',
+    width,
+    height,
+    channels,
+    mode: stacked ? 'image' : 'height',
+    data: values,
+    format: 'NPY · ' + dtype[2],
+  }
+}
+/** Unpickled C-order v1 arrays. Numeric offsets are aligned to 64 bytes. */
+export function asNpy(values: Uint8Array | Float64Array, dims = [values.length]) {
+  check(
+    dims.every(d => Number.isSafeInteger(d) && d > 0) &&
+      dims.reduce((a, b) => a * b, 1) === values.length,
+    '数组尺寸不符',
+  )
+  const le = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1
+  const kind = values instanceof Uint8Array ? '|u1' : le ? '<f8' : '>f8'
+  const dict = `{'descr': '${kind}', 'fortran_order': False, 'shape': (${dims.join(', ')},), }`
+  const length = Math.ceil((dict.length + 11) / 64) * 64
+  const header = new Uint8Array(length)
+  header.set([0x93, 78, 85, 77, 80, 89, 1, 0])
+  new DataView(header.buffer).setUint16(8, length - 10, true)
+  header.set(new TextEncoder().encode(dict.padEnd(length - 11) + '\n'), 10)
+  return new Blob([header, values as Uint8Array<ArrayBuffer> | Float64Array<ArrayBuffer>])
 }
 export function portable(data: ArrayBuffer): Raster {
   const src = new Uint8Array(data)

@@ -13,6 +13,8 @@ import {
   type TextMode,
 } from './model.ts'
 import { leaf } from './catalog.ts'
+import { original } from './cut.ts'
+import { defaultMesh, type MeshOptions } from './mesh.ts'
 
 /** A hole in the R/X sequence is visible at a different row from a hole in the texture. */
 export function missingFrames(ds: Dataset, settings: Options) {
@@ -45,6 +47,11 @@ export function dataInfo(ws: Workspace, force = false) {
   const data = (label: string, value: string | number | undefined) =>
     value === undefined ? '' : `<dt>${label}</dt><dd>${esc(String(value))}</dd>`
   const line = ws.latest?.line ?? Math.floor(grid?.view.line ?? 0)
+  const rawAt = (depth: boolean) => {
+    if (!ds.cut) return
+    const loc = original(ds.cut, line + (depth ? opts.offset : 0), depth)
+    return loc.frame + ' · 行 ' + loc.row
+  }
   const g = ds.rows && recordAt(ds, line),
     r = ds.rows && recordAt(ds, line, opts.offset)
   const lookup = (frame: number) => ds.listed.find(s => s.number === frame)
@@ -68,7 +75,22 @@ export function dataInfo(ws: Workspace, force = false) {
    ${ds.kind === 'points' ? data('有效点', comma(ds.totalPoints!)) : data(ds.frames > 1 && !ds.streamLines ? '每帧' : '尺寸', comma(ds.cols) + ' × ' + comma(ds.streamLines ?? ds.rows))}
    ${ds.frames > 1 && !ds.streamLines ? data('帧号', ds.first + ' – ' + ds.last) : ''}
    ${data('文件', ds.files + ' 个 · ' + bytes(ds.size))}
-   ${ds.timing || ds.embedded ? data('时序', ds.timing ? leaf(ds.timing) : 'Profile 内置') : ''}
+   ${ds.faces ? data('三角形', comma(ds.faces)) : ''}
+   ${
+     ds.cut
+       ? data(
+           '原始行列',
+           ds.cut.box.top +
+             line +
+             ' · ' +
+             (ds.cut.box.left + (ws.latest?.col ?? Math.floor(grid?.view.col ?? 0))),
+         ) +
+         (opts.image ? data('原图帧', rawAt(false)) : '') +
+         (opts.height ? data('原高度帧', rawAt(true)) : '') +
+         (Object.keys(ds.cut.scale).length ? data('标定来源', '原值包') : '')
+       : ''
+   }
+   ${ds.timing || ds.embedded ? data('时序', ds.timing ? leaf(ds.timing) : ds.cut ? '原值包' : 'Profile 内置') : ''}
    ${ws.latest?.sensor?.clock !== undefined ? data('原始时钟', String(ws.latest.sensor.clock)) : ''}
    ${ws.latest?.sensor?.encoder !== undefined ? data('编码器', String(ws.latest.sensor.encoder)) : ''}
    ${ds.usedFiles && ds.usedFiles !== ds.files ? data('当前范围', ds.usedFiles + ' 个文件') : ''}
@@ -189,6 +211,7 @@ export function displayOptions(ws: Workspace, force = false) {
   const scene = ws.mode === 'cloud' ? ws.scene : undefined
   const stage = scene?.presentation?.stage
   const processed = scene?.transformed || stage === 'rejects'
+  const displayMesh = scene?.mesh
   const img = processed || ws.mode === 'height' || (scene && !scene.rgb) ? undefined : opts.image,
     depth = ws.mode === 'passes' || ws.mode === 'image' ? undefined : opts.height,
     isPoint = ds.kind === 'points'
@@ -197,10 +220,29 @@ export function displayOptions(ws: Workspace, force = false) {
     ${
       (depth && ds.kind !== 'profile') || isPoint
         ? `<fieldset>
+     ${scene?.canSwitch ? row('几何', `<select id="meshChoice"><option value="points">点云</option><option value="mesh" ${displayMesh ? 'selected' : ''}>三角网</option></select>`) : ''}
+     ${
+       scene && displayMesh && !isPoint
+         ? row(
+             '平滑',
+             `<select id="meshSmooth"><option value="off">关闭</option><option value="median">中值</option><option value="bilateral">双边</option></select>`,
+           ) +
+           row(
+             '相邻高度差上限',
+             `<input type="number" id="meshJump" step="any" min="0" value="${scene.recipe.jump ?? ''}" placeholder="自动${scene.source?.mesh?.recipe ? ' ' + fmt(scene.source.mesh.recipe.usedJump, 5) : ''}">`,
+           ) +
+           (!ds.paired
+             ? row(
+                 '插补单点空洞',
+                 `<input type="checkbox" id="meshFill" ${scene.recipe.fill ? 'checked' : ''}>`,
+               )
+             : '')
+         : ''
+     }
      ${!processed && scene && (ds.hasColors || opts.image) ? row(isPoint ? '原始颜色' : '原图着色', `<input type="checkbox" id="useRGB" ${scene.rgb ? 'checked' : ''}>`) : ''}
      ${stage === 'level' || (!processed && !scene?.rgb) ? row('配色', '<select id="palette" data-param="palette"><option value="lagoon">青橙</option><option value="heat">热力</option><option value="mono">灰阶</option></select>') : ''}
-     ${stage === 'parts' || (!processed && depth && !scene?.rgb) ? row('表面明暗', checkBox('shade', opts.shade)) : ''}
-     ${scene ? row('点大小', `<input type="range" id="pointSize" min=".3" max="3" step=".1" value="${scene.size}"><output>${fmt(scene.size, 1)}</output>`) : ''}
+     ${stage === 'parts' || (!processed && (depth || displayMesh) && !scene?.rgb) ? row('表面明暗', checkBox('shade', opts.shade)) : ''}
+     ${scene && !displayMesh ? row('点大小', `<input type="range" id="pointSize" min=".3" max="3" step=".1" value="${scene.size}"><output>${fmt(scene.size, 1)}</output>`) : ''}
     </fieldset>`
         : ''
     }
@@ -232,10 +274,37 @@ export function displayOptions(ws: Workspace, force = false) {
   if ($('palette')) $<HTMLSelectElement>('palette').value = opts.palette
   if (scene) {
     const size = $<HTMLInputElement>('pointSize')
-    size.oninput = () => {
-      scene.size = size.valueAsNumber
-      size.nextElementSibling!.textContent = fmt(scene.size, 1)
-      scene.update()
+    if (size)
+      size.oninput = () => {
+        scene.size = size.valueAsNumber
+        size.nextElementSibling!.textContent = fmt(scene.size, 1)
+        scene.update()
+      }
+    if ($('meshChoice'))
+      $('meshChoice').onchange = () => {
+        scene.selectMesh($<HTMLSelectElement>('meshChoice').value === 'mesh')
+        displayOptions(ws, true)
+      }
+    const smooth = $<HTMLSelectElement>('meshSmooth')
+    if (smooth) {
+      smooth.value = scene.recipe.smooth
+      const apply = () => {
+        const field = $<HTMLInputElement>('meshJump')
+        const jump = field.value === '' ? null : field.valueAsNumber
+        const bad = jump !== null && (!Number.isFinite(jump) || jump <= 0)
+        $('formError').hidden = !bad
+        $('formError').textContent = bad ? '相邻高度差上限应为正数' : ''
+        if (bad) return
+        scene.recipe = {
+          smooth: smooth.value as MeshOptions['smooth'],
+          fill: !!$<HTMLInputElement>('meshFill')?.checked,
+          jump,
+        }
+        void scene.show()
+      }
+      smooth.onchange = apply
+      $('meshJump').onchange = apply
+      if ($('meshFill')) $('meshFill').onchange = apply
     }
     if ($('useRGB'))
       $('useRGB').onchange = () => {
@@ -302,6 +371,8 @@ export function displayOptions(ws: Workspace, force = false) {
     if (scene) {
       scene.size = 1
       scene.rgb = !!ds.hasColors
+      scene.recipe = defaultMesh()
+      if (!isPoint) scene.mesh = false
     }
     Object.assign(opts, structuredClone(ds.defaults))
     ws.grid?.composite('split', 0.5)

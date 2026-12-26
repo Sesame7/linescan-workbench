@@ -17,6 +17,7 @@ export type View = Scalar | 'compare' | 'cloud' | 'passes'
 export type Palette = 'lagoon' | 'heat' | 'mono'
 export type TextMode = 'auto' | 'matrix' | 'xz' | 'xyz'
 export type Kind = 'sequence' | 'image' | 'height' | 'points' | 'table' | 'profile'
+export const rejection = { absent: 1, invalid: 2, x: 4, missing: 8, range: 16 } as const
 export interface Raster {
   /** Vendor Profile CSV keeps a camera counter and a raw clock without guessing its units. */
   acquisition?: { counter?: Float64Array; clock?: Float64Array; encoder?: Float64Array }
@@ -30,6 +31,8 @@ export interface Raster {
   format: string
   axis?: Float64Array
   mask?: Uint8Array
+  absent?: Uint8Array
+  alphaMax?: number
   ordinate?: 'gray' | 'range' | 'z' | 'coverage' | 'mean'
   record?: { frame: number; row: number; scanLine: number }
   invalid?: number
@@ -39,6 +42,7 @@ export interface Raster {
   note?: string
 }
 export interface Points {
+  mesh?: Triangles
   kind: 'points'
   xyz: Float64Array
   rgb?: Uint8Array
@@ -48,6 +52,10 @@ export interface Points {
   note?: string
 }
 export type Decoded = Raster | Points
+export function measuredZ(p: Points, i: number) {
+  const edits = p.mesh?.edits
+  return edits ? (edits.codes[i] === 2 ? NaN : edits.raw[i]) : p.xyz[i * 3 + 2]
+}
 export type Input = { path: string; file: File }
 export interface Group {
   timing?: string
@@ -101,6 +109,7 @@ export interface Options extends Limits {
   height?: Stretch
 }
 export interface Dataset extends Group {
+  cut?: import('./cut.ts').Cut
   embedded?: { clock: boolean; encoder: boolean; counter: boolean }
   raw?: import('./raw.ts').Layout
   reference?: boolean
@@ -120,6 +129,8 @@ export interface Dataset extends Group {
   axis: boolean
   totalPoints?: number
   hasColors?: boolean
+  faces?: number
+  derived?: boolean
   dropped?: number
   format: string
   gaps: number
@@ -182,7 +193,14 @@ export interface TileJob {
   other?: boolean
   clip?: Bounds
 }
+export interface Triangles {
+  faces: Uint32Array
+  /** Vertex provenance. 0 measured, 1 smoothed, 2 inferred. */
+  edits?: { codes: Uint8Array; raw: Float64Array; smoothed: number; filled: number }
+  recipe?: import('./mesh.ts').MeshOptions & { usedJump: number; gap: number; maxX: number | null }
+}
 export interface Cloud {
+  mesh?: Triangles
   // Triples are in source units, giving stable readouts even for large world coordinates.
   xyz: Float64Array
   rgb?: Uint8Array
@@ -198,6 +216,8 @@ export interface Cloud {
   sampled: number
 }
 export interface Methods {
+  originals: { args: Record<string, never>; result: Blob }
+  extract: { args: import('./extract.ts').ExtractJob; result: Blob }
   timing: { args: import('./timing.ts').TimingJob; result: import('./timing.ts').Timing }
   align: { args: import('./alignment.ts').AlignmentJob; result: import('./alignment.ts').Alignment }
   batch: { args: import('./suite.ts').BatchJob; result: import('./suite.ts').BatchGroup }
@@ -251,7 +271,10 @@ export interface Methods {
     result: Region
   }
   probe: { args: { at: Location; settings: Options; other?: boolean }; result: Probe }
-  cloud: { args: { area: Bounds; settings: Options }; result: Cloud }
+  cloud: {
+    args: { area: Bounds; settings: Options; mesh?: import('./mesh.ts').MeshOptions }
+    result: Cloud
+  }
 }
 export type Task = keyof Methods
 export type RequestMessage<K extends Task = Task> = {

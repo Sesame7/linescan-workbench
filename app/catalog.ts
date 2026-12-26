@@ -2,10 +2,11 @@ import type { Frame, Group, Index, Input, Kind } from './model.ts'
 import { MAX_FILE, check, message } from './model.ts'
 import { zipIndex, type Source } from './zip.ts'
 import { RAW } from './raw.ts'
+import { cutEntry, cutName, type Cut } from './cut.ts'
 
 export const IMAGE = /^(bmp|tif|tiff|png|jpg|jpeg|webp|pgm|pfm|npy)$/i
 export const TEXT = /^(csv|tsv|txt|asc)$/i
-export const CLOUD = /^(ply|pcd|xyz|pts|xyzrgb|obj|las)$/i
+export const CLOUD = /^(ply|pcd|xyz|pts|xyzrgb|obj|stl|las)$/i
 export const ext = (path: string) => path.split('.').pop()!.toLowerCase()
 export const leaf = (path: string) => path.split('/').at(-1)!
 export const parent = (path: string) => path.split('/').slice(0, -1).join('/')
@@ -13,6 +14,7 @@ export const order = new Intl.Collator('zh-Hans', { numeric: true, sensitivity: 
 export type Channel = 'image' | 'height' | 'x'
 export interface RecordFile extends Source {
   key: number
+  unpack?: () => Promise<import('./model.ts').Raster>
 }
 export interface Slot {
   number: number
@@ -21,6 +23,7 @@ export interface Slot {
   x?: RecordFile
 }
 export interface Entry {
+  cut?: Cut
   timing?: RecordFile
   info: Group
   slots: Slot[]
@@ -232,6 +235,7 @@ export function groupFiles(files: RecordFile[]) {
 export async function catalog(items: Input[]): Promise<{ index: Index; entries: Entry[] }> {
   check(items.length <= 30000, '一次最多选择 30,000 个文件')
   const files: RecordFile[] = []
+  const cuts: Entry[] = []
   const notes: string[] = []
   let skipped = 0,
     total = 0
@@ -250,6 +254,11 @@ export async function catalog(items: Input[]): Promise<{ index: Index; entries: 
     if (['zip', 'npz'].includes(ext(path)) && clean(path)) {
       try {
         const members = await zipIndex(file)
+        if (members.some(m => m.path === cutName)) {
+          cuts.push(await cutEntry(leaf(path), parent(path), members))
+          total++
+          continue
+        }
         // Public LR ZIPs share their internal root. Other archives keep their own namespace.
         const prefix = /^lr-(out|in)-\d+-\d+\.zip$/i.test(leaf(path)) ? parent(path) : path
         for (const member of members)
@@ -273,6 +282,10 @@ export async function catalog(items: Input[]): Promise<{ index: Index; entries: 
   const sidecar = /\.timing\.(csv|tsv)$/i
   const logs = files.filter(f => sidecar.test(f.path))
   const entries = groupFiles(files.filter(f => !sidecar.test(f.path)))
+  for (const cut of cuts) {
+    cut.info.id = entries.length
+    entries.push(cut)
+  }
   if (logs.length) {
     const byName = new Map<string, Entry[]>()
     const key = (dir: string, name: string) => dir + '/' + name.toLowerCase()

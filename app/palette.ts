@@ -52,6 +52,7 @@ export function scaleFor(
   // Avoid aliasing a sensor with valid returns on every other column.
   const stride = Math.max(1, Math.floor((r.width * r.height) / 54000)) | 1
   for (let i = 0; i < data.length; i += stride * channels) {
+    if (r.mask && !r.mask[i / channels]) continue
     if (channels % 2 === 0 && !data[i + channels - 1]) continue
     const v = data[i]
     if (

@@ -1,5 +1,8 @@
 import { Engine, type Signatures } from './data.ts'
 import { makeCloud } from './cloud.ts'
+import { extract } from './extract.ts'
+import { originals } from './ply-output.ts'
+import { makeMesh } from './mesh.ts'
 import { check, message, type RequestMessage } from './model.ts'
 import { pixels } from './pixels.ts'
 import { getRegion } from './analysis.ts'
@@ -31,6 +34,11 @@ async function handle(req: RequestMessage) {
     self.postMessage({ id, progress: [done, total] })
   }
   switch (req.kind) {
+    case 'originals':
+      check(engine.points, '没有原始点云')
+      return send(originals(engine.points))
+    case 'extract':
+      return send(await extract(engine, req.args, progress))
     case 'timing':
       return send(await inspectTiming(engine, req.args, progress))
     case 'align':
@@ -105,11 +113,17 @@ async function handle(req: RequestMessage) {
       return send(result, [result.data.buffer, result.counts.buffer])
     }
     case 'cloud': {
-      const cloud = await makeCloud(engine, req.args.area, req.args.settings, (done, total) => {
-        if (canceled.has(id)) throw new Error('已取消')
-        if (total > 1) self.postMessage({ id, progress: [done, total] })
-      })
+      const { area, settings, mesh } = req.args
+      const cloud = mesh
+        ? await makeMesh(engine, area, settings, mesh, progress)
+        : await makeCloud(engine, area, settings, (n, t) => {
+            if (t > 1 || canceled.has(id)) progress(n, t)
+          })
       const transfer: Transferable[] = [cloud.xyz.buffer]
+      if (cloud.mesh) {
+        transfer.push(cloud.mesh.faces.buffer)
+        if (cloud.mesh.edits) transfer.push(cloud.mesh.edits.raw.buffer, cloud.mesh.edits.codes.buffer)
+      }
       if (cloud.origin) transfer.push(cloud.origin.buffer)
       if (cloud.sourceIds) transfer.push(cloud.sourceIds.buffer)
       if (cloud.rgb) transfer.push(cloud.rgb.buffer)

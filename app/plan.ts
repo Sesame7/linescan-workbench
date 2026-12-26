@@ -1,6 +1,6 @@
 import { check, lineCount, version, type Bounds, type Dataset, type Options } from './model.ts'
 import type { Scale } from './scale.ts'
-import { cloudAxes } from './scale.ts'
+import { cloudAxes, checkedScale, checkedSettings, type Settings } from './scale.ts'
 import { dimensions, type Layout } from './raw.ts'
 import { checkCriteria, type Criteria } from './inspection.ts'
 import { checkParameters, type Parameters } from './processing.ts'
@@ -25,10 +25,6 @@ const formatFor = (a: PlanAction) =>
   (a.kind === 'processing' && a.params.rule)
     ? extended
     : schema
-type Settings = Pick<
-  Options,
-  'reverse' | 'scan' | 'offset' | 'pitch' | 'step' | 'floor' | 'ceiling' | 'missing'
->
 export type PlanAction =
   | { kind: 'pattern'; spec: PatternSpec }
   | { kind: 'timing'; spec: TimingSpec }
@@ -61,9 +57,6 @@ function layout(ds: Dataset) {
     preset: ds.reference ? 'reference' : ds.gauge ? 'gauge' : ds.strip ? 'strip' : ds.presets,
     raw: ds.raw ?? null,
   }
-}
-function filters({ reverse, scan, offset, pitch, step, floor, ceiling, missing }: Settings): Settings {
-  return { reverse, scan, offset, pitch, step, floor, ceiling, missing }
 }
 const object = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === 'object' && !Array.isArray(v)
@@ -117,37 +110,6 @@ function compatible(a: Plan['input'], ds: Dataset) {
       'RAW 布局与方案不符，请重新打开数据',
     )
   } else check(a.raw === null, '此方案需要 RAW 数据')
-}
-function checkedScale(value: Scale) {
-  const keys = ['column', 'pitch', 'z', 'x', 'xyz'] as const
-  const scale: Scale = {}
-  for (const k of keys)
-    if (Object.hasOwn(value, k)) {
-      const n = value[k]!
-      check(Number.isFinite(n) && n > 0 && n <= 1e9, '方案标定值无效')
-      scale[k] = n
-    }
-  check(Object.keys(value).length === Object.keys(scale).length, '未知的标定轴')
-  return scale
-}
-function checkedSettings(value: Settings, ds: Dataset) {
-  const out = filters(value)
-  const { reverse, scan, offset, pitch, step, floor, ceiling, missing } = out
-  check(
-    typeof reverse === 'boolean' &&
-      typeof scan === 'boolean' &&
-      Number.isSafeInteger(offset) &&
-      Math.abs(offset) <= 1e6 &&
-      (offset === 0 || (ds.defaults.image && ds.defaults.height)) &&
-      [pitch, step].every(n => Number.isFinite(n) && n > 0 && n < 1e9),
-    '方案的采集参数无效',
-  )
-  check(
-    [floor, ceiling, missing].every(n => n === null || Number.isFinite(n)) &&
-      (floor === null || ceiling === null || floor <= ceiling),
-    '方案的筛选范围无效',
-  )
-  return out
 }
 function copyPlane(value?: Plane) {
   if (value === undefined) return

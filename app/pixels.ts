@@ -37,7 +37,7 @@ export function pixels(r: Raster, job: TileJob, settings: Options) {
   const min = depth ? (floor ?? -Infinity) : -Infinity,
     max = depth ? (ceiling ?? Infinity) : Infinity
   const skip = depth ? missing : null
-  const limit = c % 2 === 0 ? (data instanceof Uint16Array ? 65535 : 255) : 1
+  const limit = c % 2 === 0 ? (r.alphaMax ?? (data instanceof Uint16Array ? 65535 : 255)) : 1
   // Never sample only one parity of an alternating-return laser image.
   const sub = job.thumbnail ? 5 : depth ? 17 : 10
   const dx = Math.max(1, Math.ceil(w / width / sub)) | 1,
@@ -59,7 +59,15 @@ export function pixels(r: Raster, job: TileJob, settings: Options) {
         for (let k = x0[x] + (dx >> 1); k < x0[x + 1]; k += dx) {
           const i = ((j + top) * r.width + left + k) * c
           const v = data[i]
-          if (v < min || v > max || v === skip || v === r.invalid || !Number.isFinite(v)) continue
+          if (
+            v < min ||
+            v > max ||
+            v === skip ||
+            v === r.invalid ||
+            !Number.isFinite(v) ||
+            (r.mask && !r.mask[i / c])
+          )
+            continue
           if (c % 2 === 0) {
             const alpha = data[i + c - 1]
             if (!alpha) continue

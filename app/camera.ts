@@ -44,7 +44,7 @@ export function layout(cloud: Cloud, ds: Dataset, opts: Options) {
     cy = y0 + (y1 - y0) / 2,
     cz = z0 + (z1 - z0) / 2
   const grid = ds.kind !== 'points'
-  const signX = ds.paired && !!ds.presets && grid ? -1 : 1
+  const signX = ds.paired && (ds.presets || ds.cut?.flippedX) && grid ? -1 : 1
   const signY = opts.reverse && grid ? -1 : 1
   const signZ = ds.paired && grid ? -1 : 1
   for (let i = 0; i < n; i += 3) {
@@ -122,8 +122,13 @@ export class Camera {
   get vertices() {
     return this.positions
   }
-  constructor(data: Float32Array) {
+  private used?: Uint8Array
+  constructor(data: Float32Array, faces?: Uint32Array) {
     this.positions = data
+    if (faces) {
+      this.used = new Uint8Array(data.length / 3)
+      for (let i = 0; i < faces.length; i++) this.used[faces[i]] = 1
+    }
     this.rotate(0, 0, false)
     this.fit()
   }
@@ -162,6 +167,7 @@ export class Camera {
       maxx = -Infinity,
       maxy = -Infinity
     for (let i = 0; i < p.length; i += 3) {
+      if (this.used && !this.used[i / 3]) continue
       const u = p[i] * m[0] + p[i + 1] * m[1] + p[i + 2] * m[2]
       const v = p[i] * m[3] + p[i + 1] * m[4] + p[i + 2] * m[5]
       minx = Math.min(u, minx)
@@ -245,6 +251,7 @@ export class Camera {
       limit = slack ** 2,
       depth = -Infinity
     for (let i = 0; i < p.length; i += 3) {
+      if (this.used && !this.used[i / 3]) continue
       const a = p[i] * m[0] + p[i + 1] * m[1] + p[i + 2] * m[2] - u
       if (Math.abs(a) > slack) continue
       const b = p[i] * m[3] + p[i + 1] * m[4] + p[i + 2] * m[5] - v

@@ -136,6 +136,7 @@ export class Ruler {
     this.ws = ws
     if (ws.ds.reference || ws.ds.strip) this.cal = { column: 0.1, pitch: 0.1, z: 0.1 }
     if (ws.ds.gauge) this.cal = { xyz: 1 }
+    if (ws.ds.cut) this.cal = { ...ws.ds.cut.scale }
     const { signal } = ws
     const click = (id: string, f: () => void) => $(id).addEventListener('click', f, { signal })
     click('ruler', () => (this.active ? this.close() : this.open()))
@@ -174,6 +175,7 @@ export class Ruler {
     this.ws.series.close()
     this.ws.surface.close()
     this.ws.sync.close()
+    if (this.ws.mode === 'cloud') this.ws.scene?.raw()
     this.ws.process.beginMeasure()
     this.ws.process.clearTrace()
     if (this.ws.review.active) this.ws.review.close()
@@ -190,6 +192,7 @@ export class Ruler {
     this.task?.abort()
     this.task = undefined
     this.active = false
+    this.ws.scene?.updateToggle()
     this.marks = []
     this.result = undefined
     if (this.domain === 'grid') this.grid.setTool('none')
@@ -238,6 +241,7 @@ export class Ruler {
     if (this.domain === 'profile' && plot?.tool !== 'section') plot?.show('section')
     if (this.domain === 'grid' && plot?.active) plot.show('none')
     this.active = true
+    this.ws.scene?.updateToggle()
     this.key = this.signature()
     pressed(btn('ruler'), true)
     $('rulerBar').hidden = false

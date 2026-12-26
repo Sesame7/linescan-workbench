@@ -7,6 +7,8 @@ import { lineCount } from '../app/model.ts'
 import { alignChannels, defaultAlignment } from '../app/alignment.ts'
 import { getRegion, findPeaks, BANDS, grille } from '../app/analysis.ts'
 import { makeCloud } from '../app/cloud.ts'
+import { extract } from '../app/extract.ts'
+import { makeMesh, defaultMesh } from '../app/mesh.ts'
 import { processPoints, defaults } from '../app/processing.ts'
 import { cloudAxes } from '../app/scale.ts'
 import { membership } from '../app/trace.ts'
@@ -131,6 +133,42 @@ assert.ok(paths.every(existsSync), 'Restore the LR recordings first with python 
 const e = await load(paths)
 const last = await tail(e)
 await checkCloud(e)
+{
+  const box = { top: 7350, bottom: 7820, left: 633, right: 1420 }
+  const settings = e.active.defaults
+  const output = await extract(e, { box, settings, scale: {} })
+  const check = new Engine()
+  await check.index([{ path: '20240301.npz', file: new File([output], 'window.npz') }])
+  const ds = await check.open({ id: 0 })
+  assert.equal(ds.cut.lag, 795)
+  assert.equal(ds.defaults.offset, 0)
+  assert.ok(ds.defaults.height.low > 0)
+  for (let i = 0; i < ds.rows; i++) {
+    for (const channel of ['image', 'height']) {
+      const raw = await e.section(box.top + i, channel, settings)
+      const cut = await check.section(i, channel, ds.defaults)
+      for (const key of ['values', 'valid', 'x'])
+        if (raw[key]) assert.deepEqual(cut[key], raw[key].subarray(box.left, box.right))
+    }
+  }
+  const a = await makeMesh(e, box, settings, defaultMesh())
+  const b = await makeMesh(
+    check,
+    { left: 0, right: ds.cols, top: 0, bottom: ds.rows },
+    ds.defaults,
+    defaultMesh(),
+  )
+  assert.equal(a.sampled, 175309)
+  assert.ok(a.mesh.faces.length / 3 > 330000)
+  assert.deepEqual(a.mesh.faces, b.mesh.faces)
+  console.log(
+    'Native cut and interleaved LR mesh',
+    a.sampled,
+    'points',
+    a.mesh.faces.length / 3,
+    'triangles OK',
+  )
+}
 const oracle = existsSync('outputs/grille.csv')
   ? readFileSync('outputs/grille.csv', 'utf8')
       .trim()

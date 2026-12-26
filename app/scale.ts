@@ -1,4 +1,4 @@
-import type { Dataset, Options } from './model.ts'
+import { check, type Dataset, type Options } from './model.ts'
 
 /** Explicit millimetres per source increment. Never infer physical units from the display. */
 export interface Scale {
@@ -38,4 +38,48 @@ export function cloudAxes(ds: Dataset, opt: Options, s: Scale): Axes {
   const axes = spatialAxes(ds, opt, s)
   if (ds.kind === 'points') return axes
   return { ...axes, x: ds.paired || ds.axis ? axes.x : axes.x / opt.step, y: axes.y / opt.pitch }
+}
+
+export type Settings = Pick<
+  Options,
+  'reverse' | 'scan' | 'offset' | 'pitch' | 'step' | 'floor' | 'ceiling' | 'missing'
+>
+function filters({ reverse, scan, offset, pitch, step, floor, ceiling, missing }: Settings): Settings {
+  return { reverse, scan, offset, pitch, step, floor, ceiling, missing }
+}
+export function checkedScale(value: Scale) {
+  check(value && typeof value === 'object' && !Array.isArray(value), '标定值无效')
+  const keys = ['column', 'pitch', 'z', 'x', 'xyz'] as const
+  const scale: Scale = {}
+  for (const k of keys)
+    if (Object.hasOwn(value, k)) {
+      const n = value[k]!
+      check(Number.isFinite(n) && n > 0 && n <= 1e9, '方案标定值无效')
+      scale[k] = n
+    }
+  check(Object.keys(value).length === Object.keys(scale).length, '未知的标定轴')
+  return scale
+}
+export function checkedSettings(
+  value: Settings,
+  ds: { defaults: { image?: unknown; height?: unknown } },
+) {
+  check(value && typeof value === 'object', '采集参数无效')
+  const out = filters(value)
+  const { reverse, scan, offset, pitch, step, floor, ceiling, missing } = out
+  check(
+    typeof reverse === 'boolean' &&
+      typeof scan === 'boolean' &&
+      Number.isSafeInteger(offset) &&
+      Math.abs(offset) <= 1e6 &&
+      (offset === 0 || (ds.defaults.image && ds.defaults.height)) &&
+      [pitch, step].every(n => Number.isFinite(n) && n > 0 && n < 1e9),
+    '方案的采集参数无效',
+  )
+  check(
+    [floor, ceiling, missing].every(n => n === null || Number.isFinite(n)) &&
+      (floor === null || ceiling === null || floor <= ceiling),
+    '方案的筛选范围无效',
+  )
+  return out
 }

@@ -2,72 +2,20 @@ import { Camera, paintCloud, positions, type Preset } from './camera.ts'
 import { renderer } from './renderer.ts'
 import { gesture, clientPoint, type XY } from './view.ts'
 import type { Workspace } from './workspace.ts'
-import { clamp, message, recordAt, version, type Cloud } from './model.ts'
+import { clamp, message, recordAt, type Cloud } from './model.ts'
 import { $, btn, all, canvas, fmt, comma, pressed, download, setupCanvas, toast } from './ui.ts'
 import { busy, readout, viewError, pair } from './grid.ts'
 import { aborted } from './client.ts'
 import { colorPreview, stages, type Preview } from './process-view.ts'
 import { processedPLY } from './process-output.ts'
+import { defaultMesh, gridLimit } from './mesh.ts'
+import { areaSize } from './window.ts'
+import { meshCapacity } from './cloud.ts'
+import { onDrawer } from './shell.ts'
+import { displayOptions } from './sidebar.ts'
 
-export function plyBlob(cloud: Cloud, colors: Uint8Array, ws?: Pick<Workspace, 'ds' | 'settings'>) {
-  const { xyz, origin } = cloud,
-    n = xyz.length / 3
-  const source = origin && ws
-  const header = [
-    'ply',
-    'format binary_little_endian 1.0',
-    'comment LineScan Workbench - visible selection, coordinates in source units',
-    'comment workbench_version ' + version,
-    origin
-      ? 'comment y = scan_line * line_pitch, z = measured value'
-      : 'comment XYZ coordinates as imported',
-    'comment sampling_step ' + cloud.step,
-    ...(source
-      ? [
-          'comment line_pitch ' + source.settings.pitch + ' (display parameter, no unit conversion)',
-          'comment height_offset_lines ' + source.settings.offset,
-          'comment x = ' +
-            (source.ds.paired || source.ds.axis
-              ? 'measured coordinate'
-              : 'column * ' + source.settings.step),
-          'comment height_frame and height_row identify the range source, zero-based rows and columns',
-        ]
-      : []),
-    'element vertex ' + n,
-    'property double x',
-    'property double y',
-    'property double z',
-    'property uchar red',
-    'property uchar green',
-    'property uchar blue',
-    ...(origin ? ['property uint column', 'property uint scan_line'] : []),
-    ...(source ? ['property uint height_frame', 'property uint height_row'] : []),
-    'end_header',
-    '',
-  ].join('\n')
-  const bytes = new ArrayBuffer(n * (source ? 43 : origin ? 35 : 27)),
-    view = new DataView(bytes)
-  let pos = 0
-  for (let i = 0; i < n; i++) {
-    for (let j = 0; j < 3; j++) {
-      view.setFloat64(pos, xyz[i * 3 + j], true)
-      pos += 8
-    }
-    for (let j = 0; j < 3; j++) view.setUint8(pos++, colors[i * 3 + j])
-    if (origin) {
-      view.setUint32(pos, origin[i * 2], true)
-      view.setUint32(pos + 4, origin[i * 2 + 1], true)
-      pos += 8
-      if (source) {
-        const r = recordAt(source.ds, origin[i * 2 + 1], source.settings.offset)
-        view.setUint32(pos, r.frame, true)
-        view.setUint32(pos + 4, r.row, true)
-        pos += 8
-      }
-    }
-  }
-  return new Blob([header, bytes], { type: 'application/octet-stream' })
-}
+import { plyBlob } from './ply-output.ts'
+export { plyBlob }
 export class Scene {
   private ws: Workspace
   private surface: HTMLCanvasElement
@@ -87,10 +35,31 @@ export class Scene {
   private positionKey = ''
   private lastPose?: ReturnType<Camera['pose']>
   rgb: boolean
+  mesh = false
+  recipe = defaultMesh()
+  get canMesh() {
+    return this.ws.grid ? !!this.ws.settings.height : !!this.ws.ds.faces
+  }
+  get canSwitch() {
+    return this.canMesh && !this.ws.process.active && !this.ws.ruler.active
+  }
+  selectMesh(value: boolean) {
+    if (value && (!this.canSwitch || !this.active)) return
+    if (value && this.ws.grid && areaSize(this.scope) > gridLimit) {
+      toast('范围超过 420 万像素，请在二维视图框选后按 G')
+      return
+    }
+    this.mesh = value
+    if (this.active) void this.show()
+  }
+  raw() {
+    if (this.mesh) this.selectMesh(false)
+  }
   size = 1
   constructor(ws: Workspace) {
     this.ws = ws
     this.rgb = !!ws.ds.hasColors
+    this.mesh = !!ws.ds.faces && (ws.ds.totalPoints ?? 0) <= meshCapacity
     // A fresh canvas also permits switching between hardware and software after a context loss.
     const old = canvas('sceneCanvas')
     this.surface = old.cloneNode() as HTMLCanvasElement
@@ -132,13 +101,27 @@ export class Scene {
     const { grid, settings } = this.ws
     const area = this.ws.cloudArea ?? grid?.view.area ?? { top: 0, bottom: 0, left: 0, right: 0 }
     const { pitch, step, floor, ceiling, missing, offset, scan, reverse } = settings
-    const key = JSON.stringify({ area, pitch, step, floor, ceiling, missing, offset, scan, reverse })
+    const key = JSON.stringify({
+      area,
+      pitch,
+      step,
+      floor,
+      ceiling,
+      missing,
+      offset,
+      scan,
+      reverse,
+      mesh: this.mesh ? this.recipe : null,
+    })
     return { area, key }
   }
   async show() {
     window.clearTimeout(this.recalcTimer)
     this.active = true
     const ws = this.ws
+    const mesh = this.mesh
+    const label = mesh ? '生成三角网' : '生成点云'
+    const previous = this.camera
     const { area, key } = this.changed()
     if (this.cloud && this.positionKey === key) {
       this.recolor()
@@ -161,24 +144,32 @@ export class Scene {
     $('zoomBar').hidden = true
     $('scene').setAttribute('aria-busy', 'true')
     viewError()
-    busy('生成点云')
+    busy(label)
     try {
       const cloud = await ws.client.call(
         'cloud',
-        { area, settings: ws.settings },
+        { area, settings: ws.settings, mesh: mesh ? this.recipe : undefined },
         token.signal,
-        (n, total) => busy('生成点云 · ' + Math.floor((n * 100) / total) + '%'),
+        (n, total) => busy(label + ' · ' + Math.floor((n * 100) / total) + '%'),
       )
       if (token.signal.aborted) return
       this.renderer ??= renderer(this.surface)
       this.cloud = cloud
       this.positionKey = key
-      this.camera = new Camera(positions(cloud, ws.ds, ws.settings))
+      this.camera = new Camera(positions(cloud, ws.ds, ws.settings), cloud.mesh?.faces)
+      if (previous) this.camera.matchAngle(previous)
       this.surface.style.visibility = 'visible'
       $('triad').hidden = false
       this.recolor()
     } catch (err) {
-      if (!aborted(err) && !token.signal.aborted) viewError(message(err))
+      if (!aborted(err) && !token.signal.aborted) {
+        if (mesh) {
+          this.mesh = false
+          toast(message(err))
+          if (onDrawer(btn('display'))) displayOptions(ws, true)
+          await this.show()
+        } else viewError(message(err))
+      }
     } finally {
       if (this.loader === token) {
         this.loader = undefined
@@ -242,26 +233,51 @@ export class Scene {
   recolor() {
     if (!this.cloud || !this.camera) return
     this.colors = paintCloud(this.cloud, this.ws.settings, this.rgb)
+    const edits = this.cloud.mesh?.edits
+    if (edits?.filled) {
+      if (this.colors === this.cloud.rgb) this.colors = this.colors.slice()
+      for (let i = 0; i < edits.codes.length; i++)
+        if (edits.codes[i] === 2) this.colors.set([255, 98, 154], 3 * i)
+    }
     this.upload()
   }
   private upload() {
     if (!this.cloud || !this.camera || !this.colors) return
     const view = this.preview
     if (view) colorPreview(view, this.cloud, this.colors, this.ws.settings, this.ws.process.selected)
-    this.renderer!.update(this.camera.vertices, view?.colors ?? this.colors)
+    this.renderer!.update(
+      this.camera.vertices,
+      view?.colors ?? this.colors,
+      view ? undefined : this.cloud.mesh?.faces,
+    )
     this.camera.size = this.size
     this.ws.legend()
     $('zoomBar').hidden = false
     $('cloudStats').hidden = false
     const missing = this.rgb && !view ? this.cloud.texture?.unmatched : 0
-    $('cloudStats').textContent =
+    const mesh = this.cloud.mesh
+    const edits = mesh?.edits
+    const stats = $('cloudStats')
+    stats.textContent =
       (this.ws.cloudArea ? '选区 · ' : '') +
       (view ? (view.stage === 'rejects' ? '红色为剔除点' : stages[view.stage]) + ' · ' : '') +
       (this.cloud.step > 1 ? '抽样 ' : '') +
-      comma(this.range!.sampled) +
-      ' 点' +
+      (mesh
+        ? comma(mesh.faces.length / 3) +
+          ' 面' +
+          (edits?.smoothed ? ' · 平滑' : '') +
+          (edits?.filled ? ' · 补点 ' + comma(edits.filled) : '')
+        : comma(this.range!.sampled) + ' 点') +
       (missing ? ' · ' + comma(missing) + ' 无图像' : '')
+    this.updateToggle()
+    if (mesh?.recipe && $('meshJump'))
+      $<HTMLInputElement>('meshJump').placeholder = '自动 ' + fmt(mesh.recipe.usedJump, 5)
     this.refresh()
+  }
+  updateToggle() {
+    const stats = btn('cloudStats')
+    stats.disabled = !this.canSwitch
+    stats.title = !this.canSwitch ? '' : this.mesh ? '显示原始点云 (G)' : '显示三角网 (G)'
   }
   update() {
     if (!this.active) return
@@ -292,6 +308,15 @@ export class Scene {
     const signal = this.controller.signal,
       c = this.surface
     let pan = false
+    $('cloudStats').addEventListener(
+      'click',
+      () => {
+        if (!this.canSwitch) return
+        this.selectMesh(!this.mesh)
+        if (onDrawer(btn('display'))) displayOptions(this.ws, true)
+      },
+      { signal },
+    )
     gesture(c, signal, {
       start: (_, e) => {
         pan = e.button !== 0 || e.shiftKey
@@ -390,6 +415,7 @@ export class Scene {
         return
       }
       const { xyz, origin } = this.range!
+      const edits = this.range!.mesh?.edits
       const leveled = this.transformed && !!this.preview?.result.datum
       const label = this.preview?.result.labels[this.preview.ids[k]]
       const line = origin?.[k * 2 + 1],
@@ -406,6 +432,11 @@ export class Scene {
           depthRow: src.row,
         }
       readout([
+        edits?.codes[k] === 2
+          ? '<em>插补点</em>'
+          : edits?.codes[k] === 1
+            ? pair('原值', fmt(edits.raw[k], 4))
+            : undefined,
         label === -1 ? '<em>剔除点</em>' : label ? pair('区域', label) : undefined,
         src && ds.frames > 1 ? pair(ds.paired ? 'R 帧' : '帧', src.frame) : undefined,
         src ? pair('行', src.row) : undefined,
@@ -463,7 +494,7 @@ export class Scene {
         : ['X', 'Y', 'Z']
     const signs = grid ? [1, -1, ds.paired ? -1 : 1] : [1, 1, 1]
     if (grid && opts.reverse) signs[opts.scan ? 0 : 1] *= -1
-    if (grid && ds.paired && ds.presets) signs[opts.scan ? 1 : 0] *= -1
+    if (grid && ds.paired && (ds.presets || ds.cut?.flippedX)) signs[opts.scan ? 1 : 0] *= -1
     for (const i of [0, 1, 2].sort((a, b) => signs[a] * m[6 + a] - signs[b] * m[6 + b])) {
       const x = m[i] * signs[i],
         y = -m[i + 3] * signs[i]
@@ -509,6 +540,9 @@ export class Scene {
       return
     }
     if (this.loaded && this.cloud && this.colors)
-      download(plyBlob(this.cloud, this.colors, this.ws), this.ws.baseName + '-points.ply')
+      download(
+        plyBlob(this.cloud, this.colors, this.ws),
+        this.ws.baseName + (this.cloud.mesh ? '-mesh.ply' : '-points.ply'),
+      )
   }
 }

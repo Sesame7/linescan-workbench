@@ -146,7 +146,7 @@ export class Workspace {
     document.body.classList.toggle('has-modes', modes.length > 1)
     for (const el of all('[data-view]')) el.onclick = () => this.setMode(el.dataset.view as View)
   }
-  setMode(mode: View, initial = false) {
+  setMode(mode: View, initial = false, mesh = false) {
     if (!initial && mode === this.mode) return
     this.series.close()
     this.surface.close()
@@ -178,6 +178,7 @@ export class Workspace {
     } else {
       this.grid?.hide()
       this.scene ??= new Scene(this)
+      if (this.grid) this.scene.mesh = mesh
       void this.scene.show()
     }
     this.measure?.mode()
@@ -235,8 +236,38 @@ export class Workspace {
   info(force = false) {
     dataInfo(this, force)
   }
+  get extraction() {
+    if (!this.grid) return
+    const area =
+      this.mode === 'cloud'
+        ? this.cloudArea
+        : this.measure?.tool === 'region'
+          ? this.grid.overlays.box
+          : undefined
+    if (this.ds.kind === 'profile')
+      return { label: '截面', box: { left: 0, right: this.ds.cols, top: 0, bottom: 1 } }
+    return {
+      label: area ? '选区' : this.mode === 'cloud' ? '点云范围' : '视区',
+      box: area ?? this.grid.view.area,
+    }
+  }
   prepare(id: string) {
     if (id === 'saveMenu') {
+      const native = this.extraction
+      const points =
+        this.ds.kind === 'points' &&
+        this.scene?.loaded &&
+        (this.ds.derived || this.ds.faces || this.scene.range!.sampled !== this.ds.totalPoints)
+      $('saveNative').hidden = !native && !points
+      if (points) {
+        $('saveNative').innerHTML = icon('cloud') + '全部实测点 PLY'
+        $('saveNative').title = '全部有限 XYZ 与源文件颜色'
+      }
+      if (native) {
+        $('saveNative').innerHTML = icon('roi') + native.label + '原值 NPZ'
+        const { left, right, top, bottom } = native.box
+        $('saveNative').title = right - left + ' × ' + (bottom - top)
+      }
       $('savePlan').hidden = !(
         this.measure?.patternSpec ||
         this.series.active ||
@@ -246,6 +277,8 @@ export class Workspace {
         this.review.active
       )
       $('saveCloud').hidden = this.mode !== 'cloud'
+      $('saveCloud').innerHTML =
+        icon('cloud') + (this.scene?.mesh ? '导出三角网 PLY' : '导出当前点云 PLY')
       btn('saveCloud').disabled = !this.scene?.loaded
       $('saveSection').hidden = !this.measure?.active
       btn('saveSection').disabled = !this.measure?.ready
@@ -316,7 +349,17 @@ export class Workspace {
     else if (key === 'c' && this.sync.available) this.sync.active ? this.sync.close() : this.sync.open()
     else if (key === 'd' && this.surface.available) this.surface.toggle()
     else if (key === 'b' && this.series.available) this.series.toggle()
-    else if (this.process.tracing && (key === 'escape' || key === 't'))
+    else if (key === 'g' && this.mode === 'cloud' && this.scene?.canSwitch) $('cloudStats').click()
+    else if (
+      key === 'g' &&
+      this.settings.height &&
+      this.ds.kind !== 'profile' &&
+      this.mode !== 'passes' &&
+      this.mode !== 'cloud'
+    ) {
+      this.cloudArea = this.measure?.tool === 'region' ? this.grid?.overlays.box : undefined
+      this.setMode('cloud', false, true)
+    } else if (this.process.tracing && (key === 'escape' || key === 't'))
       $(key === 't' ? 'traceReturn' : 'traceClose').click()
     else if (this.process.active && key === 'escape') this.process.escape()
     else if (this.process.picking && key === 'backspace') this.process.undo()

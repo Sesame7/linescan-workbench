@@ -1,6 +1,6 @@
 import { Client, aborted, fromPicker, readDrop } from './client.ts'
 import { message, type Methods, type Index, type Input } from './model.ts'
-import { $, q, all, input, drawMark, setupIcons, toast } from './ui.ts'
+import { $, q, all, input, drawMark, setupIcons, toast, download } from './ui.ts'
 import { about, bindMenus, closeMenu, closeDrawer, listGroups, title } from './shell.ts'
 import { Workspace } from './workspace.ts'
 import { rawDialog } from './raw-dialog.ts'
@@ -183,6 +183,35 @@ for (const el of [input('fileDialog'), input('directoryDialog')])
     if (files.length) void open(files)
   }
 $('unload').onclick = unload
+$('saveNative').onclick = async () => {
+  const ws = current
+  const cut = ws?.extraction
+  if (!ws) return
+  const label = cut ? '导出' + cut.label + '原值' : '导出全部实测点'
+  const token = beginLoading(label)
+  try {
+    if (!cut) {
+      const file = await ws.client.call('originals', {}, token.signal)
+      if (!token.signal.aborted) download(file, ws.baseName + '-all.ply')
+      return
+    }
+    const { box } = cut
+    const blob = await ws.client.call(
+      'extract',
+      { box, settings: ws.settings, scale: ws.ruler.scaleValues },
+      token.signal,
+      (n, total) => {
+        if (token === loadToken)
+          q('#loading span').textContent = label + ' · ' + Math.round((n * 100) / total) + '%'
+      },
+    )
+    if (!token.signal.aborted) download(blob, ws.baseName + '-r' + box.top + '-c' + box.left + '.npz')
+  } catch (e) {
+    if (!aborted(e)) toast(message(e))
+  } finally {
+    if (loadToken === token) stopLoading()
+  }
+}
 $('batchOpen').onclick = () => {
   if (current) openBatch(current, follow)
 }

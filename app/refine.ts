@@ -1,5 +1,5 @@
 import { channelAt, validAt, type Engine } from './data.ts'
-import { check, lineCount, sourceAt, rangeOK, MAX_POINTS } from './model.ts'
+import { check, lineCount, sourceAt, rangeOK, MAX_POINTS, measuredZ } from './model.ts'
 import { processPoints } from './processing.ts'
 import { maxCells, type Refinement, type RefineJob } from './refinement.ts'
 
@@ -103,11 +103,12 @@ export async function refine(
     const xyz = engine.points!.xyz
     for (let i = 0; i < size; i++) {
       if ((i & 65535) === 0) await update(i)
-      if (!rangeOK(xyz[3 * i + 2], settings)) continue
+      const z = measuredZ(engine.points!, i)
+      if (!rangeOK(z, settings)) continue
       check(count < capacity, '复测有效点超过 600 万')
       p[count * 3] = xyz[i * 3]
       p[count * 3 + 1] = xyz[i * 3 + 1]
-      p[count * 3 + 2] = xyz[i * 3 + 2]
+      p[count * 3 + 2] = z
       sites[count++] = i
     }
   }
@@ -146,7 +147,7 @@ export async function refine(
     }
   } else {
     const xyz = engine.points!.xyz
-    peak = { index, x: xyz[index * 3], y: xyz[index * 3 + 1], z: xyz[index * 3 + 2] }
+    peak = { index, x: xyz[index * 3], y: xyz[index * 3 + 1], z: measuredZ(engine.points!, index) }
   }
   const { candidate, suppressed, omitted, removed, spacing } = result
   progress?.(100, 100)

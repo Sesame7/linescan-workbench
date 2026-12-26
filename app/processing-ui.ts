@@ -213,7 +213,9 @@ export class Processing {
       this.ws.cloudArea = area ? { ...area } : undefined
       this.ws.setMode('cloud')
     }
+    this.scene.raw()
     this.active = true
+    this.scene.updateToggle()
     $('processing').hidden = false
     $('workspace').classList.add('processing')
     pressed(btn('process'), true)
@@ -255,6 +257,7 @@ export class Processing {
     if (!this.active) return
     if (this.ownsDrawer()) closeDrawer()
     this.active = false
+    this.scene.updateToggle()
     if (this.measuring) this.ws.ruler.close()
     this.task?.abort()
     this.task = undefined

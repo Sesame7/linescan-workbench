@@ -1,8 +1,8 @@
 import {
   LRU,
   check,
+  rejection,
   lineCount,
-  rangeOK,
   sourceAt,
   recordAt,
   MAX_FILE,
@@ -31,6 +31,7 @@ import {
 import { decodeImage } from './images.ts'
 import { textData, arrayAsTable } from './tables.ts'
 import { pcd, ply } from './points.ts'
+import { stl } from './stl.ts'
 import { las } from './las.ts'
 import { scaleFor, rawPixel } from './palette.ts'
 import { example } from './sample.ts'
@@ -42,6 +43,7 @@ import { RAW, rawRaster, streamSlots, type Layout } from './raw.ts'
 
 export type Signatures = Record<string, [string, string]>
 async function decode(file: RecordFile, mode: TextMode, raw?: Layout): Promise<Decoded> {
+  if (file.unpack) return file.unpack()
   const suffix = ext(file.path)
   check(file.size <= MAX_FILE, '请单独打开超过 256 MiB 的 RAW 文件')
   const bytes = await file.read()
@@ -53,6 +55,7 @@ async function decode(file: RecordFile, mode: TextMode, raw?: Layout): Promise<D
   if (IMAGE.test(suffix)) return decodeImage(bytes, suffix)
   if (suffix === 'pcd') return pcd(bytes)
   if (suffix === 'ply') return ply(bytes)
+  if (suffix === 'stl') return stl(bytes)
   if (suffix === 'las') return las(bytes)
   check(bytes.byteLength <= 128 * 1024 * 1024, '单个文本超过 128 MiB，请分段打开')
   return textData(new TextDecoder().decode(bytes), suffix, mode)
@@ -62,12 +65,28 @@ export function channelAt(data: Raster, at: number) {
   if (data.channels % 2 === 0 && !data.data[pos + data.channels - 1]) return NaN
   return data.data[pos]
 }
-export function validAt(r: Raster, x: Raster | undefined, k: number, options: Options, ds: Dataset) {
+export function rejectionAt(r: Raster, x: Raster | undefined, k: number, options: Options, ds: Dataset) {
   const v = channelAt(r, k)
-  if (v === r.invalid || (r.mask && !r.mask[k]) || !rangeOK(v, options)) return false
-  if (!x) return !ds.paired && (!r.axis || Number.isFinite(r.axis[k % r.width]))
-  const c = channelAt(x, k)
-  return Number.isFinite(c) && c !== x.invalid && (!ds.presets || (c !== -1 && c !== -1e6))
+  if (r.absent?.[k]) return rejection.absent
+  let flags = !Number.isFinite(v) || v === r.invalid || (r.mask && !r.mask[k]) ? rejection.invalid : 0
+  if (v === options.missing) flags |= rejection.missing
+  if ((options.floor !== null && v < options.floor) || (options.ceiling !== null && v > options.ceiling))
+    flags |= rejection.range
+  if (x) {
+    const c = channelAt(x, k)
+    if (
+      !Number.isFinite(c) ||
+      c === x.invalid ||
+      (x.mask && !x.mask[k]) ||
+      (ds.presets && (c === -1 || c === -1e6))
+    )
+      flags |= rejection.x
+  } else if (ds.paired || (ds.axis && !r.axis) || (r.axis && !Number.isFinite(r.axis[k % r.width])))
+    flags |= rejection.x
+  return flags
+}
+export function validAt(r: Raster, x: Raster | undefined, k: number, options: Options, ds: Dataset) {
+  return rejectionAt(r, x, k, options, ds) === 0
 }
 /** Shared by the interactive section and the full-resolution, sequential reader.
  * Only the requested columns are copied. The sweep reuses these three buffers. */
@@ -90,7 +109,8 @@ export function readSection(
           0.7152 * r.data[k * r.channels + 1] +
           0.0722 * r.data[k * r.channels + 2]
         : channelAt(r, k)
-    const visible = r.channels !== 4 || !!r.data[k * r.channels + 3]
+    const visible =
+      (!r.mask || !!r.mask[k]) && (r.channels % 2 === 1 || !!r.data[k * r.channels + r.channels - 1])
     valid[i] =
       visible &&
       Number.isFinite(values[i]) &&
@@ -193,6 +213,7 @@ export class Engine {
         result.data.buffer.byteLength +
           (result.axis?.byteLength || 0) +
           (result.mask?.byteLength ?? 0) +
+          (result.absent?.byteLength ?? 0) +
           Object.values(result.acquisition ?? {}).reduce((n, a) => n + (a?.byteLength ?? 0), 0),
       )
     return result
@@ -323,6 +344,8 @@ export class Engine {
         totalPoints: parsed.xyz.length / 3,
         hasColors: !!parsed.rgb,
         dropped: parsed.rejected,
+        faces: parsed.mesh?.faces.length ? parsed.mesh.faces.length / 3 : undefined,
+        derived: !!parsed.mesh?.edits,
         format: parsed.format,
       })
     }
@@ -385,7 +408,7 @@ export class Engine {
       check(height.kind === 'raster' && height.channels === 1, '高度通道需要单通道数值图')
       check(height.width === cols && height.height === rows, '灰度与高度尺寸不同，请分别打开')
       if (height.note && height !== parsed) issues.push(height.note)
-      base.missing = presets ? -1 : (height.invalid ?? null)
+      base.missing = entry.cut ? entry.cut.settings.missing : presets ? -1 : (height.invalid ?? null)
       if (presets) {
         base.floor = 950
         base.ceiling = 1650
@@ -419,6 +442,7 @@ export class Engine {
     if (presets === 'out' && base.offset && !this.slots.get(last + 1)?.height)
       issues.push('缺少尾帧，末端 795 行没有对应的 R')
     if (rows === 1 && first === last) base.scan = false
+    if (entry.cut) Object.assign(base, entry.cut.settings)
     const kind =
       rows === 1 && first === last && hasHeight
         ? 'profile'
@@ -432,6 +456,7 @@ export class Engine {
       return describe(row ?? s)
     })
     const canReinterpret =
+      !entry.cut &&
       parsed.channels === 1 &&
       !presets &&
       !entry.info.rawBytes &&
@@ -441,6 +466,7 @@ export class Engine {
       kind !== 'profile'
     return (this.active = {
       ...common,
+      cut: entry.cut,
       cols,
       rows,
       first,
@@ -546,6 +572,7 @@ export class Engine {
     }
     const k = depthRow * ds.cols + col
     const meta = r?.acquisition ?? a?.acquisition
+    const sensorRow = r?.acquisition ? depthRow : row
     const record = recordAt(ds, line),
       depth = recordAt(ds, line, options.offset)
     return {
@@ -555,7 +582,11 @@ export class Engine {
       depthFrame: depth.frame,
       depthRow: depth.row,
       sensor: meta
-        ? { counter: meta.counter?.[row], clock: meta.clock?.[row], encoder: meta.encoder?.[row] }
+        ? {
+            counter: meta.counter?.[sensorRow],
+            clock: meta.clock?.[sensorRow],
+            encoder: meta.encoder?.[sensorRow],
+          }
         : undefined,
       other,
       image: a ? rawPixel(a, row * ds.cols + col) : undefined,

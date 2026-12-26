@@ -1,4 +1,5 @@
-import { MAX_POINTS, check, clamp, type Points } from './model.ts'
+import { MAX_POINTS, check, clamp, type Points, type Triangles } from './model.ts'
+import { Faces } from './faces.ts'
 
 export class PointWriter {
   private values: Float64Array
@@ -150,6 +151,7 @@ function vertices(
   fields: Field[],
   n: number,
   note?: string,
+  lists?: { total: number; size: string; index: string },
 ): Points {
   check(fields.length > 0 && fields.length < 1024, '点属性表异常')
   const last = fields.at(-1)!,
@@ -164,6 +166,13 @@ function vertices(
     blue = field('blue', 'b', 'diffuse_blue')
   const packed = field('rgb', 'rgba')
   const writer = new PointWriter(kind, n)
+  const code = kind === 'PLY' ? field('lsw_edit') : undefined,
+    raw = field('lsw_original_z')
+  let edits: Triangles['edits']
+  if (code) {
+    check(raw && lists, '含处理值的网格缺少原始值或面索引')
+    edits = { raw: new Float64Array(n), codes: new Uint8Array(n), filled: 0, smoothed: 0 }
+  }
   const buf = new DataView(new ArrayBuffer(4))
   const little = format !== 'binary_big_endian'
   const planar = format === 'binary_compressed'
@@ -213,9 +222,53 @@ function vertices(
       g = (rgb >>> 8) & 255
       b = rgb & 255
     }
+    if (edits) {
+      const state = get(code!),
+        value = get(raw!)
+      check(
+        (state === 0 || state === 1 || state === 2) &&
+          (state === 2 || Number.isFinite(value)) &&
+          (state !== 0 || get(z) === value),
+        '网格原值与处理标记不一致',
+      )
+      edits.codes[i] = state
+      edits.raw[i] = value
+      if (state === 1) edits.smoothed++
+      if (state === 2) edits.filled++
+    }
     writer.add(get(x), get(y), get(z), r, g, b)
   }
-  return writer.finish(note)
+  const points = writer.finish(note)
+  if (!lists) return points
+  const faces = new Faces(lists.total)
+  let ptr = stride * n
+  const take = (type: string) => {
+    check(ptr + Number(type[1]) <= view.byteLength, '二进制网格面已截断')
+    const v = read(view, ptr, type, little)
+    ptr += Number(type[1])
+    return v
+  }
+  for (let j = 0; j < lists.total; j++) {
+    if (text) {
+      check(from < ascii.length, '网格面已截断')
+      const next = ascii.indexOf('\n', from)
+      const row = ascii
+        .slice(from, next < 0 ? ascii.length : next)
+        .trim()
+        .split(/\s+/)
+        .map(Number)
+      from = next < 0 ? ascii.length : next + 1
+      check(row.length === row[0] + 1, '网格面的顶点数不符')
+      faces.add(row.slice(1))
+    } else {
+      const count = take(lists.size)
+      check(count >= 0 && count <= 65535, '网格面的顶点数无效')
+      const ids = []
+      for (let k = 0; k < count; k++) ids.push(take(lists.index))
+      faces.add(ids)
+    }
+  }
+  return faces.attach(points, edits)
 }
 function layout() {
   const fields: Field[] = []
@@ -256,6 +309,23 @@ export function ply(data: ArrayBuffer) {
     }
     if (isVertex && key === 'property') add(b, plyTypes[a])
   }
+  const elements = lines.filter(s => s[0] === 'element')
+  const face = elements[1]
+  const total = Number(face?.[2])
+  const props = lines.slice(lines.indexOf(face) + 1).filter(s => s[0] === 'property')
+  const prop = props[0]
+  const lists =
+    face?.[1] === 'face' &&
+    Number.isSafeInteger(total) &&
+    total > 0 &&
+    total <= 4000000 &&
+    props.length === 1 &&
+    prop[1] === 'list' &&
+    ['vertex_indices', 'vertex_index'].includes(prop[4]) &&
+    /^[ui][124]$/.test(plyTypes[prop[2]]) &&
+    /^[ui][124]$/.test(plyTypes[prop[3]])
+      ? { total, size: plyTypes[prop[2]], index: plyTypes[prop[3]] }
+      : undefined
   return vertices(
     data,
     'PLY',
@@ -263,7 +333,8 @@ export function ply(data: ArrayBuffer) {
     format,
     fields,
     count,
-    faces ? '仅显示顶点，未加载网格面' : undefined,
+    faces && !lists ? '仅显示顶点，未加载网格面' : undefined,
+    lists,
   )
 }
 export function pcd(data: ArrayBuffer) {
