@@ -5,7 +5,7 @@ import { pgm } from './helpers.mjs'
 
 export async function exerciseSeries(
   page,
-  { click, visible, content, open, settle, waitText, size, save, shot, photograph },
+  { builtIn, click, visible, content, open, settle, waitText, size, save, shot, photograph },
 ) {
   const wait = async () => {
     await page.waitForSelector('#series[aria-busy=false] #sVerdict')
@@ -33,8 +33,7 @@ export async function exerciseSeries(
     return file(name, data)
   }
   await size(1440, 900)
-  await click('.primary [data-menu=openMenu]')
-  await click('#openMenu [data-open=reference]')
+  await builtIn('reference')
   await page.waitForSelector('#panels[aria-busy=false]')
   await click('#togglePlot')
   await click('#seriesOpen')

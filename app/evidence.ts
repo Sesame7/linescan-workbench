@@ -1,7 +1,8 @@
 import { check, sourceAt, rowsForFrame, type Points, type Raster, type Samples } from './model.ts'
 import { checkedContext, type Context, type Evidence, type Note } from './notes.ts'
 import { pace, type Progress } from './window.ts'
-import { leaf, type Channel } from './catalog.ts'
+import type { Channel } from './catalog.ts'
+import { leaf } from './model.ts'
 import type { Engine } from './data.ts'
 import { sha256 as hash } from './digest.ts'
 
@@ -34,17 +35,9 @@ async function digestValues(chunks: unknown[], values: (Samples | undefined)[]) 
   }
   return json(chunks)
 }
-// Notes hash their region's source frames. A project also checks every
-// channel in the selected scan, including missing slots and auxiliary data.
-const projects = new WeakMap<Engine, { source: Engine['active']; digest: string }>()
-export async function projectIdentity(engine: Engine, progress?: Progress) {
-  const ds = engine.active
-  const cached = projects.get(engine)
-  if (cached?.source === ds) return cached.digest
-  const tick = pace(progress)
-  await tick(0, true)
-  const parts: unknown[] = [
-    'scan-1',
+// The order is part of the saved project and annotation identity.
+function layoutFields(ds: Engine['active']) {
+  return [
     ds.kind,
     ds.first,
     ds.last,
@@ -55,10 +48,18 @@ export async function projectIdentity(engine: Engine, progress?: Progress) {
     ds.paired,
     ds.axis,
     ds.presets,
-    ds.ordinate,
-    ds.cut,
-    ds.recording,
   ]
+}
+// Notes hash their region's source frames. A project also checks every
+// channel in the selected scan, including missing slots and auxiliary data.
+const projects = new WeakMap<Engine, { source: Engine['active']; digest: string }>()
+export async function projectIdentity(engine: Engine, progress?: Progress) {
+  const ds = engine.active
+  const cached = projects.get(engine)
+  if (cached?.source === ds) return cached.digest
+  const tick = pace(progress)
+  await tick(0, true)
+  const parts: unknown[] = ['scan-1', ...layoutFields(ds), ds.ordinate, ds.cut, ds.recording]
   if (engine.points) parts.push(await stamp(engine.points))
   else {
     const channels: Channel[] = ['image', 'height', 'x']
@@ -122,19 +123,7 @@ export async function evidence(
   const { focus: f } = c
   const images: Evidence['images'] = [],
     coordinates: number[] = []
-  const signatures: unknown[] = [
-    ds.kind,
-    ds.first,
-    ds.last,
-    ds.cols,
-    ds.rows,
-    ds.streamLines,
-    ds.pointOffset,
-    ds.paired,
-    ds.axis,
-    ds.presets,
-    c,
-  ]
+  const signatures: unknown[] = [...layoutFields(ds), c]
   const tick = pace(progress)
   if (f.kind === 'cloud') {
     const p = engine.points!

@@ -78,6 +78,7 @@ export interface Group {
   array?: boolean
   issues: string[]
 }
+export const leaf = (path: string) => path.split('/').at(-1)!
 export const groupLabel = (g: Group) => g.caption ?? g.name
 export function relativeNames(groups: Group[], sep: string) {
   const paths = groups.map(g => g.path.split('/').filter(Boolean))

@@ -10,6 +10,7 @@ import { learnFeature, locateFeatures } from '../app/feature.ts'
 import { suiteOf, toJSON } from '../app/suite.ts'
 import { signatures, alignment, ranges, files } from './manifest.mjs'
 import assert from 'node:assert/strict'
+import { sampleData } from './sample-data.mjs'
 
 const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
 const save = (name, doc) =>
@@ -18,11 +19,11 @@ const channel = 'image'
 const height = { low: null, high: null }
 const plan = (ds, spec) => ({ ...makePlan(ds, ds.defaults, {}, { kind: 'feature', spec }), version })
 
-globalThis.__EXAMPLE__ = (await readFile(new URL('../assets/bogie.bin', import.meta.url))).toString(
-  'base64',
-)
-globalThis.__EXAMPLE_WIDTH__ = 720
-globalThis.__EXAMPLE_HEIGHT__ = 2850
+const sample = await sampleData()
+globalThis.__EXAMPLE__ = sample.packed.toString('base64')
+globalThis.__EXAMPLE_WIDTH__ = sample.width
+globalThis.__EXAMPLE_HEIGHT__ = sample.height
+globalThis.__EXAMPLE_SIZE__ = sample.size
 const demo = new Engine()
 await demo.index([], true)
 const ds = await demo.open({ id: 0 })

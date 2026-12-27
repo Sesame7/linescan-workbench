@@ -3,14 +3,10 @@ import assert from 'node:assert/strict'
 
 export async function exerciseStandard(
   page,
-  { click, visible, waitText, size, save, photograph, settle },
+  { builtIn, click, visible, waitText, size, save, photograph, settle },
 ) {
   await size(1440, 900)
-  if (await visible('#trySample')) await click('#trySample')
-  else {
-    await click('[data-menu=openMenu]:visible')
-    await click('[data-open=demo]:visible')
-  }
+  await builtIn('demo')
   await waitText('#fileTitle', '转向架')
   await page.waitForSelector('#loading', { state: 'hidden' })
   await page.waitForSelector('#panels[aria-busy=false]')

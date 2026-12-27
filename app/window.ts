@@ -1,4 +1,5 @@
-import { readSection, whiteOf, type Engine } from './data.ts'
+import { readSection, whiteOf } from './raster.ts'
+import type { Engine } from './data.ts'
 import {
   check,
   lineCount,

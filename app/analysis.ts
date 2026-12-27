@@ -7,7 +7,8 @@ import {
   type Dataset,
   type Bounds,
 } from './model.ts'
-import { channelAt, validAt, type Engine } from './data.ts'
+import { channelAt, validAt } from './raster.ts'
+import type { Engine } from './data.ts'
 
 export const BANDS = [40, 70, 105, 135, 165, 195, 225, 255, 290, 330, 360, 380].map(c => 1000 + 4 * c)
 export function grille(ds: Dataset, side: 'left' | 'right', center: number): Bounds | undefined {

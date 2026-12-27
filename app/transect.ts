@@ -10,7 +10,8 @@ import {
   type Dataset,
   type Raster,
 } from './model.ts'
-import { readSection, type Engine } from './data.ts'
+import { readSection } from './raster.ts'
+import type { Engine } from './data.ts'
 import { pace, type Progress } from './window.ts'
 import type { Scale } from './scale.ts'
 

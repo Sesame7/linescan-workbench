@@ -45,6 +45,7 @@ export function bytes(n: number) {
   return fmt(n / 1000 ** j, j > 1 ? 2 : 0) + ' ' + ['B', 'KB', 'MB', 'GB'][j]
 }
 export const icons: Record<string, string> = {
+  more: 'M5 12h.1M12 12h.1M19 12h.1',
   edit: 'm5 15 11-11 4 4-11 11-5 1ZM14 6l4 4',
   tag: 'M3 4h9l9 9-8 8-10-10ZM8 8h.1',
   trend: 'M3 4v16h18M6 14l4-6 5 4 5-7',

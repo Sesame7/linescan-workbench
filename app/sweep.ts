@@ -1,4 +1,5 @@
-import { readSection, type Engine } from './data.ts'
+import { readSection } from './raster.ts'
+import type { Engine } from './data.ts'
 import { sourceAt, rowsForFrame, message, type Raster, type Section } from './model.ts'
 import { measuredAxis, sectionMeasure } from './profile-tools.ts'
 import { checkSpec, fieldsFor, profileInfo, type Series, type SweepJob } from './series.ts'

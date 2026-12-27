@@ -12,7 +12,8 @@ import {
   type Points,
   type Raster,
 } from './model.ts'
-import { channelAt, validAt, rejectionAt, type Engine } from './data.ts'
+import { channelAt, validAt, rejectionAt } from './raster.ts'
+import type { Engine } from './data.ts'
 import { relief } from './pixels.ts'
 
 const budget = 1_100_000

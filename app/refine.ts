@@ -1,4 +1,5 @@
-import { channelAt, validAt, type Engine } from './data.ts'
+import { channelAt, validAt } from './raster.ts'
+import type { Engine } from './data.ts'
 import { check, lineCount, sourceAt, rowsForFrame, rangeOK, MAX_POINTS, measuredZ } from './model.ts'
 import { processPoints } from './processing.ts'
 import { maxCells, type Refinement, type RefineJob } from './refinement.ts'

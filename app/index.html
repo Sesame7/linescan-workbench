@@ -90,7 +90,16 @@
         <button id="process" class="active-only" title="点云处理 (T)" aria-label="点云处理" hidden>
           <i data-i="layers"></i><span>处理</span>
         </button>
-        <span class="rule active-only"></span>
+        <button
+          id="tools"
+          class="icon active-only"
+          data-menu="toolMenu"
+          aria-haspopup="menu"
+          aria-label="分析工具"
+          title="分析工具 (K)"
+        >
+          <i data-i="more"></i>
+        </button>
         <button class="icon active-only" id="display" title="显示设置 (S)" aria-label="显示设置">
           <i data-i="tune"></i>
         </button>
@@ -313,21 +322,21 @@
     </aside>
     <div class="menu" id="openMenu" role="menu" hidden>
       <button data-open="folder"><i data-i="folders"></i>打开文件夹</button>
-      <button data-open="file"><i data-i="file"></i>选择文件</button>
       <button id="lineOpen"><i data-i="stream"></i>采集回放</button>
       <button id="loadPlan" class="active-only"><i data-i="inspect"></i>载入检测方案</button>
-      <button id="notesOpen" class="active-only" title="标注与复核 (N)">
-        <i data-i="tag"></i>标注与复核
-      </button>
-      <button id="batchOpen" class="active-only" title="批量检测 (A)">
-        <i data-i="layers"></i>批量检测
-      </button>
+      <hr />
       <button data-open="demo" class="active-only"><i data-i="sample"></i>查看示例</button>
       <button data-open="reference"><i data-i="ruler"></i>模拟样件</button>
       <button data-open="gauge"><i data-i="cloud"></i>倾斜样件</button>
       <button data-open="strip"><i data-i="trend"></i>带材样组</button>
       <hr class="active-only" />
       <button id="unload" class="active-only"><i data-i="close"></i>关闭数据</button>
+    </div>
+    <div class="menu" id="toolMenu" role="menu" aria-label="分析工具" hidden>
+      <div id="contextTools"></div>
+      <button id="notesOpen"><i data-i="tag"></i>标注与复核<kbd>N</kbd></button>
+      <button id="batchOpen"><i data-i="layers"></i>批量检测<kbd>A</kbd></button>
+      <button id="toolsInfo"><i data-i="info"></i>数据详情<kbd>I</kbd></button>
     </div>
     <div class="menu" id="sets" role="menu" hidden>
       <input

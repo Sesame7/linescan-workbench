@@ -3,14 +3,12 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { signatures, ranges, alignment } from './manifest.mjs'
+import { sampleData } from './sample-data.mjs'
 
 process.chdir(fileURLToPath(new URL('..', import.meta.url)))
 const read = p => readFile(p, 'utf8')
 const { version } = JSON.parse(await read('package.json'))
-const data = await readFile('assets/bogie.bin')
-const demo = JSON.parse(await read('assets/bogie.json'))
-if (createHash('sha256').update(data).digest('hex') !== demo.sha256)
-  throw Error('Example checksum failed')
+const demo = await sampleData()
 const define = {
   __LAZ_WASM__: JSON.stringify(
     (await readFile('node_modules/laz-perf/lib/worker/laz-perf.wasm')).toString('base64'),
@@ -22,6 +20,7 @@ const define = {
   __LR_RANGES__: JSON.stringify(ranges),
   __EXAMPLE_WIDTH__: JSON.stringify(demo.width),
   __EXAMPLE_HEIGHT__: JSON.stringify(demo.height),
+  __EXAMPLE_SIZE__: JSON.stringify(demo.size),
 }
 const debug = process.argv.includes('--debug')
 const bundle = async entry => {
@@ -37,7 +36,14 @@ const bundle = async entry => {
     legalComments: 'none',
     define,
     supported: { 'inline-script': true },
+    metafile: true,
   })
+  if (entry === 'main') {
+    const decoder = Object.keys(result.metafile.inputs).find(file =>
+      /^app\/(?:data|catalog|laz|images)\.ts$/.test(file),
+    )
+    if (decoder) throw Error('Decoder must stay in the worker: ' + decoder)
+  }
   return result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script')
 }
 const [app, worker] = await Promise.all([bundle('main'), bundle('worker')])
@@ -76,7 +82,7 @@ const fields = {
   ICON: Buffer.from(icon).toString('base64'),
   APP: app,
   WORKER: worker,
-  SAMPLE: data.toString('base64'),
+  SAMPLE: demo.packed.toString('base64'),
   CSS: styles.code,
   LICENSES: licenses.join('\n').replaceAll('--', '- -'),
 }

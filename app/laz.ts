@@ -1,5 +1,6 @@
 /// <reference types="emscripten" />
 import { createLazPerf, type LazPerf } from 'laz-perf'
+import { binaryBytes } from './base64.ts'
 import { decodeChunkTable, lazPerfBackend } from '@qgustavor/las-reader/laz'
 import { check, MAX_POINTS, MAX_FILE } from './model.ts'
 import { recordStream, lasHeader, type LasHeader } from './las.ts'
@@ -10,9 +11,7 @@ declare const __LAZ_WASM__: string
 let decoder: Promise<LazPerf> | undefined
 function runtime() {
   if (typeof __LAZ_WASM__ === 'undefined') return createLazPerf()
-  const binary = atob(__LAZ_WASM__)
-  const bytes = new Uint8Array(binary.length)
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+  const bytes = binaryBytes(__LAZ_WASM__)
   return createLazPerf({ wasmBinary: bytes.buffer })
 }
 

@@ -1,7 +1,5 @@
 import { check, message, type Bounds, type Raster } from './model.ts'
 import type { Engine } from './data.ts'
-import { decodeImage } from './images.ts'
-import { ext } from './catalog.ts'
 import { components } from './regions.ts'
 import { pace, type Progress } from './window.ts'
 import { csvBlob, row } from './csv.ts'
@@ -54,12 +52,7 @@ export function foreground(r: Raster) {
   return mask
 }
 export async function reference(e: Engine) {
-  const file = e.annotation,
-    ds = e.active
-  check(file && ds.frames === 1, '此数据没有独立参考掩膜')
-  const r = await decodeImage(await file.read(), ext(file.path))
-  check(ds.cols === r.width && ds.rows === r.height, '参考掩膜与原图尺寸不符')
-  return foreground(r)
+  return foreground(await e.referenceMask())
 }
 
 // Evaluation is strictly downstream of detection. The reference never enters a baseline,

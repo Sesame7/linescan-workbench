@@ -5,7 +5,7 @@ import { decode } from 'fast-png'
 /** Drive only the public UI of the standalone file, including actual downloaded bytes. */
 export async function exerciseTools(
   page,
-  { click, visible, waitText, content, save, settle, shot, size, info, photograph },
+  { builtIn, click, visible, waitText, content, save, settle, shot, size, info, photograph },
 ) {
   const select = async tool => {
     await page.selectOption('#rulerTool', tool)
@@ -29,8 +29,7 @@ export async function exerciseTools(
     await settle()
   }
   const load = async (key, name) => {
-    await click('#openCompact .arrow')
-    await click('#openMenu [data-open=' + key + ']')
+    await builtIn(key)
     await waitText('#fileTitle', name)
     await page.waitForSelector('#panels[aria-busy=false]')
     await settle()

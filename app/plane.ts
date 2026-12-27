@@ -1,5 +1,5 @@
 import type { Engine } from './data.ts'
-import { channelAt, validAt } from './data.ts'
+import { channelAt, validAt } from './raster.ts'
 import { check, lineCount, sourceAt, rowsForFrame, type Methods } from './model.ts'
 import { Errors, PlaneMoments, signedDistance, type PlaneResult } from './geometry.ts'
 

@@ -1,4 +1,5 @@
-import { channelAt, validAt, whiteOf, type Engine } from './data.ts'
+import { channelAt, validAt, whiteOf } from './raster.ts'
+import type { Engine } from './data.ts'
 import { crc32 } from './zip.ts'
 import {
   check,

@@ -40,6 +40,33 @@
 .menu button:hover {
   background: #eef5f3;
 }
+#tools svg {
+  stroke-width: 3.3;
+}
+#toolMenu {
+  min-width: 201px;
+}
+#toolsInfo {
+  display: none;
+}
+@media (max-width: 420px) {
+  body.active #info {
+    display: none;
+  }
+  #toolsInfo {
+    display: flex;
+  }
+}
+#toolMenu kbd {
+  margin-left: auto;
+  font: 12px system-ui;
+  color: var(--muted);
+}
+#contextTools:not(:empty) {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 4px;
+  margin-bottom: 4px;
+}
 #sets {
   width: 360px;
   display: flex;
@@ -554,9 +581,6 @@ input[aria-invalid='true'] {
   body.active #actions {
     flex: none;
     gap: 1px;
-  }
-  #actions .rule {
-    display: none;
   }
   #actions .icon,
   #actions button:not(.icon) {

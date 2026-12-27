@@ -16,7 +16,7 @@ export function csvRows(text) {
 
 export async function exerciseProcessing(
   page,
-  { click, content, visible, open, save, shot, settle, size, waitText, photograph, info },
+  { builtIn, click, content, visible, open, save, shot, settle, size, waitText, photograph, info },
 ) {
   const done = async () => {
     await page.locator('#processing[aria-busy=false] #processOptions').waitFor()
@@ -43,8 +43,7 @@ export async function exerciseProcessing(
     return { path: f, points: parsed, head: data.subarray(0, data.indexOf('end_header')).toString() }
   }
   await size(1440, 900)
-  await click('.primary .arrow')
-  await click('#openMenu [data-open=gauge]')
+  await builtIn('gauge')
   await done()
   assert.equal(await content('#processScale'), '标定 · mm')
   await waitText('#processBody', '剔除 240 点')
@@ -246,8 +245,7 @@ export async function exerciseProcessing(
     'Thresholds, input rejection, manual datum, undo, scale changes, reimport and spatial clustering OK',
   )
 
-  await click('#openCompact .arrow')
-  await click('#openMenu [data-open=demo]')
+  await builtIn('demo')
   await page.waitForSelector('#panels[aria-busy=false]')
   await settle()
   await page.keyboard.press('t')

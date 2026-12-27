@@ -1,5 +1,6 @@
 import { check, type Bounds, type Dataset } from './model.ts'
 import type { LaserSpec } from './laser.ts'
+import { binaryBytes } from './base64.ts'
 
 // Two camera coordinates per station, in sensor order. Keep the same precision
 // through a JSON plan, a worker round-trip and a recropped height package.
@@ -65,12 +66,12 @@ function decode(a: LaserAxis) {
   )
   let binary
   try {
-    binary = atob(values)
+    binary = binaryBytes(values)
   } catch {
     throw new Error(issue)
   }
   check(binary.length === length * 16, issue)
-  const src = new DataView(Uint8Array.from(binary, c => c.charCodeAt(0)).buffer)
+  const src = new DataView(binary.buffer)
   const pixels = new Float64Array(length * 2)
   let valid = 0
   for (let j = 0; j < pixels.length; j += 2) {

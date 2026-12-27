@@ -1,5 +1,5 @@
 import type { Frame, Group, Index, Input, Kind } from './model.ts'
-import { MAX_FILE, check, message, relativeNames } from './model.ts'
+import { MAX_FILE, leaf, check, message, relativeNames } from './model.ts'
 import { zipIndex, type Source } from './zip.ts'
 import { RAW } from './raw.ts'
 import { isTiff, independentTiff } from './tiff-pages.ts'
@@ -12,7 +12,6 @@ export const IMAGE = /^(bmp|tif|tiff|png|jpg|jpeg|webp|pgm|pfm|npy)$/i
 export const TEXT = /^(csv|tsv|txt|asc)$/i
 export const CLOUD = /^(ply|pcd|xyz|pts|xyzrgb|obj|stl|las|laz)$/i
 export const ext = (path: string) => path.split('.').pop()!.toLowerCase()
-export const leaf = (path: string) => path.split('/').at(-1)!
 export const parent = (path: string) => path.split('/').slice(0, -1).join('/')
 export const order = new Intl.Collator('zh-Hans', { numeric: true, sensitivity: 'base' })
 export type Channel = 'image' | 'height' | 'x'

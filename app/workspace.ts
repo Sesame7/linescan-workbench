@@ -18,6 +18,7 @@ import { snapshot } from './capture.ts'
 import { canBeCloud } from './point-pair.ts'
 import { registrationDialog } from './registration-ui.ts'
 import { SliceView } from './slice-view.ts'
+import { laserPossible } from './laser.ts'
 
 export class Workspace {
   openDerived?: (file: File) => void
@@ -369,8 +370,36 @@ export class Workspace {
           this.review.active
         )
   }
+  private toolMenu() {
+    const group = $('contextTools')
+    group.replaceChildren()
+    const option = (symbol: string, label: string, key: string, run?: () => void) => {
+      const button = document.createElement('button')
+      button.innerHTML = icon(symbol) + label + (key ? '<kbd>' + key.toUpperCase() + '</kbd>' : '')
+      button.onclick = () => {
+        closeMenu()
+        if (run) run()
+        else this.key(key)
+      }
+      group.append(button)
+    }
+    if (this.sync.available && !this.sync.active) option('stream', '采集校对', 'c')
+    if (this.series.available && !this.series.active) option('trend', '连续测量', 'b')
+    if (this.surface.available && !this.surface.active && this.mode !== 'passes') {
+      option('roi', '区域检测', 'd')
+      if (laserPossible(this.ds) && !this.settings.height)
+        option('wave', '激光线', '', () => this.surface.openLaser())
+    }
+    if (this.linkable) {
+      option('layers', this.grid?.joint ? '关闭联动' : '三维联动', 'l')
+      if (this.mode !== 'cloud') option('cloud', '点云处理', 't')
+      if (this.mode !== 'cloud' || this.scene?.canSwitch)
+        option('sample', this.mode === 'cloud' && this.scene?.mesh ? '返回点云' : '三角网', 'g')
+    }
+  }
   prepare(id: string) {
-    if (id === 'saveMenu') {
+    if (id === 'toolMenu') this.toolMenu()
+    else if (id === 'saveMenu') {
       const native = this.extraction
       const points =
         this.ds.kind === 'points' &&

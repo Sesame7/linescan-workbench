@@ -1,0 +1,36 @@
+# 维护与验证
+
+工作台的两个交付文件是一个离线 HTML 和一个独立 Node 命令行程序。源代码使用原生 TypeScript 模块，构建时内嵌后台脚本、样件、配准表和 LAZ 解码器。运行时无需安装服务、拉取字体或下载算法。
+
+## 从哪一层开始改
+
+| 需求 | 先看这些模块 | 验证重点 |
+| --- | --- | --- |
+| 文件格式与采集分组 | `catalog.ts`、`data.ts`、`model.ts` | 用短样本覆盖字节序、截断、尺寸与缺帧。先验证单文件，再验证序列和 ZIP |
+| 原值、坐标与标定 | `raster.ts`、`window.ts`、`scale.ts`、`cut.ts` | 旋转、色阶和画布抽样不能改变原始样本。再次裁剪仍应能回到来源 |
+| 加入一种检测 | `plan.ts`、检测计算模块、`batch.ts`、`batch-output.ts` | 在单项与批量路径共用校验、计算、单位和结果。旧方案若会被静默改义，需使用新版本 |
+| 浏览器交互 | `workspace.ts`、`shell.ts`、`client.ts`、`worker.ts` | 只在适用数据上显示操作。切换文件、取消和关闭窗口后，迟到的结果不能覆盖新数据 |
+| 移机、标注和复查 | `project.ts`、`notes.ts`、`evidence.ts` | 保存条件及原始位置。验证失败时当前视图应能继续使用 |
+| 性能和体积 | `scripts/build.mjs`、`scripts/sample-data.mjs`、`tiles.ts`、`renderer.ts` | 解码留在后台。查看器与命令行使用同一算法。内置数据应逐值一致 |
+
+模块名未标路径时位于 `app/`。交互层用 `import type` 引用数据引擎，计算模块可直接接收引擎实例。构建会检查主界面不会引入文件目录与底层解码器。图像读取接口见 `Engine.layer`，数值窗口见 `readWindow`，任务参数和结果见 `Methods`，批量执行入口见 `runGroup`。
+
+## 验证范围
+
+在仓库根目录安装 Node 依赖，再执行所需命令。浏览器测试使用本机 Edge、Chrome 或 Chromium，必要时通过 `LINESCAN_BROWSER` 指定可执行文件。
+
+```sh
+npm ci
+npm run check
+node --test test/laser-standard.test.mjs
+npm run build
+npm run test:browser -- --only=laser,planes
+npm run test:browser -- --only=processing,register
+npm run format:check
+npm run verify
+```
+
+- `--only=` 只运行列出的场景，使用最近一次构建。全部名称见 `test/browser.mjs` 的 `cases`。结果和截图保存在 `work/browser/`。建议修复后同时做单独启动和完整运行，避免测试依赖前一个场景的状态。
+- `npm run verify` 包括类型检查、单元测试、构建、独立命令行和离线浏览器测试。默认走软件渲染。设置环境变量 `LINESCAN_WEBGL=1` 后重跑浏览器场景，检查 WebGL 路径。
+- 已恢复车侧数据时，运行 `npm run test:sample` 和 `npm run test:sample:browser`。也可只运行 `npm run test:browser -- --only=sample`。这些测试需要较多内存和时间。外部样本的获取、授权及限制见各功能文档。
+- 代码和模拟样本可以重建。现场数据、第三方参考数据、工作目录、依赖和构建文件各自保存，验证打包清单时应避免混入测试缓存。

@@ -355,6 +355,7 @@ input('planFile').onchange = () => {
   if (file) void open([{ file, path: file.name }])
 }
 $('cancel').onclick = stopLoading
+$('toolsInfo').onclick = () => $('info').click()
 $('info').onclick = () => {
   if (current) current.info()
   else about()
@@ -417,7 +418,10 @@ document.addEventListener('keydown', e => {
     return
   }
   if (!current) return
-  if (key === 'n') {
+  if (key === 'k') {
+    e.preventDefault()
+    $('tools').click()
+  } else if (key === 'n') {
     e.preventDefault()
     $('notesOpen').click()
   } else if (key === 'a') {

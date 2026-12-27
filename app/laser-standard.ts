@@ -28,15 +28,7 @@ export interface StandardJob extends LaserJob {
 
 async function observe(e: Engine, job: StandardJob, q: Standard, progress?: Progress) {
   const ds = e.active
-  const ref =
-    ds.id === q.id
-      ? e
-      : await e.select({
-          id: q.id,
-          raw: ds.raw,
-          mode: ds.textMode,
-          interpret: ds.canReinterpret ? 'image' : undefined,
-        })
+  const ref = await e.imageReference(q.id)
   const a = ref.active
   compatible(layout(ds), a, '标准件')
   check(

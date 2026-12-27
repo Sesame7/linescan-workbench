@@ -1,5 +1,5 @@
 import { check, clamp, type Options, type Raster, type TileJob } from './model.ts'
-import { channelAt } from './data.ts'
+import { channelAt } from './raster.ts'
 import { colorIndex, colorTable } from './palette.ts'
 
 /** Average only measured samples. At high reductions sample a uniform subgrid per output pixel. */

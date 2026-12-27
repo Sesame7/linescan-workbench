@@ -150,15 +150,7 @@ export function flatProfile(ds: Dataset, file: FlatFile): FlatProfile {
 async function reference(e: Engine, q: Exposure) {
   check(q && Number.isSafeInteger(q.id) && q.id >= 0 && e.groups[q.id], '请选择参考数据')
   const ds = e.active
-  const ref =
-    ds.id === q.id
-      ? e
-      : await e.select({
-          id: q.id,
-          raw: ds.raw,
-          mode: ds.textMode,
-          interpret: ds.canReinterpret ? 'image' : undefined,
-        })
+  const ref = await e.imageReference(q.id)
   const a = ref.active
   check(
     supportsFlat(a) &&

@@ -1,4 +1,5 @@
-import { rejectionAt, whiteOf, type Engine } from './data.ts'
+import { rejectionAt, whiteOf } from './raster.ts'
+import type { Engine } from './data.ts'
 import { checkedBox, pace, type Progress } from './window.ts'
 import { checkedScale, checkedSettings, type Scale } from './scale.ts'
 import {

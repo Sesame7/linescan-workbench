@@ -12,7 +12,7 @@ import {
   type Stretch,
   type TextMode,
 } from './model.ts'
-import { leaf } from './catalog.ts'
+import { leaf } from './model.ts'
 import { original } from './cut.ts'
 import { defaultMesh, type MeshOptions } from './mesh.ts'
 
@@ -290,7 +290,6 @@ export function displayOptions(ws: Workspace, force = false) {
        ${row('沿水平方向扫描', checkBox('scan', opts.scan))}
        ${row('反转行序', checkBox('reverse', opts.reverse))}
        ${opts.image && depth && !$('syncMix') ? row('高度偏移（行）', num('offset', opts.offset, '高度偏移')) : ''}
-       ${ws.sync.available && !ws.sync.active ? '<button id="syncOpen" class="rowButton" title="采集校对 (C)">采集校对</button>' : ''}
        ${depth ? row('点云行距', num('pitch', opts.pitch, '点云行距')) : ''}
        ${depth && !ds.paired && !ds.axis ? row('点云列距', num('step', opts.step, '点云列距')) : ''}
     </details>`
@@ -299,7 +298,6 @@ export function displayOptions(ws: Workspace, force = false) {
     <p id="formError" class="danger" hidden></p><button id="resetOptions" class="rowButton">恢复默认</button>`
   if (!showDrawer(btn('display'), '显示设置', form, force)) return
   if ($('displayMix')) bindMix(ws.grid!, 'display')
-  if ($('syncOpen')) $('syncOpen').onclick = () => ws.sync.open()
   if ($('palette')) $<HTMLSelectElement>('palette').value = opts.palette
   if (scene) {
     const size = $<HTMLInputElement>('pointSize')
