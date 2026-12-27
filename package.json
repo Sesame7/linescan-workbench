@@ -1,7 +1,8 @@
 {
   "name": "linescan-workbench",
-  "version": "0.67.0",
+  "version": "0.68.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Offline viewer for line scans, height maps, profiles and point clouds",
   "engines": {

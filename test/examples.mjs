@@ -32,11 +32,19 @@ const dir = await mkdtemp('work/examples-')
 const files = unzipSync(await read('LineScan-Examples.zip'))
 assert.deepEqual(Buffer.from(files['panel.lsw-project.zip']), await read('panel.lsw-project.zip'))
 for (const [name, bytes] of Object.entries(files)) {
-  assert.match(name, /^(?:(?:plans|samples|projects)\/)?[\w-]+(?:\.[\w-]+)+$/)
+  if (name !== 'LICENSE') assert.match(name, /^(?:(?:plans|samples|projects)\/)?[\w-]+(?:\.[\w-]+)+$/)
   assert.ok(bytes.byteLength, name)
   const target = join(dir, name)
   await mkdir(dirname(target), { recursive: true })
   await writeFile(target, bytes)
+}
+const license = Buffer.from(files.LICENSE).toString()
+assert.match(license, /MIT License\s+Copyright \(c\) 2026 Sesame7/)
+for (const name of ['LineScan-Workbench.html', 'LineScan-Workbench-en.html', 'LineScan-CLI.mjs']) {
+  const code = (await read(name)).toString()
+  assert.ok(code.includes(license), name)
+  assert.match(code, /Third-party software licenses/)
+  assert.match(code, /实拍数据|Materials derived from real captures/)
 }
 const program = resolve('dist/LineScan-CLI.mjs')
 const run = args => {

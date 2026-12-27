@@ -88,6 +88,22 @@ licenses.push(
   'laz-perf · https://github.com/hobuinc/laz-perf · JavaScript bundled and minified\n' +
     (await read('docs/laz-perf-LICENSE.txt')),
 )
+const notice = await read('NOTICE.md')
+const [chinese, englishScope] = notice.split('## English')
+const own = await read('LICENSE')
+const scope = text =>
+  text
+    .replace(/^#.*\n/gm, '')
+    .replace(/\[([^\]]+)\]\(LICENSE\)/g, '$1')
+    .trim()
+const legal = (en = false) =>
+  [
+    'LineScan Workbench',
+    scope(en ? englishScope : chinese),
+    own,
+    'Third-party software licenses',
+    ...licenses,
+  ].join('\n\n')
 const layout = await read('app/index.html')
 const icon = layout
   .match(/<svg\b[^>]*>[\s\S]*?<\/svg>/)?.[0]
@@ -106,7 +122,7 @@ async function render(layout, locale) {
     WORKER: worker,
     SAMPLE: demo.packed.toString('base64'),
     CSS: css.code,
-    LICENSES: licenses.join('\n').replaceAll('--', '- -'),
+    LICENSES: legal(!!locale).replace(/<\/script/gi, '<\\/script'),
   }
   return layout.replace(/@@([A-Z]+)@@/g, (_, name) => {
     if (!Object.hasOwn(fields, name)) throw Error('Unknown template field ' + name)
@@ -144,8 +160,7 @@ const cli = await build({
   define,
 })
 checkImports(cli.metafile)
-const program =
-  cli.outputFiles[0].text + '\n/*\n' + licenses.join('\n').replaceAll('*/', '* /') + '\n*/\n'
+const program = cli.outputFiles[0].text + '\n/*\n' + legal(true).replaceAll('*/', '* /') + '\n*/\n'
 await writeFile(tool, program)
 const artifacts = [
   [dest, html],

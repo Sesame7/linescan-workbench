@@ -426,6 +426,12 @@ input[aria-invalid='true'] {
 #drawerBody summary {
   cursor: pointer;
 }
+#drawerBody pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 12px/1.55 var(--mono);
+  user-select: text;
+}
 #drawerBody p,
 #drawerBody dd {
   overflow-wrap: anywhere;

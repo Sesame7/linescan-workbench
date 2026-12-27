@@ -40,6 +40,8 @@ export async function writeExamples(release) {
   for (const [name, blob] of files) injected[name] = await bytes(blob)
   const set = {
     'README.md': await readFile('docs/examples.md'),
+    'NOTICE.md': await readFile('NOTICE.md'),
+    LICENSE: await readFile('LICENSE'),
     'panel.lsw-project.zip': panel,
     'samples/scan-table.csv': await readFile('docs/samples/scan-table.csv'),
     ['samples/' + record.name]: await bytes(record),

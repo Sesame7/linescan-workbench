@@ -194,13 +194,14 @@ export function about() {
     <dt>图像</dt><dd>BMP · PNG · JPEG · WebP</dd>
     <dt>数值图</dt><dd>TIFF · NPY / NPZ · PGM · PFM · RAW</dd>
     <dt>轮廓</dt><dd>CSV · TSV · TXT · ASC</dd>
-    <dt>点云与网格</dt><dd>PLY · PCD · LAS · LAZ · XYZ · PTS · OBJ · STL</dd>
+    <dt>点云与网格</dt><dd>PLY · PCD · LAS · LAZ · XYZ · XYZI · PTS · OBJ · STL</dd>
     <dt>压缩包</dt><dd>ZIP · 存储或 Deflate</dd>
     </dl></fieldset>
     <details><summary>序列与通道</summary><p>同目录的连续编号按数值排序。以 _R、_X 结尾的文件按编号配对。相同前缀的 _gray、_height 和 _depth 也可识别。</p><p>表格可在数据详情中切换为数值矩阵、XZ 截面或 XYZ 坐标。单个文件最大 256 MiB，文本最大 128 MiB。单独打开的 RAW、LAS 和 LAZ 支持大文件分段。LAZ 支持点格式 0–3、6–8。</p></details>
-    <details><summary>快捷键</summary>${shortcuts()}</details>`,
+    <details><summary>快捷键</summary>${shortcuts()}</details>
+    <details><summary>软件许可</summary><pre>${esc($('licenses').textContent ?? '')}</pre></details>`,
   )
 }
 export function shortcuts() {
-  return `<dl class="long"><dt>缩放 / 平移</dt><dd>滚轮 / 拖动</dd><dt>适应 / 原始像素</dt><dd>F / 1</dd><dt>切换数据</dt><dd>[ / ]</dd><dt>跳到帧</dt><dd>J</dd><dt>剖面 / 选区</dt><dd>P / R</dd><dt>测量 / 连续测量</dt><dd>M / B</dd><dt>采集检查 / 点云处理</dt><dd>Q / T</dd><dt>分析工具 / 标注</dt><dd>K / N</dd><dt>区域检测 / 批量检测</dt><dd>D / A</dd><dt>三维联动 / 三角网</dt><dd>L / G</dd><dt>采集校对</dt><dd>C</dd><dt>撤销一点 / 清空</dt><dd>Backspace / Delete</dd><dt>显示 / 详情</dt><dd>S / I</dd><dt>点云平移</dt><dd>右键拖动</dd></dl>`
+  return `<dl class="long"><dt>缩放 / 平移</dt><dd>滚轮 / 拖动</dd><dt>适应 / 原始像素</dt><dd>F / 1</dd><dt>切换数据</dt><dd>[ / ]</dd><dt>定位</dt><dd>J</dd><dt>剖面 / 选区</dt><dd>P / R</dd><dt>测量 / 连续测量</dt><dd>M / B</dd><dt>采集检查 / 点云处理</dt><dd>Q / T</dd><dt>分析工具 / 标注</dt><dd>K / N</dd><dt>区域检测 / 批量检测</dt><dd>D / A</dd><dt>三维联动 / 三角网</dt><dd>L / G</dd><dt>采集校对</dt><dd>C</dd><dt>撤销一点 / 清空</dt><dd>Backspace / Delete</dd><dt>显示 / 详情</dt><dd>S / I</dd><dt>点云平移</dt><dd>右键拖动</dd></dl>`
 }

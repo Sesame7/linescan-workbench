@@ -212,6 +212,8 @@ def build(base, output):
     r, count, cloud = geometry(index)
     view = ROOT / "viewer"
     doc = (view / "template.html").read_text(encoding="utf-8")
+    notices = "\n".join((ROOT / name).read_text(encoding="utf-8") for name in ("NOTICE.md", "LICENSE"))
+    doc += "\n<!--\n" + notices.replace("--", "- -") + "\n-->\n"
     for ext in ("css", "js"):
         doc = doc.replace(f"@@{ext}@@", (view / f"viewer.{ext}").read_text(encoding="utf-8"))
     for code, img in [("A", gray), ("B", registered), ("H", heatmap(r, count))]:

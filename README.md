@@ -139,4 +139,6 @@ python -m unittest discover -s tests
 
 可选的 `python tools/billet.py --download` 从 [Zenodo](https://zenodo.org/records/8190119) 获取铝坯样例。打开生成的 `data/external/profiles-csv.zip` 即可查看。该样例由原作者发布，许可见来源页面，仓库和车侧发布包均不包含其数据。
 
-项目代码和车侧数据尚未指定再分发许可。查看器内附第三方依赖的许可声明。
+## 许可
+
+项目自有代码采用 [MIT 许可证](LICENSE)，署名 Sesame7。车体原图、实拍衍生资料和第三方材料不在授权范围内，详见[许可范围](NOTICE.md)。离线版的软件许可在未打开数据时从右上角信息菜单查看。
