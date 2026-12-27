@@ -47,6 +47,11 @@ export type Settings = Pick<
 function filters({ reverse, scan, offset, pitch, step, floor, ceiling, missing }: Settings): Settings {
   return { reverse, scan, offset, pitch, step, floor, ceiling, missing }
 }
+export function intrinsicScale(ds?: Dataset): Scale {
+  if (ds?.cut?.motion) return { pitch: ds.cut.motion.pitch }
+  if (ds?.cut?.laser?.axis) return { z: 1 }
+  return {}
+}
 export function checkedScale(value: Scale, ds?: Dataset) {
   check(value && typeof value === 'object' && !Array.isArray(value), '标定值无效')
   const keys = ['column', 'pitch', 'z', 'x', 'xyz'] as const
@@ -58,15 +63,20 @@ export function checkedScale(value: Scale, ds?: Dataset) {
       scale[k] = n
     }
   check(Object.keys(value).length === Object.keys(scale).length, '未知的标定轴')
-  if (ds?.cut?.laser?.axis) {
-    check(scale.z === undefined || scale.z === 1, '两平面高度已是毫米，不能重复缩放')
-    scale.z = 1
-  }
+  const fixed = intrinsicScale(ds)
+  for (const k of keys)
+    if (fixed[k] !== undefined) {
+      check(
+        scale[k] === undefined || scale[k] === fixed[k],
+        k === 'z' ? '两平面高度已是毫米，不能重复缩放' : '等距图的行距已由编码器确定',
+      )
+      scale[k] = fixed[k]
+    }
   return scale
 }
 export function checkedSettings(
   value: Settings,
-  ds: { defaults: { image?: unknown; height?: unknown } },
+  ds: { defaults: { image?: unknown; height?: unknown }; cut?: Dataset['cut'] },
 ) {
   check(value && typeof value === 'object', '采集参数无效')
   const out = filters(value)
@@ -76,7 +86,7 @@ export function checkedSettings(
       typeof scan === 'boolean' &&
       Number.isSafeInteger(offset) &&
       Math.abs(offset) <= 1e6 &&
-      (offset === 0 || (ds.defaults.image && ds.defaults.height)) &&
+      (offset === 0 || (!ds.cut?.motion && ds.defaults.image && ds.defaults.height)) &&
       [pitch, step].every(n => Number.isFinite(n) && n > 0 && n < 1e9),
     '方案的采集参数无效',
   )

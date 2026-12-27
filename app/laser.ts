@@ -43,6 +43,7 @@ export const laserPossible = (ds: Dataset) =>
     !ds.streamLines &&
     !ds.recording &&
     !ds.cut?.laser &&
+    !ds.cut?.motion &&
     ds.kind !== 'profile' &&
     ds.rows >= 3 &&
     ds.cols >= 3

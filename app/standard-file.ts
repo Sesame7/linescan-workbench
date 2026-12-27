@@ -1,5 +1,5 @@
 import { check, version, type Dataset } from './model.ts'
-import { checkedScale, type Scale } from './scale.ts'
+import { checkedScale, intrinsicScale, type Scale } from './scale.ts'
 import { compatible, layout, object } from './source-layout.ts'
 import { axisList, standardLimit, validateStandard, type Standard, type Axis } from './standards.ts'
 
@@ -13,7 +13,7 @@ export const newBook = (): StandardBook => ({ name: '', rows: [], tolerance: nul
 export function possibleAxes(ds: Dataset): Axis[] {
   if (ds.kind === 'points') return ['xyz']
   const keys: Axis[] = ['column']
-  if (ds.kind !== 'profile') keys.push('pitch')
+  if (ds.kind !== 'profile' && !ds.cut?.motion) keys.push('pitch')
   if (ds.axis || ds.paired) keys.push('x')
   if (ds.defaults.height && !ds.cut?.laser?.axis) keys.push('z')
   return keys
@@ -32,7 +32,7 @@ export function calibrationFile(ds: Dataset, book: StandardBook, values: Scale) 
   const keys = possibleAxes(ds)
   const scale = checkedScale(values, ds)
   check(
-    axisList(scale).every(k => keys.includes(k) || (k === 'z' && ds.cut?.laser?.axis)),
+    axisList(scale).every(k => keys.includes(k) || intrinsicScale(ds)[k]),
     '存在当前数据不支持的标定轴',
   )
   check(rows.length || axisList(scale).length, '没有可保存的比例或标准件记录')

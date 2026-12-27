@@ -76,7 +76,12 @@ export class SyncPanel {
     ws.signal.addEventListener('abort', () => this.close(), { once: true })
   }
   get available() {
-    return !!this.ws.grid && this.ws.ds.kind !== 'profile' && lineCount(this.ws.ds) > 1
+    return (
+      !!this.ws.grid &&
+      !this.ws.ds.cut?.motion &&
+      this.ws.ds.kind !== 'profile' &&
+      lineCount(this.ws.ds) > 1
+    )
   }
   get flatJob() {
     return this.flat.snapshot()

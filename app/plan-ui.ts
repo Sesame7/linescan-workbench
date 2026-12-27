@@ -182,6 +182,19 @@ function summary(ws: Workspace, p: Plan) {
       ['允许偏差', '±' + tolerance + '%'],
     )
     if (scale) pairs.push(['脉冲当量', scale + ' mm'])
+    if (a.spec.sampling) {
+      const { pitch, tolerance, box } = a.spec.sampling
+      pairs.push(
+        ['等距取样', pitch + ' mm/行'],
+        ['取样偏差', '≤ ' + tolerance + ' mm'],
+        [
+          '范围',
+          box
+            ? '行 ' + box.top + ' – ' + (box.bottom - 1) + ' · 列 ' + box.left + ' – ' + (box.right - 1)
+            : '全部',
+        ],
+      )
+    }
   } else if (a.kind === 'alignment') {
     const { box, windows, center, radius, tolerance } = a.spec
     pairs.push(

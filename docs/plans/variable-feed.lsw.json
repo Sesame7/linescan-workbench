@@ -1,0 +1,47 @@
+{
+  "schema": "linescan-workbench/plan-4",
+  "version": "0.31.0",
+  "input": {
+    "cols": 240,
+    "image": "PGM · 8",
+    "height": "PFM · 32F",
+    "rgb": false,
+    "paired": false,
+    "axis": false,
+    "points": null,
+    "ordinate": null,
+    "preset": "",
+    "raw": null
+  },
+  "settings": {
+    "reverse": false,
+    "scan": true,
+    "offset": 0,
+    "pitch": 0.1,
+    "step": 0.1,
+    "floor": null,
+    "ceiling": null,
+    "missing": null
+  },
+  "scale": {
+    "column": 0.1,
+    "z": 1
+  },
+  "allLines": false,
+  "action": {
+    "kind": "timing",
+    "spec": {
+      "interval": 200,
+      "pulses": 10,
+      "scale": 0.01,
+      "tolerance": 15,
+      "direction": 0,
+      "require": "both",
+      "sampling": {
+        "pitch": 0.1,
+        "tolerance": 0.05
+      }
+    }
+  },
+  "unit": "行"
+}

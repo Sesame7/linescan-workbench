@@ -348,6 +348,22 @@ export class Engine {
     }
     const firstImage = await firstUsable('image')
     const firstHeight = await firstUsable('height')
+    if (entry.motion && entry.cut) {
+      const motion = await entry.motion()
+      entry = { ...entry, cut: { ...entry.cut, motion } }
+      if (motion.missed) {
+        for (const a of startup.values()) {
+          check(a.kind === 'raster' && a.absent, '等距图缺少空行标记')
+          for (let i = 0; i < motion.line.length; i++)
+            if (Number.isNaN(motion.line[i])) {
+              check(
+                a.absent.subarray(i * a.width, (i + 1) * a.width).every(Boolean),
+                '等距图在未匹配行含有数据',
+              )
+            }
+        }
+      }
+    }
     const primary = firstImage ?? firstHeight ?? firstSlot.x
     check(primary, '缺少可读取的通道')
     const parsed = startup.get(primary.key) ?? (await this.get(primary))

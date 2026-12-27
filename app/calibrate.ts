@@ -1,4 +1,4 @@
-import type { Scale } from './scale.ts'
+import { intrinsicScale, type Scale } from './scale.ts'
 import { $, btn, input, toast } from './ui.ts'
 import { closeDrawer, showDrawer } from './shell.ts'
 import type { Workspace } from './workspace.ts'
@@ -24,11 +24,9 @@ export function calibrate(
 ) {
   const { paired } = ws.ds,
     scale = ws.ruler.scaleValues
-  const intrinsic = ws.ds.cut?.laser?.axis
-  if (intrinsic) {
-    keys = keys.filter(k => k !== 'z')
-    if (!keys.length) return toast('两平面高度已按毫米标定')
-  }
+  const fixed = intrinsicScale(ws.ds)
+  keys = keys.filter(k => !fixed[k])
+  if (!keys.length) return toast(fixed.z ? '两平面高度已按毫米标定' : '等距图的行距已由编码器确定')
   const form = (id: string, title: string, initial?: number) =>
     `<label class="form-row">${title}<input type="number" min="0" step="any" id="${id}" value="${initial ?? ''}"></label>`
   const fields = keys
@@ -39,11 +37,12 @@ export function calibrate(
     ${form('encTravel', '每转行程 · mm')}${form('encCount', '每转脉冲数')}${form('encLine', '每行脉冲数', 1)}
     <button class="rowButton" id="computePitch">填入行距</button></details>`
     : ''
-  const reference = distance
-    ? `<details><summary>按已知长度等比标定</summary>
+  const reference =
+    distance && keys.includes('column') && keys.includes('pitch')
+      ? `<details><summary>按已知长度等比标定</summary>
     ${form('refLength', '两点实际距离 · mm')}
     <button class="rowButton" id="computeGrid">填入相同行列距</button></details>`
-    : ''
+      : ''
   if (
     !showDrawer(
       owner,
@@ -106,10 +105,10 @@ export function calibrate(
     closeDrawer()
     apply(next)
   }
-  btn('scaleRemove').disabled = !Object.keys(scale).some(k => !intrinsic || k !== 'z')
+  btn('scaleRemove').disabled = !Object.keys(scale).some(k => !Object.hasOwn(fixed, k))
   $('scaleRemove').onclick = () => {
     closeDrawer()
-    apply(intrinsic ? { z: 1 } : {})
+    apply(fixed)
   }
   $('scaleForm').onkeydown = e => {
     if (e.key === 'Enter' && e.target instanceof HTMLInputElement) {

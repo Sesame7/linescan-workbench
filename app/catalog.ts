@@ -28,6 +28,7 @@ export interface Slot {
   x?: RecordFile
 }
 export interface Entry {
+  motion?: () => Promise<import('./motion.ts').Motion>
   recording?: () => Promise<{ slot: Slot; first: number; end: number; missing: number }>
   annotation?: RecordFile
   cut?: Cut

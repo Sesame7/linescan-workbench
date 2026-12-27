@@ -22,10 +22,10 @@ import { checkedLaser, type LaserSpec } from './laser.ts'
 const schema = 'linescan-workbench/plan-1'
 const extended = 'linescan-workbench/plan-2'
 const regional = 'linescan-workbench/plan-3'
-export const planesPlan = 'linescan-workbench/plan-4'
+export const mappedPlan = 'linescan-workbench/plan-4'
 const formatFor = (a: PlanAction) =>
-  a.kind === 'laser' && a.spec.calibration
-    ? planesPlan
+  (a.kind === 'laser' && a.spec.calibration) || (a.kind === 'timing' && a.spec.sampling)
+    ? mappedPlan
     : a.kind === 'register' ||
         a.kind === 'laser' ||
         (a.kind === 'surface' && (a.spec.peer?.pass || a.spec.peer?.block || a.spec.model)) ||
@@ -53,7 +53,7 @@ export function windowAction(a: PlanAction): a is Extract<PlanAction, { spec: { 
   return a.kind === 'feature' || a.kind === 'surface' || a.kind === 'alignment' || a.kind === 'pattern'
 }
 export interface Plan {
-  schema: typeof schema | typeof extended | typeof regional | typeof planesPlan
+  schema: typeof schema | typeof extended | typeof regional | typeof mappedPlan
   version: string
   input: ReturnType<typeof layout>
   settings: Settings
@@ -76,12 +76,12 @@ export function documentOf(text: string) {
       (data.schema === schema ||
         data.schema === extended ||
         data.schema === regional ||
-        data.schema === planesPlan),
+        data.schema === mappedPlan),
     '无法识别此检测方案或版本不兼容',
   )
   check(object(data.input) && object(data.action) && object(data.settings) && object(data.scale), issue)
   check(
-    text.length <= 65536 || (data.schema === planesPlan && data.action.kind === 'laser'),
+    text.length <= 65536 || (data.schema === mappedPlan && data.action.kind === 'laser'),
     '方案文件过大',
   )
   return data as unknown as Plan
@@ -91,7 +91,7 @@ export async function planText(file: File) {
   const text = await file.text()
   if (file.size > 65536) {
     try {
-      if (documentOf(text).schema === planesPlan) return text
+      if (documentOf(text).schema === mappedPlan) return text
     } catch {}
     throw new Error('普通方案文件不能超过 64 KiB')
   }
@@ -168,6 +168,7 @@ function readAction(
       checked = { kind: 'pattern', spec: checkPattern(ds, { ...action.spec, box }) }
       unit = '个'
     } else if (action.kind === 'alignment') {
+      check(!ds.cut?.motion, '请先在原始扫描上校对通道')
       checked = { kind: 'alignment', spec: checkAlignment(ds, { ...action.spec, box }) }
       unit = '行'
     } else {
@@ -176,12 +177,13 @@ function readAction(
       unit = surfaceUnit(spec.channel, scale, spec.baseline)
     }
   } else if (action.kind === 'timing') {
+    check(!ds.cut?.motion, '请在原始扫描上核对时序')
     check(ds.kind !== 'points' && ds.kind !== 'profile' && lineCount(ds) >= 2, '需要连续扫描行')
     check(
       !action.spec?.native || action.spec.native === embeddedTiming(ds),
       '此方案需要同单位的内置时序',
     )
-    checked = { kind: 'timing', spec: checkTiming(action.spec) }
+    checked = { kind: 'timing', spec: checkTiming(action.spec, ds) }
     unit = '行'
   } else if (action.kind === 'inspection') {
     check(ds.kind !== 'points' && ds.kind !== 'profile' && object(action.criteria), issue)

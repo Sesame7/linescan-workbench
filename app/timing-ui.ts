@@ -12,6 +12,8 @@ import { $, all, btn, comma, download, esc, fmt, input, pressed } from './ui.ts'
 import { numeric, select, field } from './box-fields.ts'
 import type { Workspace } from './workspace.ts'
 import { spark } from './batch-output.ts'
+import { showSampling } from './motion-ui.ts'
+import type { Sampling } from './motion.ts'
 
 const value = (v: number | null) => (v === null ? '—' : fmt(v, 6))
 export class TimingView {
@@ -39,6 +41,7 @@ export class TimingView {
       r.interval && value(r.interval) + ' ' + r.axis,
       r.idle && '编码器恒为 0',
       r.pitch && value(r.pitch) + ' mm/行',
+      r.sampled && '等距取样 ' + comma(r.sampled.rows) + ' 行',
     ]
       .filter(Boolean)
       .join('   ')
@@ -57,8 +60,17 @@ export class TimingView {
   }
   cancel() {
     if (!this.task) return false
-    this.edit()
+    this.recover()
     return true
+  }
+  private recover(reason?: string) {
+    const prev = this.result,
+      retry = this.spec.sampling
+    if (prev && retry) {
+      this.stop()
+      this.report(prev, retry)
+    } else this.edit()
+    if (reason) this.error(reason)
   }
   private stop() {
     this.task?.abort()
@@ -75,7 +87,7 @@ export class TimingView {
     }
     this.active = true
     this.edit()
-    if (run) void this.run(locate)
+    if (run) void this.run(locate, spec)
   }
   selection(): TimingSpec {
     if (this.task || this.result) return this.spec
@@ -155,29 +167,36 @@ export class TimingView {
     }
   }
   private error(s: string) {
-    $('tError').textContent = s
-    $('tError').hidden = false
+    const el = $('tSampleError') ?? $('tError')
+    el.textContent = s
+    el.hidden = false
   }
-  private async run(locate?: number) {
+  private async run(locate?: number, approved?: TimingSpec) {
     if (!this.file && !this.ws.ds.timing && !this.spec.native) {
       this.error('请打开时序文件')
       return
     }
     try {
-      this.spec = this.selection()
+      this.spec = approved ? checkTiming(approved, this.ws.ds) : this.selection()
     } catch (e) {
       this.error(message(e))
       return
     }
     const task = (this.task = new AbortController())
     $('sync').setAttribute('aria-busy', 'true')
+    $('syncExport').hidden = true
     $('syncBody').innerHTML =
-      `<div class="reviewState"><progress id="tProgress" aria-label="时序进度" max="100" value="0"></progress><span>正在检查时序</span><button id="tCancel">取消</button></div>`
+      `<div class="reviewState"><progress id="tProgress" aria-label="时序进度" max="100" value="0"></progress><span>${this.spec.sampling ? '正在生成等距图' : '正在检查时序'}</span><button id="tCancel">取消</button></div>`
     $('tCancel').onclick = () => this.cancel()
     try {
       const r = await this.ws.client.call(
         'timing',
-        { spec: this.spec, file: this.file, bytes: 192 * 1024 * 1024 },
+        {
+          spec: this.spec,
+          file: this.file,
+          source: { settings: this.ws.settings, scale: this.ws.ruler.scaleValues },
+          bytes: 192 * 1024 * 1024,
+        },
         task.signal,
         n => {
           $<HTMLProgressElement>('tProgress').value = n
@@ -190,11 +209,10 @@ export class TimingView {
         all('[data-stamp]', $('syncBody'))[r.issues.findIndex(v => v.start === locate)]?.click()
     } catch (e) {
       if (aborted(e) || task.signal.aborted) return
-      this.edit()
-      this.error(message(e))
+      this.recover(message(e))
     }
   }
-  private report(r: Timing) {
+  private report(r: Timing, retry?: Sampling) {
     this.result = r
     this.spec = r.spec
     $('syncExport').hidden = !r.csv
@@ -219,12 +237,24 @@ export class TimingView {
       <div class="sStats">${stats('异常记录', r.bad)}${stats('缺记录行', r.missing)}${r.clock ? stats('周期 ' + r.axis, r.interval) : stats('每行脉冲', r.pulses)}</div>
       ${r.idle ? '<p class="dWarning">编码器恒为 0，无法推算行距和速度</p>' : r.encoder ? `<div class="sStats">${r.clock ? stats('脉冲/行', r.pulses) : stats('记录行', r.records)}${stats('行距 mm', r.pitch)}${r.spec.native === true || !r.clock ? stats('计数方向', r.sign) : stats('速度 mm/s', r.speed)}</div>` : ''}
       ${plot}
-      ${r.uniform ? `<button id="tApply" ${applied ? 'disabled' : ''}>${applied ? '行距已一致' : '应用行距 ' + value(r.pitch) + ' mm'}</button>` : r.pitch ? '<p class="dWarning">记录不足或步距不稳定，行距仅供参考</p>' : ''}
+      ${!r.idle && typeof r.travel === 'string' ? `<p class="dWarning">${esc(r.travel)}，不能等距取样</p>` : r.uniform ? `<button id="tApply" ${applied ? 'disabled' : ''}>${applied ? '行距已一致' : '应用行距 ' + value(r.pitch) + ' mm'}</button>` : r.pitch && !r.sampled ? '<p class="dWarning">步距不稳定，行距仅供参考</p>' : ''}
+      <div id="tSampling"></div>
       ${this.file ? '<p class="dWarning">复跑方案将读取与数据组同名的时序文件</p>' : ''}
       <div class="sActions"><button id="tSave">保存方案</button><button id="tEdit">调整参数</button></div>
       <div id="tList">${rows}</div>${r.omitted ? `<p class="dWarning">另有 ${r.omitted} 段，详见 CSV</p>` : ''}
     </div>`
     $('tEdit').onclick = () => this.edit()
+    showSampling(
+      this.ws,
+      r,
+      sampling => void this.run(undefined, { ...r.spec, sampling }),
+      () =>
+        this.report(
+          { ...r, spec: { ...r.spec, sampling: undefined }, sampled: undefined },
+          r.spec.sampling,
+        ),
+      retry,
+    )
     $('tSave').onclick = () => $('savePlan').click()
     if ($('tApply'))
       $('tApply').onclick = () => {

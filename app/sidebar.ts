@@ -13,6 +13,7 @@ import {
   type TextMode,
 } from './model.ts'
 import { leaf } from './model.ts'
+import { samplingError } from './motion.ts'
 import { original } from './cut.ts'
 import { defaultMesh, type MeshOptions } from './mesh.ts'
 
@@ -50,8 +51,20 @@ export function dataInfo(ws: Workspace, force = false) {
   const rawAt = (depth: boolean) => {
     if (!ds.cut) return
     const loc = original(ds.cut, line + (depth ? opts.offset : 0), depth)
+    if (!Number.isFinite(loc.frame)) return '—'
     return ds.cut.laser ? String(loc.frame) : loc.frame + ' · 行 ' + loc.row
   }
+  const m = ds.cut?.motion
+  const motion =
+    m && ds.cut
+      ? data('编码器行距', fmt(m.pitch, 6) + ' mm') +
+        data('最大取样偏差', fmt(m.maxError, 6) + ' mm') +
+        data('重复 / 留空', m.repeated + ' / ' + m.missed + ' 行') +
+        (Number.isFinite(m.pulse[line])
+          ? data('源脉冲', m.pulse[line]) +
+            data('取样偏差', fmt(samplingError(m, m.pulse[line], ds.cut.box.top + line), 6) + ' mm')
+          : '')
+      : ''
   const g = ds.rows && recordAt(ds, line),
     r = ds.rows && recordAt(ds, line, opts.offset)
   const lookup = (frame: number) => ds.listed.find(s => s.number === frame)
@@ -108,14 +121,13 @@ export function dataInfo(ws: Workspace, force = false) {
        : ds.cut
          ? data(
              '原始行列',
-             ds.cut.box.top +
-               line +
+             (m ? fmt(m.line[line], 0) : ds.cut.box.top + line) +
                ' · ' +
                (ds.cut.box.left + (ws.latest?.col ?? Math.floor(grid?.view.col ?? 0))),
            ) +
            (opts.image ? data('原图帧', rawAt(false)) : '') +
            (opts.height ? data('原高度帧', rawAt(true)) : '') +
-           (Object.keys(ds.cut.scale).length ? data('标定来源', '原值包') : '')
+           (motion || (Object.keys(ds.cut.scale).length ? data('标定来源', '原值包') : ''))
          : ''
    }
    ${ds.timing || ds.embedded ? data('时序', ds.timing ? leaf(ds.timing) : ds.cut ? '原值包' : ds.recording ? '逐行记录' : 'Profile 内置') : ''}
@@ -127,7 +139,7 @@ export function dataInfo(ws: Workspace, force = false) {
    ${index.skipped ? data('已略过', index.skipped + ' 个非数据或不支持的文件') : ''}
    </dl>
    ${ds.presets && ds.presets !== 'demo' ? '<p>已识别 2024-03-01 车侧样本，按本批次的经验值显示。</p>' : ''}
-   ${ds.gauge ? '<p>合成点云，单位为 mm。基面倾斜 7°，包含 2 个矩形凸台、1 个圆柱、1 个凹槽和 240 个孤立点。</p>' : ds.reference ? '<p>模拟数据，预设每列、每行和每个高度单位均为 0.1 mm。</p><p>第 13 帧第 0 行可测 4 mm 台阶、3 mm 槽深和 8 mm 半高宽。第 18 帧第 52 行圆弧半径为 6 mm。</p>' : ds.defaults.height && ds.kind !== 'profile' ? '<p>高度保留原始单位，扫描行距需依设备标定。</p>' : ''}
+   ${ds.gauge ? '<p>合成点云，单位为 mm。基面倾斜 7°，包含 2 个矩形凸台、1 个圆柱、1 个凹槽和 240 个孤立点。</p>' : ds.reference ? '<p>模拟数据，预设每列、每行和每个高度单位均为 0.1 mm。</p><p>第 13 帧第 0 行可测 4 mm 台阶、3 mm 槽深和 8 mm 半高宽。第 18 帧第 52 行圆弧半径为 6 mm。</p>' : ds.defaults.height && !ds.cut?.motion && !ds.cut?.laser?.axis && ds.kind !== 'profile' ? '<p>高度保留原始单位，扫描行距需依设备标定。</p>' : ''}
    ${ws.problems
      .slice(0, 5)
      .map(s => '<p class="danger">' + esc(s) + '</p>')
@@ -289,7 +301,7 @@ export function displayOptions(ws: Workspace, force = false) {
         ? `<details><summary>方向与间距</summary>
        ${row('沿水平方向扫描', checkBox('scan', opts.scan))}
        ${row('反转行序', checkBox('reverse', opts.reverse))}
-       ${opts.image && depth && !$('syncMix') ? row('高度偏移（行）', num('offset', opts.offset, '高度偏移')) : ''}
+       ${opts.image && depth && !ds.cut?.motion && !$('syncMix') ? row('高度偏移（行）', num('offset', opts.offset, '高度偏移')) : ''}
        ${depth ? row('点云行距', num('pitch', opts.pitch, '点云行距')) : ''}
        ${depth && !ds.paired && !ds.axis ? row('点云列距', num('step', opts.step, '点云列距')) : ''}
     </details>`

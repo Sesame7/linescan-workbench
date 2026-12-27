@@ -6,6 +6,7 @@ import { unzipSync, zipSync } from 'fflate'
 import { input, open } from './helpers.mjs'
 import { cloudSample } from '../scripts/cloud-sample.mjs'
 import { planeFrames } from '../scripts/laser-standards.mjs'
+import { motionSample } from '../scripts/motion-sample.mjs'
 import { npy } from '../app/numeric.ts'
 import { textureSample } from '../scripts/texture-sample.mjs'
 import { flatSample } from '../scripts/flat-sample.mjs'
@@ -36,6 +37,17 @@ const metric = npy(heightMap['height.npy'].slice().buffer)
 assert.ok(Math.abs(metric.data[0] - 0.9) < 0.003)
 assert.ok(Number.isNaN(metric.data[40]))
 assert.ok(heightMap['laser_planes.npy'])
+const feed = join(tmp, 'feed.zip'),
+  equidistant = join(tmp, 'equidistant')
+await writeFile(feed, zipSync(motionSample(), { level: 1 }))
+run(['--plan', 'docs/plans/variable-feed.lsw.json', '--out', equidistant, '--strict', feed], 2)
+const feedReport = unzipSync(await readFile(join(equidistant, 'report.zip')))
+const cuts = Object.keys(feedReport).filter(name => name.endsWith('.npz'))
+assert.equal(cuts.length, 2)
+for (const path of cuts)
+  assert.equal(npy(unzipSync(feedReport[path])['line.npy'].slice().buffer).data.length, 1280)
+const motionRun = JSON.parse(await readFile(join(equidistant, 'run.json'), 'utf8'))
+assert.match(motionRun.groups[2].items[0].note, /停滞/)
 const first = join(tmp, 'first')
 const list = run(['--list', '--sample', 'strip'])
 assert.equal(list.stdout.trim().split('\n').length, 5)

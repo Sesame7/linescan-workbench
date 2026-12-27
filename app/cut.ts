@@ -4,11 +4,13 @@ import type { Channel, Entry, Slot } from './catalog.ts'
 import type { Source } from './zip.ts'
 import { npy } from './numeric.ts'
 import { axisMap, checkedAxis, type LaserAxis } from './laser-axis.ts'
+import { motionMap, motionSettings, motionLimit, samplingError, type Motion } from './motion.ts'
 
 export const cutName = 'linescan_workbench_v1.npy'
 export const cutLimit = 160 * 1024 * 1024
 export const clocks = ['clock', 'counter', 'encoder'] as const
 export interface Cut {
+  motion?: Motion
   laser?: { vertical: boolean; zero: number; sign: number; axis?: LaserAxis; extend?: true }
   flat?: { target: number; saturation: number | null }
   box: Bounds
@@ -33,8 +35,12 @@ export function sourceMap(ds: Dataset, box: Bounds, offset: number) {
     flippedX: s?.flippedX ?? (!!ds.presets && ds.paired),
   }
 }
-export function original(s: Pick<Cut, 'first' | 'rows' | 'lag' | 'box'>, line: number, depth = false) {
-  const y = s.box.top + line + (depth ? s.lag : 0)
+export function original(
+  s: Pick<Cut, 'first' | 'rows' | 'lag' | 'box' | 'motion'>,
+  line: number,
+  depth = false,
+) {
+  const y = (s.motion ? s.motion.line[line] : s.box.top + line) + (depth ? s.lag : 0)
   const index = Math.floor(y / s.rows)
   return { frame: s.first + index, row: y - index * s.rows }
 }
@@ -63,10 +69,12 @@ export async function cutEntry(name: string, path: string, files: Source[]): Pro
     throw new Error(issue)
   }
   const flat = data?.schema === 'linescan-workbench/cut-2'
+  const resampled = data?.schema === 'linescan-workbench/cut-5'
   const planes = data?.schema === 'linescan-workbench/cut-4'
   const laser = planes || data?.schema === 'linescan-workbench/cut-3'
   check(planes || meta.size <= 65536, issue)
-  check((laser || flat || data?.schema === 'linescan-workbench/cut-1') && data.box, issue)
+  check((resampled || laser || flat || data?.schema === 'linescan-workbench/cut-1') && data.box, issue)
+  check(resampled === (data.motion !== undefined), issue)
   check(data.clockUs === undefined || data.clockUs === true, issue)
   const microseconds = data.clockUs === true
   const {
@@ -155,6 +163,53 @@ export async function cutEntry(name: string, path: string, files: Source[]): Pro
     scale: checkedScale(data.scale),
     settings,
   }
+  let motion: Entry['motion']
+  if (resampled) {
+    const params = motionSettings(data.motion)
+    check(
+      cut.scale.pitch === params.pitch &&
+        bottom <= motionLimit &&
+        !data.laser &&
+        !data.flat &&
+        !microseconds &&
+        clocks.every(k => !member(k)),
+      issue,
+    )
+    const vector = (key: string) => {
+      const f = member(key)
+      check(f && f.size <= h * 8 + 512, issue)
+      return async () => {
+        const a = npy(await f.read()).data
+        check(a instanceof Float64Array && a.length === h, issue)
+        return a
+      }
+    }
+    const lines = vector('line'),
+      pulses = vector('source_encoder')
+    motion = async () => {
+      const m = motionMap(params, await lines(), await pulses(), top)
+      const verify = async (key: string, expected: (i: number) => number) => {
+        const values = await vector(key)()
+        for (let i = 0; i < h; i++) {
+          const v = expected(i)
+          check(
+            values[i] === v || (Number.isNaN(v) && Number.isNaN(values[i])),
+            '等距取样的行映射不一致',
+          )
+        }
+      }
+      await verify('y_mm', i => (top + i) * m.pitch)
+      await verify('error_mm', i => samplingError(m, m.pulse[i], top + i))
+      const mapping = { ...cut, motion: m }
+      for (const depth of [false, true])
+        if (depth ? height : image) {
+          const prefix = depth ? 'height_' : ''
+          await verify(prefix + 'frame', i => original(mapping, i, depth).frame)
+          await verify(prefix + 'row', i => original(mapping, i, depth).row)
+        }
+      return m
+    }
+  }
   const slot: Slot = { number: 1 }
   function assign(ch: Channel, key: number, src?: Source) {
     if (!src) return
@@ -182,6 +237,7 @@ export async function cutEntry(name: string, path: string, files: Source[]): Pro
         r.mode = ch === 'image' ? 'image' : 'height'
         r.format =
           'NPZ · ' + (ch === 'height' ? 'Z' : ch === 'x' ? 'X' : r.channels >= 3 ? 'RGB' : '图像')
+        if (resampled) r.format += ' · 等距'
         if (laser)
           r.format = ch === 'height' ? (planes ? 'NPZ · 标定高度' : 'NPZ · 光条位移') : 'NPZ · 光条峰值'
         if (table && ch === 'height') {
@@ -282,6 +338,7 @@ export async function cutEntry(name: string, path: string, files: Source[]): Pro
   assign('x', 2, x)
   return {
     cut,
+    motion,
     explicit: true,
     slots: [slot],
     info: {

@@ -11,6 +11,7 @@ import { exerciseSeries } from './series-browser.mjs'
 import { exerciseAdvanced } from './advanced-browser.mjs'
 import { exerciseBatch } from './batch-browser.mjs'
 import { exerciseCommission } from './commission-browser.mjs'
+import { exerciseMotion } from './motion-browser.mjs'
 import { exercisePatterns } from './pattern-browser.mjs'
 import { exerciseRegister } from './register-browser.mjs'
 import { exerciseTexture } from './texture-browser.mjs'
@@ -36,6 +37,7 @@ const cases = {
     await exerciseBatch(page, ui)
   },
   commission: exerciseCommission,
+  motion: exerciseMotion,
   patterns: exercisePatterns,
   mesh: exerciseMesh,
   notes: exerciseNotes,

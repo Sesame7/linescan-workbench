@@ -59,7 +59,19 @@ export async function projectIdentity(engine: Engine, progress?: Progress) {
   if (cached?.source === ds) return cached.digest
   const tick = pace(progress)
   await tick(0, true)
-  const parts: unknown[] = ['scan-1', ...layoutFields(ds), ds.ordinate, ds.cut, ds.recording]
+  const m = ds.cut?.motion
+  const cut = m
+    ? {
+        ...ds.cut,
+        motion: {
+          ...m,
+          line: undefined,
+          pulse: undefined,
+          source: await digestValues([], [m.line, m.pulse]),
+        },
+      }
+    : ds.cut
+  const parts: unknown[] = ['scan-1', ...layoutFields(ds), ds.ordinate, cut, ds.recording]
   if (engine.points) parts.push(await stamp(engine.points))
   else {
     const channels: Channel[] = ['image', 'height', 'x']
@@ -124,6 +136,17 @@ export async function evidence(
   const images: Evidence['images'] = [],
     coordinates: number[] = []
   const signatures: unknown[] = [...layoutFields(ds), c]
+  const m = ds.cut?.motion
+  if (m && f.kind !== 'cloud') {
+    const { top, bottom } = f.box
+    const { line, pulse, maxError, repeated, missed, ...params } = m
+    signatures.push(
+      await digestValues(
+        [params, ds.cut?.box, ds.cut?.lag],
+        [line.subarray(top, bottom), pulse.subarray(top, bottom)],
+      ),
+    )
+  }
   const tick = pace(progress)
   if (f.kind === 'cloud') {
     const p = engine.points!

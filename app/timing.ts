@@ -2,8 +2,11 @@ import { type Dataset, check, lineCount, recordAt, version } from './model.ts'
 import type { Engine } from './data.ts'
 import { median, pace, type Progress, type Pace } from './window.ts'
 import { row, csvBlob } from './csv.ts'
+import { travel, checkedSampling, resample, type Travel, type Sampling } from './motion.ts'
+import { extract, type ExtractJob } from './extract.ts'
 
 export interface TimingSpec {
+  sampling?: Sampling
   /** Optional nominal increment, µs per line or raw ticks for embedded Profile data. */
   interval: number | null
   native?: true | 'us'
@@ -23,7 +26,7 @@ export const defaultTiming = (): TimingSpec => ({
   direction: 0,
   require: 'auto',
 })
-export function checkTiming(q: TimingSpec): TimingSpec {
+export function checkTiming(q: TimingSpec, ds?: Dataset): TimingSpec {
   check(q && typeof q === 'object', '缺少时序参数')
   const { interval, pulses, scale, tolerance, direction, require } = q
   for (const v of [interval, pulses, scale])
@@ -37,6 +40,7 @@ export function checkTiming(q: TimingSpec): TimingSpec {
     '时序条件无效',
   )
   check(q.native === undefined || q.native === true || q.native === 'us', '时序来源无效')
+  if (q.sampling !== undefined) check(scale, '等距取样需要脉冲当量')
   return {
     interval,
     pulses,
@@ -45,17 +49,19 @@ export function checkTiming(q: TimingSpec): TimingSpec {
     direction,
     require,
     ...(q.native ? { native: q.native } : {}),
+    ...(q.sampling !== undefined && { sampling: checkedSampling(ds, q.sampling) }),
   }
 }
 export const embeddedTiming = (ds: Dataset): TimingSpec['native'] =>
   ds.embedded ? (ds.embedded.us ? 'us' : true) : undefined
 export const periodUnit = (s: TimingSpec) => (s.native === true ? '刻度' : 'µs')
 export interface TimingJob {
+  source?: Pick<ExtractJob, 'settings' | 'scale'>
   file?: File
   spec: TimingSpec
   bytes: number
 }
-interface Records {
+export interface Records {
   counter?: Float64Array
   index: Float64Array
   time?: Float64Array
@@ -71,6 +77,7 @@ interface Issue {
   period: number | null
 }
 export interface Timing {
+  sampled?: { rows: number; repeated: number; missed: number; maxError: number; npz?: Blob }
   spec: TimingSpec
   records: number
   skipped: number
@@ -85,6 +92,7 @@ export interface Timing {
   speed: number | null
   pitch: number | null
   uniform: boolean
+  travel?: Travel | string
   issues: Issue[]
   omitted: number
   csv?: Blob
@@ -249,16 +257,10 @@ function typical(data: Records) {
       : null
   return { dt, dp, sign: Math.sign(votes), speed }
 }
-export async function inspectTiming(
-  engine: Engine,
-  job: TimingJob,
-  progress?: Progress,
-): Promise<Timing> {
+async function timingRecords(engine: Engine, job: TimingJob, tick: Pace): Promise<Records> {
   const ds = engine.active,
     n = lineCount(ds)
-  const spec = checkTiming(job.spec),
-    { interval, pulses, scale, tolerance, require } = spec
-  const tick = pace(progress)
+  const spec = job.spec
   const file = job.file ?? engine.timing
   let data: Records
   const ticks = spec.native === true
@@ -290,6 +292,21 @@ export async function inspectTiming(
     const bytes = 'read' in file ? await file.read() : await file.arrayBuffer()
     data = await parseLog(ds, new TextDecoder('utf-8', { fatal: true }).decode(bytes), tick)
   }
+  return data
+}
+export async function inspectTiming(
+  engine: Engine,
+  job: TimingJob,
+  progress?: Progress,
+): Promise<Timing> {
+  const ds = engine.active,
+    n = lineCount(ds)
+  const spec = checkTiming(job.spec, ds),
+    { interval, pulses, scale, tolerance, require } = spec
+  const write = !!(spec.sampling && job.bytes)
+  const tick = pace(write ? (v, t) => progress?.(v * 0.2, t) : progress)
+  const ticks = spec.native === true
+  const data = await timingRecords(engine, job, tick)
   const { index, time, encoder, length: N, skipped } = data
   const idle = !!(
     spec.native &&
@@ -306,6 +323,7 @@ export async function inspectTiming(
     '时序文件缺少编码器记录',
   )
   const { dt, dp, sign, speed } = typical(data)
+  const path = encoder && scale ? travel(data, spec, n) : undefined
   const target = interval ?? dt,
     step = pulses ?? dp,
     direction = spec.direction || sign
@@ -330,6 +348,7 @@ export async function inspectTiming(
         'encoder',
         'delta_pulses',
         'pitch_mm',
+        'travel_mm',
         'speed_mm_s',
         'issue',
         ticks ? 'target_ticks' : 'target_us',
@@ -419,6 +438,7 @@ export async function inspectTiming(
         encoder?.[i],
         count,
         advance === 1 && scale ? Math.abs(count) * scale : null,
+        path && typeof path !== 'string' ? (encoder![i] - encoder![0]) * path.sign * scale! : null,
         !ticks && advance === 1 && scale && us > 0 ? (1e6 * Math.abs(count) * scale) / us : null,
         reason || (advance > 1 ? '前方缺记录' : idle ? '编码器恒为 0' : ''),
         target,
@@ -436,7 +456,23 @@ export async function inspectTiming(
   }
   issues.sort((a, b) => a.start - b.start)
   await tick(1, true)
+  let sampled: Timing['sampled']
+  if (spec.sampling && path && typeof path !== 'string') {
+    const box = spec.sampling.box ?? { left: 0, right: ds.cols, top: 0, bottom: n }
+    const m = resample(data, spec, path, n, box)
+    const source = job.source ?? { settings: ds.defaults, scale: {} }
+    sampled = {
+      rows: m.line.length,
+      repeated: m.repeated,
+      missed: m.missed,
+      maxError: m.maxError,
+      npz: write
+        ? await extract(engine, { ...source, box }, (v, t) => progress?.(t * 0.2 + v * 0.8, t), m)
+        : undefined,
+    }
+  }
   return {
+    ...(sampled && { sampled }),
     spec: { ...spec, require: time && encoder ? 'both' : time ? 'time' : 'encoder' },
     records: N,
     skipped,
@@ -450,6 +486,7 @@ export async function inspectTiming(
     sign,
     speed: !ticks && scale && speed !== null ? speed * scale * 1e6 : null,
     pitch,
+    ...(path && { travel: path }),
     uniform: !!(pitch && pitch < 1e9 && N >= 8 && !bad && !missing && direction && regular),
     issues,
     omitted,

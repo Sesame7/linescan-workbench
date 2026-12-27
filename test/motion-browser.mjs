@@ -1,0 +1,89 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { zipSync, unzipSync } from 'fflate'
+import { motionSample } from '../scripts/motion-sample.mjs'
+import { npy } from '../app/numeric.ts'
+import { csvRows } from './process-browser.mjs'
+
+export async function exerciseMotion(
+  page,
+  { click, save, waitText, content, open, visible, size, photograph },
+) {
+  const data = {
+    name: 'feed.zip',
+    mimeType: 'application/zip',
+    buffer: Buffer.from(zipSync(motionSample(), { level: 1 })),
+  }
+  await size(1440, 900)
+  await open(data, '01-feed')
+  await page.waitForSelector('#panels[aria-busy=false]')
+  await photograph('feed-before')
+  await click('#tools')
+  await click('#contextTools button:has-text("采集校对")')
+  await click('#syncTime')
+  await page.fill('#tScale', '.01')
+  await click('#tRun')
+  await waitText('#tList', '脉冲偏差')
+  assert.equal(await visible('#tApply'), false)
+  const rows = csvRows(await readFile(await save('#syncExport', 'motion.csv'), 'utf8'))
+  assert.equal(+rows.at(-1).travel_mm, 127.9)
+  await click('#tSample summary')
+  await size(390, 844)
+  await size(1440, 900)
+  await page.fill('#tPitch', '-1')
+  await click('#tCreate')
+  await waitText('#tSampleError', '正数')
+  await page.fill('#tPitch', '.000001')
+  await page.fill('#tLimit', '0')
+  await click('#tCreate')
+  await waitText('#tSampleError', '100 万行')
+  assert.equal(await page.inputValue('#tPitch'), '0.000001')
+  await page.fill('#tPitch', '.1')
+  await page.fill('#tLimit', '.02')
+  await click('#tCreate')
+  await waitText('#tSampling', '320')
+  const out = unzipSync(await readFile(await save('#tDownload', 'sparse.npz')))
+  assert.equal(npy(out['line.npy'].slice().buffer).data.filter(Number.isNaN).length, 320)
+  await click('#tAdjust')
+  assert.equal(await visible('#tOpen'), false)
+  assert.equal(await page.inputValue('#tLimit'), '0.02')
+  await page.fill('#tLimit', '.05')
+  await click('#tCreate')
+  await waitText('#tSampling', '160')
+  await size(360, 740)
+  await size(1440, 900)
+  await photograph('feed-sampling')
+  const plan = await save('#tSave', 'motion.lsw.json')
+  assert.deepEqual(JSON.parse(await readFile(plan, 'utf8')).action.spec.sampling, {
+    pitch: 0.1,
+    tolerance: 0.05,
+  })
+  await click('#syncClose')
+  await page.keyboard.press(']')
+  await waitText('#fileTitle', '02-reverse')
+  await page.setInputFiles('#planFile', plan)
+  await click('#planApply')
+  await waitText('#tSampling', '160')
+  const inverse = unzipSync(await readFile(await save('#tOpen', 'inverse.npz')))
+  const counts = npy(inverse['source_encoder.npy'].slice().buffer).data
+  assert.equal(counts.at(-1), 8501 - 12790)
+  await waitText('#fileTitle', 'equidistant.npz')
+  await page.waitForSelector('#panels[aria-busy=false]')
+  await photograph('feed-spacing')
+  await click('#info')
+  await waitText('#drawer', '最大取样偏差')
+  assert.match(await content('#drawer'), /160 \/ 0 行/)
+  await click('#closeDrawer')
+  await open(data, '01-feed')
+  await page.keyboard.press(']')
+  await waitText('#fileTitle', '02-reverse')
+  await page.keyboard.press(']')
+  await waitText('#fileTitle', '03-stall')
+  await page.setInputFiles('#planFile', plan)
+  await click('#planApply')
+  await waitText('#syncForm', '编码器停滞或反向')
+  assert.equal(await visible('#tOpen'), false)
+  assert.equal(await visible('#tSample'), false)
+  await click('#syncClose')
+  console.log('Encoder travel, sparse sampling, plan replay, reversed belt and stall rejection OK')
+}

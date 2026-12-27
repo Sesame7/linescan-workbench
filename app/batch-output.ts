@@ -57,6 +57,9 @@ export function description(p: Plan) {
           : '',
       a.spec.pulses ? a.spec.pulses + ' 脉冲/行' : '',
       '允许 ±' + a.spec.tolerance + '%',
+      a.spec.sampling
+        ? '等距 ' + a.spec.sampling.pitch + ' mm · 取样偏差 ≤ ' + a.spec.sampling.tolerance + ' mm'
+        : '',
     ]
       .filter(Boolean)
       .join(' · ')
@@ -207,7 +210,9 @@ export function change(r: Summary, old?: Comparison, i = 0, j = 0) {
 export function summaryCSV(run: Run, old?: Comparison) {
   const learned = run.suite.tasks.some(t => t.plan.action.kind === 'surface' && t.plan.action.spec.model)
   const audited = run.groups.some(g => g.items.some(r => r.score || r.maskIssue))
-  const lasers = run.suite.tasks.some(t => t.plan.action.kind === 'laser')
+  const profiles = run.suite.tasks.some(
+    ({ plan: { action: a } }) => a.kind === 'laser' || (a.kind === 'timing' && a.spec.sampling),
+  )
   const lines = [
     row([
       'time_utc',
@@ -236,7 +241,7 @@ export function summaryCSV(run: Run, old?: Comparison) {
       'sample_step',
       'condition',
       'detail_csv',
-      ...(lasers ? ['profile_npz'] : []),
+      ...(profiles ? ['profile_npz'] : []),
       'workbench_version',
       ...(learned ? ['training_image'] : []),
       ...(audited ? ['mask_result', ...scoreColumns, 'mask_error'] : []),
@@ -276,7 +281,7 @@ export function summaryCSV(run: Run, old?: Comparison) {
           r.step,
           description(plan),
           r.csv ? detailName(i, j) : '',
-          ...(lasers ? [r.npz ? detailName(i, j).replace('.csv', '.npz') : ''] : []),
+          ...(profiles ? [r.npz ? detailName(i, j).replace('.csv', '.npz') : ''] : []),
           run.version,
           ...(learned ? [r.seenTraining] : []),
           ...(audited ? [imageResult(r.score), ...scoreCells(r.score), r.maskIssue] : []),

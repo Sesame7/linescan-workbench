@@ -314,10 +314,12 @@ export async function evaluate(
     }
   }
   if (a.kind === 'timing') {
-    const r = await inspectTiming(e, { spec: a.spec, bytes }, progress)
+    const r = await inspectTiming(e, { spec: a.spec, bytes, source: { settings, scale } }, progress)
     const defect = r.bad || r.missing
+    const sample = r.sampled
+    const reason = a.spec.sampling && typeof r.travel === 'string' ? r.travel : ''
     return {
-      status: defect ? 'over' : r.idle ? 'review' : 'ok',
+      status: defect ? 'over' : r.idle || reason || sample?.missed ? 'review' : 'ok',
       metric: '时序异常记录',
       unit: '行',
       mean: r.bad + r.missing,
@@ -328,9 +330,12 @@ export async function evaluate(
         r.idle && '编码器恒为 0',
         r.pulses !== null && r.pulses + ' 脉冲/行',
         r.pitch !== null && Number(r.pitch.toPrecision(6)) + ' mm/行',
+        reason,
+        sample && '等距 ' + sample.rows + ' 行 · 重复 ' + sample.repeated + ' · 留空 ' + sample.missed,
       ]),
       ...position(ds, r.issues[0]?.start, 0),
       csv: r.csv,
+      npz: sample?.npz,
     }
   }
   if (a.kind === 'alignment') {
