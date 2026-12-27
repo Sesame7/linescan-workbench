@@ -17,6 +17,7 @@ import { pixels } from './pixels.ts'
 import { getRegion } from './analysis.ts'
 import { inspectScan } from './inspection.ts'
 import { sweep } from './sweep.ts'
+import { contourReference } from './contour-reference.ts'
 import { inspectSurface } from './surface.ts'
 import { learnFeature, locateFeatures } from './feature.ts'
 import { traceLaser } from './laser.ts'
@@ -123,14 +124,21 @@ async function handle(req: RequestMessage) {
       const result = await refine(engine, req.args, progress)
       return send(result, result.mask ? [result.mask.buffer] : [])
     }
+    case 'contourReference':
+      return send(await contourReference(engine, req.args, progress))
     case 'sweep': {
       const series = await sweep(engine, req.args, progress)
       return send(series, [
         series.coverage.buffer,
         series.failure.buffer,
-        ...[series.offsets, series.matches, series.leftEdges, series.rightEdges].flatMap(a =>
-          a ? [a.buffer] : [],
-        ),
+        ...[
+          series.offsets,
+          series.matches,
+          series.leftEdges,
+          series.rightEdges,
+          series.extremeCols?.low,
+          series.extremeCols?.high,
+        ].flatMap(a => (a ? [a.buffer] : [])),
         ...series.values.map(v => v.buffer),
       ])
     }
@@ -261,6 +269,7 @@ self.onmessage = ({ data }: { data: RequestMessage | { cancel: number } | { acce
       'plane',
       'process',
       'sweep',
+      'contourReference',
       'refine',
       'surface',
       'batch',

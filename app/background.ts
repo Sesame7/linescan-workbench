@@ -3,7 +3,7 @@ import { median, type WindowData, type Pace } from './window.ts'
 
 /** Estimate the recurring profile in source order. Require three samples at
  * each position, never propagate a neighbouring column into a missing one. */
-export async function profileBase(a: WindowData, byRow: boolean, tick: Pace) {
+export async function profileBase(a: WindowData, byRow: boolean, tick: Pace, minimum = 3) {
   const outer = byRow ? a.height : a.width,
     inner = byRow ? a.width : a.height
   check(inner >= 3, byRow ? '逐行中位至少需要三列' : '逐列中位至少需要三行')
@@ -16,7 +16,7 @@ export async function profileBase(a: WindowData, byRow: boolean, tick: Pace) {
       const z = a.data[k]
       if (Number.isFinite(z)) v[count++] = z
     }
-    levels[i] = count < 3 ? NaN : median(v, count)
+    levels[i] = count < minimum ? NaN : median(v, count)
     if ((i & 15) === 15) await tick(0.25 + (0.34 * (i + 1)) / outer)
   }
   return (col: number, row: number) => levels[byRow ? row : col]

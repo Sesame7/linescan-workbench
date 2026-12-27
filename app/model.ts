@@ -306,6 +306,10 @@ export interface Methods {
     args: import('./series.ts').SweepJob
     result: import('./series.ts').Series
   }
+  contourReference: {
+    args: { box: Bounds; settings: Options }
+    result: import('./contour.ts').Contour
+  }
   process: {
     args: import('./processing.ts').Job
     result: import('./processing.ts').Processed

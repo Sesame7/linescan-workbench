@@ -9,6 +9,7 @@ import type { XY } from './view.ts'
 export type ProfileTool = 'difference' | 'step' | 'groove' | 'extrema' | 'profileLine' | 'arc'
 /** X values in drawing instructions are fractional sample indices. The chart handles projection. */
 export interface Guides {
+  reference?: boolean
   pins: number[]
   bands: [number, number][]
   paths: XY[][]

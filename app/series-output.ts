@@ -1,6 +1,16 @@
 import { acquired, sourceFields, sourceValues } from './provenance.ts'
 import { recordAt, version, type Dataset } from './model.ts'
-import { INVALID, LOW, interval, states, why, type Grade, type Series, type SweepJob } from './series.ts'
+import {
+  INVALID,
+  LOW,
+  interval,
+  stateLabel,
+  contourDelta,
+  why,
+  type Grade,
+  type Series,
+  type SweepJob,
+} from './series.ts'
 
 /** Emit bounded chunks so long recordings never need a single giant JS string.
  * Independent of trend decimation, current page, and display orientation. */
@@ -12,7 +22,7 @@ export async function seriesCSV(
   progress?: (done: number, total: number) => void,
 ) {
   const { channel, tool, pins, start } = series.spec
-  const { edges, tracking, seam } = series.spec
+  const { edges, tracking, seam, contour } = series.spec
   const { settings, scale } = job
   const { rule, field } = g
   const offset = channel === 'height' ? settings.offset : 0
@@ -48,6 +58,18 @@ export async function seriesCSV(
         ...(tracking ? ['shift_columns', 'match_score', 'search_radius', 'min_match'] : []),
         ...(edges ? ['edge_a_column', 'edge_b_column', 'polarity', 'raw_level', 'min_contrast'] : []),
         ...(seam ? ['edge_a_column', 'edge_b_column', 'protrusion_sign', 'width_level_mm'] : []),
+        ...(contour
+          ? [
+              'min_delta_column',
+              'max_delta_column',
+              'signed_peak_value',
+              'reference_axis',
+              'reference_line',
+              'reference_last_line',
+              'reference_knots',
+              'subtract_median',
+            ]
+          : []),
         'channel',
         'tool',
         'col_a',
@@ -121,7 +143,7 @@ export async function seriesCSV(
               v => v ?? '',
             )
           : []),
-        states[g.state[i]],
+        stateLabel(g, i),
         invalid ? why(series, rule, i) : '',
         series.coverage[i],
         field.id,
@@ -170,6 +192,19 @@ export async function seriesCSV(
         )
       if (seam)
         rowData.push(finite(series.leftEdges![i]), finite(series.rightEdges![i]), seam.sign, seam.level)
+      if (contour) {
+        const { low, high } = series.extremeCols!
+        rowData.push(
+          low[i] < 0 ? '' : low[i],
+          high[i] < 0 ? '' : high[i],
+          finite(contourDelta(series, i)),
+          contour.axis,
+          contour.line ?? '',
+          contour.end ? contour.end - 1 : (contour.line ?? ''),
+          contour.x.length,
+          Number(contour.center),
+        )
+      }
       chunk.push(rowData.join(',') + suffix)
     }
     parts.push(new Blob([chunk.join('')]))

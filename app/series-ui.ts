@@ -7,13 +7,16 @@ import { closeDrawer, closeMenu, onDrawer } from './shell.ts'
 import { calibrate } from './calibrate.ts'
 import { guidesFor, sectionMeasure } from './profile-tools.ts'
 import { seamProfile } from './seam.ts'
+import { teachContour, comparator } from './contour.ts'
 import type { Workspace } from './workspace.ts'
 import type { Scale } from './scale.ts'
 import {
   grade,
+  contourColumn,
   profileInfo,
   interval,
-  states,
+  stateLabel,
+  contourDelta,
   why,
   INVALID,
   HIGH,
@@ -49,6 +52,7 @@ function key(opts: Options, scale: Scale, spec: SweepSpec) {
     spec.tracking,
     spec.edges,
     spec.seam,
+    spec.contour,
   ])
 }
 interface Completed {
@@ -265,6 +269,24 @@ export class SeriesPanel {
       },
       source: channel => this.measure.useSource(channel),
       save: () => $('savePlan').click(),
+      reference: pins => {
+        const s = this.measure.sectionData
+        check(s && s.channel === 'height' && s.line === this.line, '请先定位到一条有效的高度剖面')
+        return teachContour(s, pins)
+      },
+      median: async box => {
+        this.task?.abort()
+        const token = (this.task = new AbortController())
+        try {
+          return await this.ws.client.call(
+            'contourReference',
+            { box, settings: this.ws.settings },
+            token.signal,
+          )
+        } finally {
+          if (this.task === token) this.task = undefined
+        }
+      },
       teach: (pins, channel) => {
         const s = this.measure.sectionData
         check(s && s.channel === channel && s.line === this.line, '请先定位到一条有效剖面')
@@ -297,7 +319,7 @@ export class SeriesPanel {
   annotate() {
     if (!this.active || !this.draft) return
     const s = this.measure.sectionData,
-      { tool, pins: base, channel, edges, tracking, seam } = this.draft.spec
+      { tool, pins: base, channel, edges, tracking, seam, contour } = this.draft.spec
     if (!s || s.channel !== channel) return
     let pins = base
     if (tracking) {
@@ -310,7 +332,16 @@ export class SeriesPanel {
       pins = base.map(v => v + match.offset)
     }
     let guides = guidesFor(pins)
-    if (tool !== 'band') {
+    if (tool === 'contour') {
+      if (contour)
+        try {
+          const left = Math.min(...base)
+          const compare = comparator(contour, !!s.x, this.scale, Math.max(...base) - left + 1)
+          guides = compare(s, Math.min(...pins), left, true).guides!
+        } catch {
+          /* Keep the measurement band on a row with no comparable data. */
+        }
+    } else if (tool !== 'band') {
       const { numeric, name } = profileInfo(this.ws.ds, channel)
       try {
         guides =
@@ -376,7 +407,11 @@ export class SeriesPanel {
         Math.min(2.4, v.across / Math.max(12, (high - low + 1) * 1.4), v.along / 120),
       )
     const dx = !this.form && this.last?.series.offsets?.[line - this.last.series.spec.start]
-    this.grid.go(line, Math.floor((low + high) / 2) + (dx || 0), false)
+    const at =
+      !this.form && this.last
+        ? contourColumn(this.last.series, line - this.last.series.spec.start, this.last.grade.field.id)
+        : undefined
+    this.grid.go(line, at ?? Math.floor((low + high) / 2) + (dx || 0), false)
   }
   position(line: number) {
     if (!this.active) return
@@ -401,12 +436,20 @@ export class SeriesPanel {
         ? ''
         : '帧 ' + loc.frame + ' · 行 ' + loc.row
     const outside = i < 0 || i >= g.count
-    const status = outside ? '范围外' : g.state[i] === INVALID ? why(s, g.rule, i) : states[g.state[i]]
+    const status = outside ? '范围外' : g.state[i] === INVALID ? why(s, g.rule, i) : stateLabel(g, i)
     const result = outside || g.state[i] === INVALID ? '—' : fmt(g.values[i], 5)
     $('sCurrent').textContent = result
     $('sStatus').textContent = status
     $('sStatus').style.color = outside || !g.state[i] ? '' : tone(g.state[i])
-    $('sLocation').textContent = where
+    const at = contourColumn(s, i, g.field.id)
+    $('sLocation').textContent = [
+      where,
+      at !== undefined
+        ? '列 ' + at + (g.field.id === 'peak' ? ' · Δ ' + fmt(contourDelta(s, i), 4) : '')
+        : '',
+    ]
+      .filter(Boolean)
+      .join(' · ')
     if (this.ws.inspectSource) {
       $('sLocation').hidden = !source
       $('sLocation').onclick = source ? () => this.ws.inspectSource?.(source) : null
@@ -613,7 +656,9 @@ export class SeriesPanel {
           const { end, worst, kind } = interval(s, g, i)
           const value = gaps
             ? why(s, g.rule, i)
-            : `${kind === HIGH || kind === BRIEF_HIGH ? '↑' : '↓'} ${fmt(g.values[worst], 4)}`
+            : g.field.id === 'peak' && s.extremeCols
+              ? 'Δ ' + fmt(contourDelta(s, worst), 4)
+              : `${kind === HIGH || kind === BRIEF_HIGH ? '↑' : '↓'} ${fmt(g.values[worst], 4)}`
           const range = end === i + 1 ? String(i + start) : `${i + start} – ${end + start - 1}`
           return `<button data-interval="${i}" data-end="${end}" data-go="${start + worst}" title="定位扫描行 ${start + worst}"><span>${range}</span><small>${comma(end - i)} 行</small><b style="color:${tone(kind)}">${esc(value)}</b></button>`
         })

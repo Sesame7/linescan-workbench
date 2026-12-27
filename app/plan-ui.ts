@@ -1,6 +1,7 @@
 import { $, btn, download, esc, fmt, toast, modalTask } from './ui.ts'
 import { message } from './model.ts'
 import { fieldsFor, seriesTools, metricsFor, zoneMetric } from './series.ts'
+import { contourLabel } from './contour.ts'
 import { directions } from './process-options.ts'
 import { makePlan, readPlan, type Plan, type PlanAction } from './plan.ts'
 import { closeDrawer, closeMenu } from './shell.ts'
@@ -82,6 +83,11 @@ function summary(ws: Workspace, p: Plan) {
       pairs.push(
         ['凸起方向', a.spec.seam.sign === 1 ? '数值增大' : '数值减小'],
         ['测宽高度', a.spec.seam.level + ' mm'],
+      )
+    if (a.spec.contour)
+      pairs.push(
+        ['参考截面', contourLabel(a.spec.contour)],
+        ['比较方式', a.spec.contour.center ? '扣除中位差' : '直接比较'],
       )
     if (tracking)
       pairs.push(['横向跟踪', '±' + tracking.radius + ' 列 · ≥ ' + fmt(100 * tracking.minimum, 3) + '%'])

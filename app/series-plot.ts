@@ -1,6 +1,6 @@
 import { clamp, type Scalar } from './model.ts'
 import { setupCanvas, fmt } from './ui.ts'
-import { HIGH, LOW, INVALID, type Grade, type Series, type SweepSpec } from './series.ts'
+import { HIGH, LOW, INVALID, contourColumn, type Grade, type Series, type SweepSpec } from './series.ts'
 import type { Viewport } from './view.ts'
 
 const good = '#118073',
@@ -191,7 +191,7 @@ export function drawSeries(
 export function seriesOverlay(spec: SweepSpec, g?: Grade, series?: Series) {
   const { start, end } = spec
   const pins = spec.seam && series?.leftEdges ? spec.pins.slice(1, 3) : spec.pins
-  const dynamic = !!(series?.offsets || series?.leftEdges)
+  const dynamic = !!(series?.offsets || series?.leftEdges || series?.extremeCols)
   let columns: Uint32Array | undefined
   let key = '',
     flags: Uint8Array | undefined
@@ -245,7 +245,19 @@ export function seriesOverlay(spec: SweepSpec, g?: Grade, series?: Series) {
           const ok = Number.isFinite(x0) && Number.isFinite(x1)
           const a = ok ? across + (x0 - l) * v.scale : across
           const b = ok ? across + (x1 - l) * v.scale : across + thickness
-          if (flags[j]) {
+          const hit =
+            flags[j] === 2 && series.extremeCols && g ? contourColumn(series, i, g.field.id) : undefined
+          if (hit !== undefined) {
+            const u = across + (hit + 0.5 - l) * v.scale
+            for (const [width, color] of [
+              [Math.max(6, v.scale + 2), '#fff9e5dd'],
+              [Math.max(3, v.scale), '#c5391e'],
+            ] as const) {
+              ctx.fillStyle = color
+              if (v.scan) ctx.fillRect(lo + j, u - width / 2, 1, width)
+              else ctx.fillRect(u - width / 2, lo + j, width, 1)
+            }
+          } else if (flags[j]) {
             ctx.fillStyle = flags[j] === 2 ? '#ff693a80' : '#8398ae77'
             if (v.scan) ctx.fillRect(lo + j, a, 1, b - a)
             else ctx.fillRect(a, lo + j, b - a, 1)

@@ -9,6 +9,7 @@ import { esc, fmt } from './ui.ts'
 import { references, signs } from './surface.ts'
 import { dimensions } from './part-rule.ts'
 import { seriesTools } from './series.ts'
+import { contourLabel } from './contour.ts'
 import { laserDescription } from './laser.ts'
 import { patternDescription } from './pattern.ts'
 import { windowAction, type Plan } from './plan.ts'
@@ -88,6 +89,9 @@ function condition(p: Plan) {
   if (a.kind === 'series')
     return [
       seriesTools[a.spec.tool],
+      a.spec.contour
+        ? contourLabel(a.spec.contour) + (a.spec.contour.center ? ' · 扣除中位差' : ' · 直接比较')
+        : '',
       a.spec.seam
         ? (a.spec.seam.sign === 1 ? '正向' : '负向') + ' · 测宽高度 ' + a.spec.seam.level + ' mm'
         : '',

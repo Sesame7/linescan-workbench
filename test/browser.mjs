@@ -20,6 +20,7 @@ import { exerciseTexture } from './texture-browser.mjs'
 import { exerciseLaser } from './laser-browser.mjs'
 import { exerciseLaserStandards } from './laser-standard-browser.mjs'
 import { exerciseMap } from './map-browser.mjs'
+import { exerciseContour } from './contour-browser.mjs'
 import { exerciseMesh } from './mesh-browser.mjs'
 import { exerciseNotes } from './notes-browser.mjs'
 import { exerciseMasks } from './masks-browser.mjs'
@@ -42,6 +43,7 @@ const cases = {
   commission: exerciseCommission,
   motion: exerciseMotion,
   seams: exerciseSeams,
+  contour: exerciseContour,
   pipeline: exercisePipeline,
   patterns: exercisePatterns,
   mesh: exerciseMesh,

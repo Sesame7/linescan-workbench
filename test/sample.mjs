@@ -15,6 +15,7 @@ import { membership } from '../app/trace.ts'
 import { inspectScan, position } from '../app/inspection.ts'
 import { summarize } from '../app/report.ts'
 import { sweep } from '../app/sweep.ts'
+import { contourReference } from '../app/contour-reference.ts'
 import { grade } from '../app/series.ts'
 import { readPlan } from '../app/plan.ts'
 import { grilleSuite } from '../app/grille-suite.ts'
@@ -391,6 +392,21 @@ if (existsSync(external)) {
     assert.equal(z.valid, d.rows)
     assert.ok(Math.abs(z.mean - expected) < 1e-9)
     assert.equal(z.maximumAt, widthAt)
+    // NumPy nanmedian per column, then center each line by its median.
+    const ref = await contourReference(engine, {
+      settings: d.defaults,
+      box: { left: 560, right: 715, top: 0, bottom: d.rows },
+    })
+    const shape = await sweep(engine, {
+      settings: d.defaults,
+      scale: {},
+      spec: { ...spec, pins: [560, 714], tool: 'contour', contour: { ...ref, center: true } },
+    })
+    assert.ok(!shape.failure.some(Boolean))
+    if (d.rows === 803) {
+      assert.ok(Math.abs(shape.values[0][364] - 109.17) < 1e-9)
+      assert.equal(shape.extremeCols.high[364], 570)
+    }
     const height = await engine.layer(d.first, 'height')
     for (const z of height.data)
       if (Number.isFinite(z)) min = Math.min(min, z)

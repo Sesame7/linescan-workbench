@@ -9,6 +9,7 @@ import { planeFrames } from '../scripts/laser-standards.mjs'
 import { motionSample } from '../scripts/motion-sample.mjs'
 import { seamSample } from '../scripts/seam-sample.mjs'
 import { flangeSet } from '../scripts/maps.mjs'
+import { profileSet } from '../scripts/extrusion.mjs'
 import { npy } from '../app/numeric.ts'
 import { textureSample } from '../scripts/texture-sample.mjs'
 import { flatSample } from '../scripts/flat-sample.mjs'
@@ -47,6 +48,16 @@ assert.deepEqual(
   ['skip', 'ok', 'over', 'review'],
 )
 assert.equal(checked.groups[3].items[0].score.unknownTarget, 318)
+const extrusionSample = join(tmp, 'extrusion.zip'),
+  extruded = join(tmp, 'profile-check')
+await writeFile(extrusionSample, profileSet())
+run(['--plan', 'docs/plans/extrusion.lsw.json', '--strict', '--out', extruded, extrusionSample], 2)
+const measured = JSON.parse(await readFile(join(extruded, 'run.json'), 'utf8'))
+assert.deepEqual(
+  measured.groups.map(g => g.items[0].status),
+  ['ok', 'over'],
+)
+assert.equal(measured.groups[1].items[0].col, 303)
 const planes = join(tmp, 'planes.zip'),
   camera = join(tmp, 'camera')
 await writeFile(planes, zipSync(planeFrames(), { level: 1 }))

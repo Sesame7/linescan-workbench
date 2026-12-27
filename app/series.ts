@@ -5,6 +5,7 @@ import { trackingOptions, edgeOptions, type Tracking, type EdgePair } from './lo
 import { longitudinal } from './line-fit.ts'
 import { zoneFit, type LineFit } from './straightness.ts'
 import { seamOptions, type Seam } from './seam.ts'
+import { contourOptions, type Contour } from './contour.ts'
 
 export const seriesTools = {
   band: '区间统计',
@@ -13,11 +14,12 @@ export const seriesTools = {
   step: '台阶',
   groove: '半高宽',
   seam: '焊缝 / 凸筋',
+  contour: '参考截面',
   extrema: '峰谷',
   profileLine: '拟合直线',
   arc: '拟合圆弧',
 }
-export type SeriesTool = ProfileTool | 'band' | 'edges' | 'seam'
+export type SeriesTool = ProfileTool | 'band' | 'edges' | 'seam' | 'contour'
 export const pairedBands = (tool: SeriesTool) => tool === 'step' || tool === 'seam'
 /** Source columns inclusive. Scan lines [start,end) in acquisition order, never display order. */
 export interface SweepSpec {
@@ -26,6 +28,7 @@ export interface SweepSpec {
   pins: number[]
   edges?: EdgePair
   seam?: Seam
+  contour?: Contour
   tracking?: Tracking
   start: number
   end: number
@@ -91,6 +94,20 @@ export interface Series {
   matches?: Float64Array
   leftEdges?: Float64Array
   rightEdges?: Float64Array
+  extremeCols?: { low: Int32Array; high: Int32Array }
+}
+export function contourColumn(s: Series, i: number, metric: string) {
+  const v = s.extremeCols
+  if (!v || !(v.low[i] >= 0)) return
+  if (metric === 'lower') return v.low[i]
+  if (metric === 'upper') return v.high[i]
+  const a = Math.abs(s.values[1][i]),
+    b = Math.abs(s.values[2][i])
+  return a === b ? Math.min(v.low[i], v.high[i]) : a > b ? v.low[i] : v.high[i]
+}
+export function contourDelta(s: Series, i: number) {
+  const col = contourColumn(s, i, 'peak')
+  return col === undefined ? NaN : s.values[col === s.extremeCols!.low[i] ? 1 : 2][i]
 }
 export const MAX_LINES = 2_000_000
 export function profileInfo(ds: Dataset, channel: Scalar) {
@@ -149,6 +166,15 @@ export function fieldsFor(ds: Dataset, channel: Scalar, tool: SeriesTool, scale:
       return [f('step', numeric ? '台阶 Δ' + name : '均值差'), f('a', '平台 A'), f('b', '平台 B')]
     case 'groove':
       return [f('width', '半高宽', xu), f('depth', 'Δ' + name)]
+    case 'contour':
+      check(numeric && channel === 'height', '参考截面需要高度通道')
+      return [
+        f('peak', '最大绝对偏差'),
+        f('lower', '最小偏差'),
+        f('upper', '最大偏差'),
+        f('rms', '偏差 RMS'),
+        f('bias', '原始中位差'),
+      ]
     case 'seam':
       check(numeric && channel === 'height', '焊缝测量需要高度通道')
       return [
@@ -193,6 +219,15 @@ export function checkSpec(ds: Dataset, spec: SweepSpec) {
     '测点列号超出范围',
   )
   const [a, b, c, d] = pins
+  if (tool === 'contour') {
+    check(channel === 'height' && profileInfo(ds, channel).numeric, '参考截面需要高度通道')
+    check(Math.abs(a - b) >= 2, '截面对照至少需要三列')
+    check(spec.contour, '请先记录或导入参考截面')
+    const ref = contourOptions(spec.contour)
+    check(!spec.tracking || ref.axis === 'column', '按实测位置比较时不能使用横向跟踪')
+    if (ref.axis === 'column')
+      check(Math.min(a, b) >= ref.x[0] && Math.max(a, b) <= ref.x.at(-1)!, '待测列超出参考截面')
+  } else check(spec.contour === undefined, '此工具不使用参考截面')
   if (tool === 'seam') {
     check(channel === 'height' && profileInfo(ds, channel).numeric, '焊缝测量需要高度通道')
     check(b - a >= 2 && d - c >= 2 && c - b >= 3, '两侧基面各需至少 3 列，中间保留至少 2 列')
@@ -246,6 +281,15 @@ export function checkRule(rule: Rule, fields: Field[]) {
 }
 
 export const states = ['未判定', '正常', '偏低', '偏高', '无法测量', '短段偏低', '短段偏高'] as const
+export function stateLabel(g: Grade, i: number) {
+  const k = g.state[i]
+  if (g.field.id === 'peak') {
+    if (k === HIGH) return '超上限'
+    if (k === LOW) return '低于下限'
+    if (k === BRIEF_HIGH || k === BRIEF_LOW) return '短段超限'
+  }
+  return states[k]
+}
 export const UNRATED = 0,
   PASS = 1,
   LOW = 2,

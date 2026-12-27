@@ -9,6 +9,7 @@ import { checkRule, checkSpec, fieldsFor, type Rule, type SweepSpec } from './se
 import type { Plane, XYZ } from './geometry.ts'
 import { edgeOptions, trackingOptions } from './locate.ts'
 import { seamScale, seamOptions } from './seam.ts'
+import { contourOptions, contourScale } from './contour.ts'
 import { checkedBox } from './window.ts'
 import { checkedSurface, surfaceUnit, type SurfaceSpec } from './surface.ts'
 import { checkedPartRule } from './part-rule.ts'
@@ -28,7 +29,7 @@ export const mappedPlan = 'linescan-workbench/plan-4'
 const formatFor = (a: PlanAction) =>
   (a.kind === 'laser' && a.spec.calibration) ||
   (a.kind === 'timing' && a.spec.sampling) ||
-  (a.kind === 'series' && a.spec.seam)
+  (a.kind === 'series' && (a.spec.seam || a.spec.contour))
     ? mappedPlan
     : a.kind === 'register' ||
         a.kind === 'laser' ||
@@ -126,7 +127,7 @@ function readAction(
     unit = ''
   if (action.kind === 'series') {
     check(ds.kind !== 'points' && lineCount(ds) > 1 && object(action.spec) && object(action.rule), issue)
-    const { start, end, channel, pins, tool, edges, tracking, seam } = action.spec
+    const { start, end, channel, pins, tool, edges, tracking, seam, contour } = action.spec
     if (allLines) check(start === 0 && Number.isSafeInteger(end) && end > 0, '方案的整段范围无效')
     check(typeof tool === 'string' && Array.isArray(pins) && pins.length <= 4, issue)
     const spec = {
@@ -137,12 +138,14 @@ function readAction(
       pins: pins.slice(),
       ...(edges !== undefined ? { edges: edgeOptions(edges) } : {}),
       ...(seam !== undefined ? { seam: seamOptions(seam) } : {}),
+      ...(contour !== undefined ? { contour: contourOptions(contour) } : {}),
       ...(tracking !== undefined
         ? { tracking: trackingOptions(tracking, Math.max(...pins) - Math.min(...pins) + 1) }
         : {}),
     }
     checkSpec(ds, spec)
     if (spec.seam) seamScale(scale, !!(ds.paired || ds.axis))
+    if (spec.contour) contourScale(spec.contour, !!(ds.paired || ds.axis), scale)
     const { metric, low, high, consecutive, minValid } = action.rule
     const rule = { metric, low, high, consecutive, minValid }
     const fields = fieldsFor(ds, channel, tool, scale)

@@ -5,6 +5,7 @@ import { measuredAxis, sectionMeasure } from './profile-tools.ts'
 import { checkSpec, fieldsFor, profileInfo, type Series, type SweepJob } from './series.ts'
 import { edgePair, tracker } from './locate.ts'
 import { seamScale, seamProfile } from './seam.ts'
+import { comparator } from './contour.ts'
 
 /** Evaluate one source row at a time. Buffers are bounded by the width of the
  * measurement and the output length. No tiles, display pitches or cloud samples. */
@@ -23,6 +24,10 @@ export async function sweep(
   const left = Math.min(...spec.pins),
     width = Math.max(...spec.pins) - left + 1
   const pins = spec.pins.map(k => k - left)
+  const compare = spec.contour && comparator(spec.contour, measured, scale, width)
+  const extremeCols = compare
+    ? { low: new Int32Array(n).fill(-1), high: new Int32Array(n).fill(-1) }
+    : undefined
   const track = spec.tracking && tracker(spec.tracking, width)
   const radius = spec.tracking?.radius ?? 0
   const startCol = Math.max(0, left - radius)
@@ -106,6 +111,19 @@ export async function sweep(
       if (section.x) section.x.set(strip.x!.subarray(at, at + width))
     }
     if (tool === 'band') return band(i)
+    if (tool === 'contour') {
+      const origin = left + (offsets?.[i] ?? 0)
+      const r = compare!(section, 0, left)
+      coverage[i] = (100 * r.count) / width
+      values[0][i] = r.peak
+      values[1][i] = r.low
+      values[2][i] = r.high
+      values[3][i] = r.rms
+      values[4][i] = r.bias
+      extremeCols!.low[i] = origin + r.lowIndex
+      extremeCols!.high[i] = origin + r.highIndex
+      return
+    }
     coverage[i] =
       tool === 'seam'
         ? Math.min(percent(a, b), percent(b, c), percent(c, d))
@@ -212,5 +230,17 @@ export async function sweep(
     if (performance.now() - last > 36) await pause(line - start)
   }
   progress?.(n, n)
-  return { spec, fields, values, coverage, failure, reasons, offsets, matches, leftEdges, rightEdges }
+  return {
+    spec,
+    fields,
+    values,
+    coverage,
+    failure,
+    reasons,
+    offsets,
+    matches,
+    leftEdges,
+    rightEdges,
+    extremeCols,
+  }
 }

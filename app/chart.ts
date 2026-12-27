@@ -260,18 +260,31 @@ export class Chart {
     const c = this.curve
     if (!c || h < 30) return
     const { values, mask, peaks } = c
+    let { yMin, yMax } = this
+    if (this.guides?.reference) {
+      let lo = yMin,
+        hi = yMax
+      for (const path of this.guides.paths)
+        for (const p of path) {
+          lo = Math.min(lo, p.y)
+          hi = Math.max(hi, p.y)
+        }
+      const margin = (hi - lo) * 0.05
+      if (lo < yMin) yMin = lo - margin
+      if (hi > yMax) yMax = hi + margin
+    }
     ctx.font = '11px Consolas, monospace'
     const left = (this.left = Math.max(
       47,
-      12 + Math.max(ctx.measureText(fmt(this.yMin)).width, ctx.measureText(fmt(this.yMax)).width),
+      12 + Math.max(ctx.measureText(fmt(yMin)).width, ctx.measureText(fmt(yMax)).width),
     ))
     const top = 9,
       bottom = h - 26,
       width = (this.width = Math.max(1, w - left - 27)),
       height = Math.max(1, bottom - top)
     const x = (v: number) => left + (width * (v - this.lo)) / (this.hi - this.lo)
-    const y = (v: number) => bottom - (height * (v - this.yMin)) / (this.yMax - this.yMin)
-    const dy = niceStep(this.yMax - this.yMin, Math.max(2, Math.floor(height / 34)))
+    const y = (v: number) => bottom - (height * (v - yMin)) / (yMax - yMin)
+    const dy = niceStep(yMax - yMin, Math.max(2, Math.floor(height / 34)))
     let dx = niceStep(this.hi - this.lo, Math.max(2, Math.floor(width / 88)))
     if (!this.monotone) dx = Math.max(dx, 1)
     ctx.lineWidth = 1
@@ -280,7 +293,7 @@ export class Chart {
     ctx.beginPath()
     ctx.textAlign = 'right'
     ctx.textBaseline = 'middle'
-    for (let i = 0, v = Math.ceil(this.yMin / dy) * dy; i < 100 && v <= this.yMax; i++, v += dy) {
+    for (let i = 0, v = Math.ceil(yMin / dy) * dy; i < 100 && v <= yMax; i++, v += dy) {
       const t = Math.round(y(v)) + 0.5
       ctx.moveTo(left, t)
       ctx.lineTo(left + width, t)
@@ -373,6 +386,7 @@ export class Chart {
       }
       ctx.lineWidth = 1.6
       ctx.strokeStyle = '#c96c19'
+      if (this.guides.reference) ctx.setLineDash([5, 5])
       for (const path of paths) {
         ctx.beginPath()
         for (const p of path) ctx.lineTo(map(p.x), y(p.y))

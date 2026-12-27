@@ -1,5 +1,7 @@
-import { check, lineCount, message, type Dataset, type Scalar } from './model.ts'
+import { check, lineCount, message, type Dataset, type Scalar, type Bounds } from './model.ts'
+import { referenceField, bindReference } from './contour-form.ts'
 import { maxRadius } from './locate.ts'
+import { contourLabel, contourScale, type Contour } from './contour.ts'
 import { $, all, btn, icon, input } from './ui.ts'
 import {
   fieldsFor,
@@ -57,6 +59,8 @@ export interface FormActions {
   run: () => void
   save: () => void
   teach: (pins: number[], channel: Scalar) => number[]
+  reference: (pins: number[]) => Contour
+  median: (box: Bounds) => Promise<Contour>
   back?: () => void
 }
 export function seriesForm(
@@ -70,6 +74,7 @@ export function seriesForm(
   const { spec, rule } = initial
   const lines = lineCount(ds)
   let pattern = spec.tracking?.pattern
+  let reference = spec.contour
   const col = (k: number) =>
     number(
       'sp' + k,
@@ -87,6 +92,7 @@ export function seriesForm(
       </div>
       <div class="sGroup"><span id="sColTitle">列</span>${pair(col(0), col(1))}</div>
       <div class="sGroup" id="sPlateau"><span id="sSecondTitle">平台 B</span>${pair(col(2), col(3))}</div>
+      ${referenceField}
       <div id="sSeam" class="sInset" hidden>
         <div class="sGroup"><span>凸起</span><select id="sSign" aria-label="凸起方向"><option value="1">数值增大</option><option value="-1">数值减小</option></select></div>
         <label class="sGroup"><span>测宽高度</span><span id="sLiftField"><input id="sLift" aria-label="测宽高度" type="number" min="0" required step="any" value="${spec.seam?.level ?? 0.1}">mm</span></label>
@@ -126,6 +132,7 @@ export function seriesForm(
   const form = $<HTMLFormElement>('seriesForm')
   select('sPolarity').value = spec.edges?.polarity ?? (demo ? 'dark' : 'light')
   select('sSign').value = String(spec.seam?.sign ?? (ds.paired ? -1 : 1))
+  select('sCenter').value = reference?.center ? 'median' : 'fixed'
   const channel = () => (compare ? (select('sChannel').value as Scalar) : spec.channel)
   const tool = () => select('sTool').value as SeriesTool
   const first = input('sFirst'),
@@ -136,7 +143,9 @@ export function seriesForm(
     const keys = (Object.keys(seriesTools) as SeriesTool[]).filter(k =>
       k === 'seam'
         ? numeric && channel() === 'height' && ds.cols >= 8
-        : numeric || (k !== 'profileLine' && k !== 'arc'),
+        : k === 'contour'
+          ? numeric && channel() === 'height' && ds.cols >= 3
+          : numeric || (k !== 'profileLine' && k !== 'arc'),
     )
     select('sTool').innerHTML = keys.map(k => option(k, seriesTools[k])).join('')
     select('sTool').value = keys.includes(key) ? key : 'band'
@@ -150,7 +159,7 @@ export function seriesForm(
     const edge = tool() === 'edges'
     $('sEdges').hidden = !edge
     input('sLevel').disabled = input('sContrast').disabled = !edge
-    $('sTracking').hidden = edge || ds.cols <= 5
+    $('sContour').hidden = tool() !== 'contour'
     $('sPlateau').hidden = !step
     $('sColTitle').textContent = seam ? '左基面' : step ? '平台 A' : '列'
     $('sSecondTitle').textContent = seam ? '右基面' : '平台 B'
@@ -169,13 +178,18 @@ export function seriesForm(
     $('sLimits').hidden = $('sRunLength').hidden = zone
     input('sLow').disabled = input('sHigh').disabled = input('sConsecutive').disabled = zone
     $('sTolerance').hidden = input('sBandWidth').disabled = !zone
-    const on = !!pattern && tool() !== 'edges'
+    const supported =
+      tool() !== 'edges' && ds.cols > 5 && (tool() !== 'contour' || reference?.axis === 'column')
+    $('sTracking').hidden = !supported
+    $('sRefInfo').hidden = !reference
+    $('sRefInfo').textContent = reference ? contourLabel(reference) : ''
+    const on = !!pattern && supported
     input('sRadius').disabled = input('sScore').disabled = !on
     $('sLearn').textContent = on ? '重新记录轮廓' : '用当前剖面跟踪'
     $('sForget').hidden = !on
     $('sTracking').querySelector('summary')!.textContent = on ? '横向跟踪 · 已启用' : '横向跟踪'
   }
-  function read(): Selection {
+  function read(preview = false): Selection {
     for (const el of all<HTMLInputElement>('input', form)) {
       if (el.disabled) continue
       check(!el.validity.badInput && el.validity.valid, el.getAttribute('aria-label') + '无效')
@@ -189,13 +203,17 @@ export function seriesForm(
     }
     if (spec.tool === 'seam')
       spec.seam = { sign: select('sSign').value === '1' ? 1 : -1, level: input('sLift').valueAsNumber }
+    if (spec.tool === 'contour' && reference) {
+      spec.contour = { ...reference, center: select('sCenter').value === 'median' }
+      contourScale(spec.contour, !!(ds.axis || ds.paired), scale)
+    }
     if (spec.tool === 'edges') {
       spec.edges = {
         polarity: select('sPolarity').value === 'light' ? 'light' : 'dark',
         level: limit('sLevel'),
         contrast: input('sContrast').valueAsNumber,
       }
-    } else if (pattern) {
+    } else if (pattern && !$('sTracking').hidden) {
       spec.tracking = {
         pattern,
         radius: input('sRadius').valueAsNumber,
@@ -213,7 +231,7 @@ export function seriesForm(
       consecutive: zone ? 1 : input('sConsecutive').valueAsNumber,
       minValid: input('sMinValid').valueAsNumber,
     }
-    checkSpec(ds, spec)
+    if (!preview || spec.tool !== 'contour' || spec.contour) checkSpec(ds, spec)
     checkRule(rule, fields())
     return { spec, rule }
   }
@@ -230,7 +248,7 @@ export function seriesForm(
       n > 0 && n <= lines ? (whole ? '全部 · ' : '') + n.toLocaleString('en-US') + ' 行' : ''
     error('')
     try {
-      actions.changed(read())
+      actions.changed(read(true))
     } catch {
       /* incomplete edits are checked again on submission */
     }
@@ -241,6 +259,26 @@ export function seriesForm(
     update()
     if (enabled) error('测点已变动，跟踪已停用')
   }
+  const setReference = (v: Contour) => {
+    contourScale(v, !!(ds.axis || ds.paired), scale)
+    reference = v
+    if (v.axis !== 'column') pattern = undefined
+    update()
+    read()
+  }
+  bindReference({
+    current: () => actions.reference(pins()),
+    median: actions.median,
+    accept: setReference,
+    error,
+    range: () => ({
+      left: Math.min(...pins()),
+      right: Math.max(...pins()) + 1,
+      top: first.valueAsNumber,
+      bottom: last.valueAsNumber + 1,
+    }),
+  })
+  select('sCenter').onchange = update
   $('sLearn').onclick = () => {
     try {
       check(Math.max(...pins()) - Math.min(...pins()) + 1 < ds.cols, '请为跟踪留出横向余量')

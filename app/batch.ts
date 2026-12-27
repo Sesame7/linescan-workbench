@@ -11,7 +11,7 @@ import { inspectTiming } from './timing.ts'
 import { getRegion } from './analysis.ts'
 import { gradePattern } from './pattern.ts'
 import { regionCSV } from './region-output.ts'
-import { grade, interval, INVALID, type Grade } from './series.ts'
+import { grade, interval, INVALID, contourColumn, type Grade } from './series.ts'
 import { seriesCSV } from './series-output.ts'
 import { inspectSurface, surfaceStatus } from './surface.ts'
 import { locateFeatures, heightUnit } from './feature.ts'
@@ -236,7 +236,7 @@ async function inspectItem(
                   ? (s.leftEdges![i] + s.rightEdges![i]) / 2
                   : (s.spec.pins[1] + s.spec.pins[2]) / 2 + (s.offsets?.[i] || 0),
               )
-            : Math.min(...s.spec.pins) + (s.offsets?.[i] || 0),
+            : (contourColumn(s, i, g.field.id) ?? Math.min(...s.spec.pins) + (s.offsets?.[i] || 0)),
       csv: canSave
         ? await seriesCSV(ds, job, s, g, (d, t) => progress(0.8 * t + 0.2 * d, t))
         : undefined,
