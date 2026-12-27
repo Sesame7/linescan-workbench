@@ -283,6 +283,18 @@
 #sLocation {
   grid-column: 1/3;
 }
+button#sLocation {
+  background: none;
+  padding: 0;
+  height: auto;
+  min-height: 0;
+  color: var(--accent);
+  justify-self: start;
+  border: 0;
+}
+button#sLocation:hover {
+  text-decoration: underline;
+}
 #sStatus {
   text-align: right;
   overflow-wrap: anywhere;

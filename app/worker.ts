@@ -21,7 +21,7 @@ import { inspectSurface } from './surface.ts'
 import { learnFeature, locateFeatures } from './feature.ts'
 import { traceLaser } from './laser.ts'
 import { fitLaser } from './laser-standard.ts'
-import { runGroup } from './batch.ts'
+import { runGroup, regenerate } from './batch.ts'
 import { alignChannels } from './alignment.ts'
 import { inspectTiming } from './timing.ts'
 import { refine } from './refine.ts'
@@ -94,6 +94,8 @@ async function handle(req: RequestMessage) {
       return send(await alignChannels(engine, req.args, progress))
     case 'batch':
       return send(await runGroup(engine, req.args, progress))
+    case 'regenerate':
+      return send(await regenerate(engine, req.args, progress))
     case 'learnFeature':
       return send(await learnFeature(engine, req.args, progress))
     case 'fitLaser':

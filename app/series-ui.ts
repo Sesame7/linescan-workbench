@@ -1,3 +1,4 @@
+import { acquired, sourceLabel } from './provenance.ts'
 import { $, all, btn, canvas, comma, download, fmt, icon, input, pressed, toast, esc } from './ui.ts'
 import { check, clamp, lineCount, message, recordAt, type Options } from './model.ts'
 import { edgeGuides, teach, tracker } from './locate.ts'
@@ -391,8 +392,14 @@ export class SeriesPanel {
     const { series: s, grade: g } = this.last!
     const i = line - s.spec.start
     const loc = recordAt(this.ws.ds, line, s.spec.channel === 'height' ? this.ws.settings.offset : 0)
-    const where =
-      this.ws.ds.streamLines || this.ws.ds.frames === 1 ? '' : '帧 ' + loc.frame + ' · 行 ' + loc.row
+    const source = this.ws.ds.cut
+      ? acquired(this.ws.ds.cut, line, s.spec.channel === 'height' ? this.ws.settings.offset : undefined)
+      : undefined
+    const where = this.ws.ds.cut
+      ? sourceLabel(source)
+      : this.ws.ds.streamLines || this.ws.ds.frames === 1
+        ? ''
+        : '帧 ' + loc.frame + ' · 行 ' + loc.row
     const outside = i < 0 || i >= g.count
     const status = outside ? '范围外' : g.state[i] === INVALID ? why(s, g.rule, i) : states[g.state[i]]
     const result = outside || g.state[i] === INVALID ? '—' : fmt(g.values[i], 5)
@@ -400,6 +407,10 @@ export class SeriesPanel {
     $('sStatus').textContent = status
     $('sStatus').style.color = outside || !g.state[i] ? '' : tone(g.state[i])
     $('sLocation').textContent = where
+    if (this.ws.inspectSource) {
+      $('sLocation').hidden = !source
+      $('sLocation').onclick = source ? () => this.ws.inspectSource?.(source) : null
+    }
     $('sValid').textContent = outside ? '' : '有效 ' + fmt(s.coverage[i], 1) + '%'
     if (!$('sMore').hidden) {
       for (const el of all('[data-reading]', $('sMore'))) {
@@ -468,7 +479,7 @@ export class SeriesPanel {
       <div id="sAt">
         <span>扫描行 <input type="number" min="0" max="${lineCount(this.ws.ds) - 1}" id="sLine" aria-label="定位扫描行"></span>
         <strong id="sCurrent"></strong><span id="sStatus"></span>
-        <span id="sLocation"></span><span id="sValid"></span>
+        ${this.ws.inspectSource ? '<button id="sLocation" title="回查原始采集"></button>' : '<span id="sLocation"></span>'}<span id="sValid"></span>
         ${s.offsets ? '<span id="sMatch"></span>' : ''}
       </div>
       <div class="sStats">${[

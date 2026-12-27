@@ -264,7 +264,7 @@ export function applyPlan(
   if (a.kind === 'series') ws.series.open({ spec: a.spec, rule: a.rule }, true, locate)
   else if (a.kind === 'pattern') ws.measure!.loadPattern(a.spec, locate !== undefined)
   else if (a.kind === 'feature') ws.surface.openFeature(a.spec, true, locate !== undefined)
-  else if (a.kind === 'laser') ws.surface.openLaser(a.spec, true)
+  else if (a.kind === 'laser') ws.surface.openLaser(a.spec, true, locate)
   else if (a.kind === 'surface') ws.surface.open(a.spec, true, audit ?? locate !== undefined)
   else if (a.kind === 'alignment') ws.sync.open(a.spec, true, locate)
   else if (a.kind === 'timing') ws.sync.openTiming(a.spec, true, locate)

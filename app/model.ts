@@ -273,6 +273,10 @@ export interface Methods {
   timing: { args: import('./timing.ts').TimingJob; result: import('./timing.ts').Timing }
   align: { args: import('./alignment.ts').AlignmentJob; result: import('./alignment.ts').Alignment }
   batch: { args: import('./suite.ts').BatchJob; result: import('./suite.ts').BatchGroup }
+  regenerate: {
+    args: { args: import('./suite.ts').Choice; plan: import('./plan.ts').Plan }
+    result: File
+  }
   surface: { args: import('./surface.ts').SurfaceJob; result: import('./surface.ts').Surface }
   learnFeature: { args: import('./feature.ts').WindowJob; result: import('./matcher.ts').Template }
   locateFeatures: { args: import('./feature.ts').FeatureJob; result: import('./feature.ts').PartsFound }

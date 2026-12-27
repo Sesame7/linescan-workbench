@@ -210,8 +210,14 @@ export class TimingView {
       this.task = undefined
       if (scale && r.measured) this.ws.ruler.setScale(scale)
       this.report(r)
-      if (locate !== undefined)
-        all('[data-stamp]', $('syncBody'))[r.issues.findIndex(v => v.start === locate)]?.click()
+      if (locate !== undefined) {
+        const hit = all('[data-stamp]', $('syncBody'))[r.issues.findIndex(v => v.start === locate)]
+        if (hit) hit.click()
+        else if (this.ws.grid) {
+          this.ws.grid.overlays.line = locate
+          this.ws.grid.go(locate)
+        }
+      }
     } catch (e) {
       if (aborted(e) || task.signal.aborted) return
       this.recover(message(e))

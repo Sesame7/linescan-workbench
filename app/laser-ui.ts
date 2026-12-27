@@ -71,9 +71,9 @@ export class LaserPanel {
   box(b: Bounds) {
     this.form?.box(b)
   }
-  start(run = false) {
+  start(run = false, locate?: number) {
     this.edit()
-    if (run) void this.run()
+    if (run) void this.run(locate)
   }
   refresh() {
     this.ws.grid!.refresh()
@@ -109,7 +109,7 @@ export class LaserPanel {
     $('laserCancel').onclick = () => this.edit()
     return task.signal
   }
-  private async run() {
+  private async run(locate?: number) {
     try {
       this.draft = this.action().spec
     } catch (e) {
@@ -126,7 +126,12 @@ export class LaserPanel {
           if (!signal.aborted) $<HTMLProgressElement>('laserProgress').value = n
         },
       )
-      if (!signal.aborted) this.show(result, result.worst)
+      if (!signal.aborted) {
+        const ds = this.ws.ds
+        const index =
+          locate === undefined ? -1 : ds.first + Math.floor(locate / ds.rows) - result.frames[0].frame
+        this.show(result, result.frames[index] ? index : result.worst)
+      }
     } catch (e) {
       if (!signal.aborted && !aborted(e)) this.edit(message(e))
     }

@@ -1,3 +1,4 @@
+import { acquired, sourceFields, sourceValues } from './provenance.ts'
 import { recordAt, version, type Dataset } from './model.ts'
 import { INVALID, LOW, interval, states, why, type Grade, type Series, type SweepJob } from './series.ts'
 
@@ -21,6 +22,7 @@ export async function seriesCSV(
         'scan_line',
         'frame',
         'row',
+        ...(ds.cut ? sourceFields : []),
         'status',
         'reason',
         'valid_percent',
@@ -114,6 +116,11 @@ export async function seriesCSV(
         line,
         frame,
         row,
+        ...(ds.cut
+          ? sourceValues(acquired(ds.cut, line, channel === 'height' ? offset : undefined)).map(
+              v => v ?? '',
+            )
+          : []),
         states[g.state[i]],
         invalid ? why(series, rule, i) : '',
         series.coverage[i],

@@ -49,6 +49,29 @@ const metric = npy(heightMap['height.npy'].slice().buffer)
 assert.ok(Math.abs(metric.data[0] - 0.9) < 0.003)
 assert.ok(Number.isNaN(metric.data[40]))
 assert.ok(heightMap['laser_planes.npy'])
+const follow = join(tmp, 'steps')
+run(
+  [
+    '--group',
+    '1',
+    '--plan',
+    'docs/plans/laser-steps.lsw.json',
+    '--out',
+    follow,
+    '--strict',
+    '--compact',
+    planes,
+  ],
+  2,
+)
+const steps = JSON.parse(await readFile(join(follow, 'run.json'), 'utf8')).groups[0].items
+assert.deepEqual(
+  steps.map(t => t.status),
+  ['review', 'ok', 'over'],
+)
+assert.equal(steps[2].line, 33)
+assert.equal(steps[2].source.frame, 1034)
+assert.ok(Math.abs(steps[2].min - 2.15) < 0.002)
 const feed = join(tmp, 'feed.zip'),
   equidistant = join(tmp, 'equidistant')
 await writeFile(feed, zipSync(motionSample(), { level: 1 }))

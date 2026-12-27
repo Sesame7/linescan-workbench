@@ -22,6 +22,7 @@ import { laserPossible } from './laser.ts'
 
 export class Workspace {
   openDerived?: (file: File) => void
+  inspectSource?: (a: import('./provenance.ts').Acquisition) => void
   ds: Dataset
   index: Index
   client: Client

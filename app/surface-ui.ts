@@ -284,7 +284,7 @@ export class SurfacePanel {
         }
       })
   }
-  openLaser(s?: LaserSpec, run = false) {
+  openLaser(s?: LaserSpec, run = false, locate?: number) {
     if (!this.available || !laserPossible(this.ws.ds) || this.ws.mode === 'height') return
     if (!this.active) this.open()
     const b = this.grid.overlays.box ?? this.draft!.box
@@ -293,7 +293,7 @@ export class SurfacePanel {
     this.stop()
     select('surfaceType').value = 'laser'
     this.subtool = new LaserPanel(this.ws, b, s ?? (this.returnRegion ? undefined : this.lastLaser))
-    this.subtool.start(run)
+    this.subtool.start(run, locate)
   }
   openFeature(s?: FeatureSpec, run = false, locate = false) {
     if (!this.available) return

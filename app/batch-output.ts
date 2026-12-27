@@ -1,3 +1,4 @@
+import { sourceFields, sourceLabel, sourceValues } from './provenance.ts'
 import { pack } from './pack.ts'
 import { check } from './model.ts'
 import { row, csvBlob } from './csv.ts'
@@ -19,6 +20,8 @@ import {
   toJSON,
   names,
   runSchema,
+  product,
+  sequence,
   type Run,
   type Summary,
   type Decision,
@@ -33,6 +36,13 @@ export function limits(low: number | null, high: number | null, unit: string) {
   )
 }
 export function description(p: Plan) {
+  try {
+    return condition(p)
+  } catch {
+    return '参数无效'
+  }
+}
+function condition(p: Plan) {
   const a = p.action
   if (a.kind === 'register') {
     const q = a.spec
@@ -125,7 +135,12 @@ export function description(p: Plan) {
 export const asValue = (v?: number, unit?: string) =>
   Number.isFinite(v) ? fmt(v, 5) + (unit ? ' ' + unit : '') : '—'
 export const location = (r: Summary) =>
-  r.line === undefined ? '' : '行 ' + r.line + (r.col !== undefined ? ' · 列 ' + r.col : '')
+  [
+    r.line === undefined ? '' : '行 ' + r.line + (r.col !== undefined ? ' · 列 ' + r.col : ''),
+    sourceLabel(r.source),
+  ]
+    .filter(Boolean)
+    .join(' · ')
 export const historyText = (run: Run) =>
   JSON.stringify(run, (key, v) => (key === 'csv' || key === 'npz' || key === 'ply' ? undefined : v)) +
   '\n'
@@ -138,7 +153,7 @@ const signature = (s: Suite) => {
     if (a.kind === 'series') a.spec.end = 0
     if (windowAction(a)) a.spec.box.bottom = 0
   }
-  return JSON.stringify(q)
+  return JSON.stringify([s.schema, q])
 }
 export interface Comparison {
   time: string
@@ -214,6 +229,8 @@ export function change(r: Summary, old?: Comparison, i = 0, j = 0) {
   )
 }
 export function summaryCSV(run: Run, old?: Comparison) {
+  const linked = run.suite.schema === sequence
+  const mapped = linked || run.groups.some(g => g.items.some(r => r.source))
   const learned = run.suite.tasks.some(t => t.plan.action.kind === 'surface' && t.plan.action.spec.model)
   const audited = run.groups.some(g => g.items.some(r => r.score || r.maskIssue))
   const profiles = run.suite.tasks.some(
@@ -234,6 +251,7 @@ export function summaryCSV(run: Run, old?: Comparison) {
       'task_index',
       'task',
       'kind',
+      ...(linked ? ['source_task'] : []),
       'status',
       'metric',
       'unit',
@@ -248,6 +266,7 @@ export function summaryCSV(run: Run, old?: Comparison) {
       'col',
       'frame',
       'row',
+      ...(mapped ? sourceFields : []),
       'sample_step',
       'condition',
       'detail_csv',
@@ -275,6 +294,7 @@ export function summaryCSV(run: Run, old?: Comparison) {
           j + 1,
           name,
           plan.action.kind,
+          ...(linked ? [run.suite.tasks[j].from ?? ''] : []),
           statusText[r.status],
           r.metric,
           r.unit,
@@ -289,6 +309,7 @@ export function summaryCSV(run: Run, old?: Comparison) {
           r.col,
           r.frame,
           r.row,
+          ...(mapped ? sourceValues(r.source) : []),
           r.step,
           description(plan),
           r.csv ? detailName(i, j) : '',
@@ -318,6 +339,17 @@ export function spark(r: Summary) {
   const span = r.max! - r.min!
   const y = (v: number) => (span ? Math.round(2 + (22 * (r.max! - v)) / span) : 13)
   const k = 120 / r.trend.length
+  if (r.trend.length === r.total) {
+    // Single observations can be connected without implying the order of a
+    // min/max bucket. Never draw across invalid measurements.
+    let path = ''
+    for (const [i, v] of r.trend.entries()) {
+      if (!v) continue
+      path += (r.trend[i - 1] ? 'L' : 'M') + fmt((i + 0.5) * k, 2) + ' ' + y(v[0])
+      if (!r.trend[i - 1] && !r.trend[i + 1]) path += 'h0.1'
+    }
+    return `<svg viewBox="0 0 120 26" width="120" height="26" aria-label="逐行测量值" role="img"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="${path}"/></svg>`
+  }
   const path = r.trend
     .map((v, i) => (v ? 'M' + fmt((i + 0.5) * k, 2) + ' ' + y(v[0]) + 'V' + (y(v[1]) - 1) : ''))
     .join('')
@@ -360,7 +392,7 @@ export function reportHTML(run: Run, old?: Comparison) {
   const rules = run.suite.tasks
     .map(
       t =>
-        `<tr><td>${esc(t.name)}</td><td>${names[t.plan.action.kind]}</td><td>${esc(description(t.plan))}</td></tr>`,
+        `<tr><td>${esc(t.name)}</td><td>${t.from ? product(run.suite.tasks[0].plan) + ' · ' : ''}${names[t.plan.action.kind]}</td><td>${esc(description(t.plan))}</td></tr>`,
     )
     .join('')
   const omitted = skipped(run)

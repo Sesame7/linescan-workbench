@@ -1,5 +1,6 @@
 import { check, groupLabel, lineCount, message, recordAt, type Dataset, type Options } from './model.ts'
-import type { Engine } from './data.ts'
+import { Engine } from './data.ts'
+import { acquired, acquiredPoint } from './provenance.ts'
 import { register, registrationStatus } from './registration.ts'
 import { registrationCSV } from './registration-output.ts'
 import { measured, checkedRegister } from './point-pair.ts'
@@ -27,7 +28,17 @@ import { processPoints } from './processing.ts'
 import { evaluateParts, dimensions } from './part-rule.ts'
 import { partsCSV } from './process-output.ts'
 import { csvBlob } from './csv.ts'
-import { maxTasks, type BatchJob, type BatchGroup, type Summary } from './suite.ts'
+import {
+  maxTasks,
+  sequence,
+  checkOrder,
+  readNext,
+  product,
+  type BatchJob,
+  type Choice,
+  type BatchGroup,
+  type Summary,
+} from './suite.ts'
 import type { Progress } from './window.ts'
 
 function trend(g: Grade) {
@@ -46,8 +57,14 @@ function trend(g: Grade) {
   }
   return out
 }
-const position = (ds: Dataset, line: number | undefined, offset: number) =>
-  line === undefined ? {} : { line, ...recordAt(ds, line, offset) }
+function position(ds: Dataset, line: number | undefined, offset?: number) {
+  if (line === undefined) return {}
+  return {
+    line,
+    ...recordAt(ds, line, offset),
+    ...(ds.cut && { source: acquired(ds.cut, line, offset) }),
+  }
+}
 const combined = (list: (string | false | undefined | 0)[]) => list.filter(Boolean).join(' · ')
 async function cloudSummary(
   e: Engine,
@@ -90,6 +107,7 @@ async function cloudSummary(
     ]),
     col,
     ...position(ds, line, settings.offset),
+    ...(c.trace && part && { source: acquiredPoint(c.trace, part.peak) }),
     csv: details ? csvBlob([partsCSV(r, { source: c, ds, settings, area })]) : undefined,
   }
 }
@@ -98,6 +116,7 @@ export async function evaluate(
   candidate: Plan,
   bytes: number,
   progress: Progress = () => {},
+  stage?: 'produce' | 'derived',
 ): Promise<Summary> {
   const ds = e.active
   const q = candidate.action
@@ -114,10 +133,10 @@ export async function evaluate(
     ds.otherId !== undefined && ds.other === candidate.input.preset && peer?.pass && reference
   // Opposite passes have different origins and direction. Validate the task
   // against the selected source before treating its named peer as a reference.
-  const p = readPlan(
-    JSON.stringify(candidate),
-    other ? (await e.select({ id: ds.otherId! })).active : ds,
-  )
+  const p =
+    stage === 'derived'
+      ? readNext(candidate, ds)
+      : readPlan(JSON.stringify(candidate), other ? (await e.select({ id: ds.otherId! })).active : ds)
   const { action: a, scale } = p,
     settings = { ...ds.defaults, ...p.settings }
   const details = bytes > 0
@@ -174,7 +193,7 @@ export async function evaluate(
       over: g.over,
       note: note || g.valid + ' 行',
       trend: trend(g),
-      ...position(ds, line, a.spec.channel === 'height' ? settings.offset : 0),
+      ...position(ds, line, a.spec.channel === 'height' ? settings.offset : undefined),
       col:
         i === undefined
           ? undefined
@@ -199,7 +218,7 @@ export async function evaluate(
     const b = frameBox(ds, first.frame, spec.roi)
     const csv = details ? laserCSV(ds, r) : undefined
     const npz =
-      csv && r.valid && csv.size <= bytes
+      r.valid && (stage === 'produce' || (csv && csv.size <= bytes))
         ? await laserNPZ(ds, r, (n, t) => progress(0.8 * t + 0.2 * n, t))
         : undefined
     return {
@@ -212,7 +231,7 @@ export async function evaluate(
       valid: r.valid,
       total: r.total,
       col: Math.floor((b.left + b.right) / 2),
-      ...position(ds, Math.floor((b.top + b.bottom) / 2), 0),
+      ...position(ds, Math.floor((b.top + b.bottom) / 2)),
       note: combined([
         r.frames.length + ' 帧',
         r.review && r.review + ' 帧需复核',
@@ -240,7 +259,7 @@ export async function evaluate(
       valid: f.valid,
       total: f.total,
       col,
-      ...position(ds, line, a.spec.channel === 'height' ? settings.offset : 0),
+      ...position(ds, line, a.spec.channel === 'height' ? settings.offset : undefined),
       note: combined([
         f.title,
         f.items.length + ' 处',
@@ -279,7 +298,7 @@ export async function evaluate(
       total: s.total,
       over: limited && !uncertain ? s.count : undefined,
       col: first?.col,
-      ...position(ds, first?.line, a.spec.channel === 'height' ? settings.offset : 0),
+      ...position(ds, first?.line, a.spec.channel === 'height' ? settings.offset : undefined),
       note: combined([
         s.count + (limited && !uncertain ? ' 处超限' : ' 处候选'),
         s.blocks &&
@@ -315,7 +334,7 @@ export async function evaluate(
       valid: r.valid,
       total: r.total,
       step: sampleBand ? 4 : 1,
-      ...position(ds, g.where?.line, offset),
+      ...position(ds, g.where?.line, channel === 'height' ? offset : undefined),
       col: g.where?.col,
       csv: details
         ? csvBlob([regionCSV(r, g.peaks, ds, offset, undefined, settings, g, sampleBand, scale)])
@@ -323,7 +342,15 @@ export async function evaluate(
     }
   }
   if (a.kind === 'timing') {
-    const r = await inspectTiming(e, { spec: a.spec, bytes, source: { settings, scale } }, progress)
+    const r = await inspectTiming(
+      e,
+      {
+        spec: a.spec,
+        bytes: stage === 'produce' ? Math.max(1, bytes) : bytes,
+        source: { settings, scale },
+      },
+      progress,
+    )
     const defect = r.bad || r.missing
     const sample = r.sampled
     const reason = a.spec.sampling && typeof r.travel === 'string' ? r.travel : ''
@@ -347,7 +374,7 @@ export async function evaluate(
         sample && '等距 ' + sample.rows + ' 行 · 重复 ' + sample.repeated + ' · 留空 ' + sample.missed,
         r.measured && '实测 ' + r.measured.points + ' 点 · ' + r.measured.empty + ' 空行',
       ]),
-      ...position(ds, r.issues[0]?.start, 0),
+      ...position(ds, r.issues[0]?.start),
       csv: r.csv,
       npz: sample?.npz,
       ply: r.measured?.ply,
@@ -374,7 +401,7 @@ export async function evaluate(
         r.reason,
         outside.length && outside.length + ' 窗超限',
       ]),
-      ...position(ds, point?.start, 0),
+      ...position(ds, point?.start),
       col: point ? a.spec.box.left : undefined,
       csv: details ? alignmentCSV(ds, r, settings) : undefined,
     }
@@ -389,13 +416,41 @@ export async function evaluate(
       unit: '段',
       mean: count,
       note: combined([count + ' 段提示', f && causes[f.kind], r.omitted && '另有未列明区间']),
-      ...position(ds, f?.start, f?.channel === 'height' ? settings.offset : 0),
+      ...position(ds, f?.start, f?.channel === 'height' ? settings.offset : undefined),
       csv: details ? csvBlob([inspectionCSV(ds, r)]) : undefined,
     }
   }
   return cloudSummary(e, p, settings, progress, details)
 }
 const errorRow = (e: unknown): Summary => ({ status: 'error', note: message(e).slice(0, 300) })
+function generatedFile(plan: Plan, row: Summary) {
+  const file = row.npz ?? row.ply
+  check(
+    file,
+    '首项未生成' +
+      product(plan) +
+      '，请检查' +
+      (plan.action.kind === 'laser' ? '光条有效率' : '编码器记录'),
+  )
+  return new File(
+    [file],
+    row.ply ? 'measured.ply' : plan.action.kind === 'laser' ? 'laser.npz' : 'sampled.npz',
+  )
+}
+export async function regenerate(engine: Engine, job: { args: Choice; plan: Plan }, progress: Progress) {
+  check(product(job.plan), '此检测项不生成新数据')
+  const row = await evaluate(await engine.select(job.args), job.plan, 0, progress, 'produce')
+  return generatedFile(job.plan, row)
+}
+/** Reopen the same artifact that goes in the report, even when attachments
+ * have been disabled or the detail budget has run out. */
+async function consume(file: File) {
+  const next = new Engine()
+  const index = await next.index([{ file, path: file.name }])
+  check(index.groups.length === 1, '无法读取首项生成的数据')
+  await next.open({ id: 0 })
+  return next
+}
 /** Run in a separate selection. Opening a different group never replaces the
  * current image or changes its raw layout, display settings, or calibration. */
 export async function runGroup(
@@ -406,6 +461,8 @@ export async function runGroup(
   const { target, suite } = job,
     { tasks } = suite
   check(tasks.length > 0 && tasks.length <= maxTasks, '请选择有效的组合方案')
+  const linked = suite.schema === sequence
+  checkOrder(tasks, linked)
   let reader: Engine
   try {
     reader = await engine.select(target.args)
@@ -414,15 +471,33 @@ export async function runGroup(
   }
   const items: Summary[] = []
   let left = job.bytes
+  let blocked: Summary | undefined
   for (const [i, t] of tasks.entries()) {
     const update = (n: number, total: number) =>
       progress(i + Math.min(1, n / Math.max(1, total)), tasks.length)
     update(0, 1)
+    const produce = linked && i === 0
     let row: Summary
     try {
-      row = await evaluate(reader, t.plan, left, update)
+      row =
+        blocked ??
+        (await evaluate(
+          reader,
+          t.plan,
+          left,
+          update,
+          produce ? 'produce' : t.from ? 'derived' : undefined,
+        ))
     } catch (err) {
       row = errorRow(err)
+    }
+    if (produce) {
+      try {
+        reader = await consume(generatedFile(t.plan, row))
+      } catch (error) {
+        blocked =
+          row.status === 'error' ? errorRow(new Error('首项未完成，无法检测生成数据')) : errorRow(error)
+      }
     }
     if (row.status !== 'error' && row.status !== 'skip') {
       if (!row.csv || row.csv.size > left) {

@@ -1,0 +1,173 @@
+{
+  "schema": "linescan-workbench/suite-2",
+  "version": "0.35.0",
+  "name": "等距孔列",
+  "tasks": [
+    {
+      "name": "编码器行程",
+      "plan": {
+        "schema": "linescan-workbench/plan-4",
+        "version": "0.35.0",
+        "input": {
+          "cols": 240,
+          "image": "PGM · 8",
+          "height": "PFM · 32F",
+          "rgb": false,
+          "paired": false,
+          "axis": false,
+          "points": null,
+          "ordinate": null,
+          "preset": "",
+          "raw": null
+        },
+        "settings": {
+          "reverse": false,
+          "scan": true,
+          "offset": 0,
+          "pitch": 0.1,
+          "step": 0.1,
+          "floor": null,
+          "ceiling": null,
+          "missing": null
+        },
+        "scale": {
+          "column": 0.1,
+          "z": 1
+        },
+        "allLines": false,
+        "action": {
+          "kind": "timing",
+          "spec": {
+            "interval": 200,
+            "pulses": 10,
+            "scale": 0.01,
+            "tolerance": 15,
+            "direction": 0,
+            "require": "both",
+            "sampling": {
+              "pitch": 0.1,
+              "tolerance": 0.05
+            }
+          }
+        },
+        "unit": "行"
+      }
+    },
+    {
+      "name": "孔数与间距",
+      "plan": {
+        "schema": "linescan-workbench/plan-2",
+        "version": "0.35.0",
+        "input": {
+          "cols": 240,
+          "image": "NPZ · 图像 · 等距",
+          "height": "NPZ · Z · 等距",
+          "rgb": false,
+          "paired": false,
+          "axis": false,
+          "points": null,
+          "ordinate": null,
+          "preset": "",
+          "raw": null
+        },
+        "settings": {
+          "reverse": false,
+          "scan": true,
+          "offset": 0,
+          "pitch": 0.1,
+          "step": 0.1,
+          "floor": null,
+          "ceiling": null,
+          "missing": null
+        },
+        "scale": {
+          "column": 0.1,
+          "pitch": 0.1,
+          "z": 1
+        },
+        "allLines": false,
+        "action": {
+          "kind": "pattern",
+          "spec": {
+            "box": {
+              "left": 116,
+              "right": 125,
+              "top": 14,
+              "bottom": 1266
+            },
+            "channel": "height",
+            "sampleBand": false,
+            "rule": {
+              "along": true,
+              "inverted": true,
+              "count": 8,
+              "weak": null,
+              "pitch": 160,
+              "tolerance": 5,
+              "minValid": 95
+            }
+          }
+        },
+        "unit": "个"
+      },
+      "from": 1
+    },
+    {
+      "name": "首孔半高宽",
+      "plan": {
+        "schema": "linescan-workbench/plan-1",
+        "version": "0.35.0",
+        "input": {
+          "cols": 240,
+          "image": "NPZ · 图像 · 等距",
+          "height": "NPZ · Z · 等距",
+          "rgb": false,
+          "paired": false,
+          "axis": false,
+          "points": null,
+          "ordinate": null,
+          "preset": "",
+          "raw": null
+        },
+        "settings": {
+          "reverse": false,
+          "scan": true,
+          "offset": 0,
+          "pitch": 0.1,
+          "step": 0.1,
+          "floor": null,
+          "ceiling": null,
+          "missing": null
+        },
+        "scale": {
+          "column": 0.1,
+          "pitch": 0.1,
+          "z": 1
+        },
+        "allLines": false,
+        "action": {
+          "kind": "series",
+          "spec": {
+            "start": 76,
+            "end": 85,
+            "channel": "height",
+            "tool": "groove",
+            "pins": [
+              67,
+              173
+            ]
+          },
+          "rule": {
+            "metric": "width",
+            "low": 6,
+            "high": 6.4,
+            "consecutive": 3,
+            "minValid": 95
+          }
+        },
+        "unit": "mm"
+      },
+      "from": 1
+    }
+  ]
+}

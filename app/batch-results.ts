@@ -7,6 +7,7 @@ import {
   tally,
   statusText,
   names,
+  product,
   type Item,
   type Run,
   type Choice,
@@ -24,7 +25,13 @@ import {
   type Comparison,
 } from './batch-output.ts'
 
-export type Follow = (args: Choice, t: Item, line?: number, audit?: ReviewFilter) => void
+export type Follow = (
+  args: Choice,
+  t?: Item,
+  line?: number,
+  audit?: ReviewFilter,
+  generator?: Item,
+) => void
 export interface ResultState {
   run: Run
   old?: Comparison
@@ -153,7 +160,7 @@ export function renderResults(state: ResultState, follow: Follow, edit: () => vo
             ? ' <small class="batchPrevious">' + esc(change(r, old, i, j) || '无对应记录') + '</small>'
             : ''
           return `<button class="batchRow" data-check="${i}-${j}" ${view ? 'title="打开并复测"' : 'disabled'}>
-          <span><strong>${esc(single ? g.name : t.name)}</strong>${single ? '' : `<small>${esc(r.metric ?? names[t.plan.action.kind])}</small>`}</span>
+          <span><strong>${esc(single ? g.name : t.name)}</strong>${single ? '' : `<small>${t.from ? product(run.suite.tasks[0].plan) + ' · ' : ''}${esc(r.metric ?? names[t.plan.action.kind])}</small>`}</span>
           <span class="batchSpark ${r.status}">${spark(r)}</span>
           <span><b>${value ? esc(value) : ''}</b><small>${esc(range)}</small></span>
           <span><b class="batchStatus ${r.status}">${statusText[r.status]}</b>${auditLabel ? ` <b class="batchStatus review">· ${auditLabel}</b>` : ''}<small>${esc(detail)}</small>${previous}</span>
@@ -172,6 +179,7 @@ export function renderResults(state: ResultState, follow: Follow, edit: () => vo
           run.suite.tasks[j],
           item.line,
           imageResult(item.score) === audit ? audit : undefined,
+          run.suite.tasks[j].from ? run.suite.tasks[0] : undefined,
         )
       }
     for (const b of all('[data-filter]', $('batchFilters'))) {

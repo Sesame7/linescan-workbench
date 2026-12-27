@@ -12,6 +12,7 @@ import { exerciseAdvanced } from './advanced-browser.mjs'
 import { exerciseBatch } from './batch-browser.mjs'
 import { exerciseCommission } from './commission-browser.mjs'
 import { exerciseMotion } from './motion-browser.mjs'
+import { exercisePipeline } from './pipeline-browser.mjs'
 import { exerciseSeams } from './seam-browser.mjs'
 import { exercisePatterns } from './pattern-browser.mjs'
 import { exerciseRegister } from './register-browser.mjs'
@@ -40,6 +41,7 @@ const cases = {
   commission: exerciseCommission,
   motion: exerciseMotion,
   seams: exerciseSeams,
+  pipeline: exercisePipeline,
   patterns: exercisePatterns,
   mesh: exerciseMesh,
   notes: exerciseNotes,

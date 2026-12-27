@@ -1,3 +1,4 @@
+import type { Acquisition } from './provenance.ts'
 import { Client, aborted, fromPicker, readDrop } from './client.ts'
 import { message, type Methods, type Index, type Input } from './model.ts'
 import { $, q, all, input, drawMark, setupIcons, toast, download } from './ui.ts'
@@ -10,11 +11,13 @@ import {
   firstLayout as rawLayout,
   isSuite,
   isCalibration,
+  readNext,
+  titleOf,
   type Item,
 } from './suite.ts'
 import { readCalibration } from './standard-file.ts'
 import { openStandards } from './standard-ui.ts'
-import { previewPlan, savePlan, applyPlan } from './plan-ui.ts'
+import { previewPlan, savePlan, applyPlan, currentPlan } from './plan-ui.ts'
 import { openBatch } from './batch-ui.ts'
 import { openNotes, mergedNotes } from './notes-ui.ts'
 import { readNotes, choiceFor } from './notes.ts'
@@ -25,6 +28,8 @@ import { lineDialog } from './line-ui.ts'
 
 type Choice = Methods['open']['args']
 let current: Workspace | undefined
+type ReturnPath = { client: Client; index: Index; args: Choice; target: Choice; generator: Item }
+let returnPath: ReturnPath | undefined
 let loadToken: AbortController | undefined
 function stopLoading() {
   loadToken?.abort()
@@ -47,6 +52,8 @@ function unload() {
   closeDrawer()
   stopLoading()
   current?.client.close()
+  returnPath?.client.close()
+  returnPath = undefined
   current?.destroy()
   current = undefined
   title()
@@ -62,6 +69,7 @@ async function choose(
   token: AbortController,
   plan?: string,
   project?: Project,
+  back?: ReturnPath,
 ) {
   const group = index.groups[args.id]
   if (group.rawBytes && !args.raw) {
@@ -96,8 +104,13 @@ async function choose(
   if (token.signal.aborted) return
   if (current) {
     current.destroy()
-    if (current.client !== client) current.client.close()
+    if (current.client !== client) {
+      if (current.client !== back?.client) current.client.close()
+      if (returnPath && returnPath.client !== client) returnPath.client.close()
+      returnPath = back
+    }
   }
+  $('batchLabelOpen').textContent = returnPath ? '返回批检' : '批量检测'
   title(ds, index.groups.length)
   current = new Workspace(
     client,
@@ -107,6 +120,11 @@ async function choose(
     a => void change(a),
     project,
   )
+  if (returnPath) {
+    const origin = returnPath,
+      output = current
+    current.inspectSource = acquisition => void resumeBatch(output, origin, acquisition)
+  }
   current.openDerived = file => void open([{ path: file.name, file }])
   if (project) {
     merge?.()
@@ -138,13 +156,75 @@ function loadRecipe(ws: Workspace, plan: string) {
   } else if (isSuite(plan)) openBatch(ws, follow, plan)
   else previewPlan(ws, plan)
 }
-async function follow(args: Choice, t: Item, line?: number, audit?: import('./scores.ts').ReviewFilter) {
+async function openResult(source: Workspace, args: Choice, generator: Item) {
+  const token = beginLoading('生成检测数据')
+  let client: Client | undefined
+  try {
+    const file = await source.client.call(
+      'regenerate',
+      { args, plan: generator.plan },
+      token.signal,
+      (n, total) => {
+        if (loadToken === token)
+          q('#loading span').textContent = '生成检测数据 · ' + Math.round((n * 100) / total) + '%'
+      },
+    )
+    client = new Client()
+    const index = await client.call('index', { items: [{ path: file.name, file }] }, token.signal)
+    await choose(client, index, { id: 0 }, token, undefined, undefined, {
+      client: source.client,
+      index: source.index,
+      args: source.args,
+      target: args,
+      generator,
+    })
+    if (!token.signal.aborted) return current
+  } catch (e) {
+    if (!aborted(e)) toast(message(e))
+  } finally {
+    if (client !== current?.client) client?.close()
+    if (loadToken === token) stopLoading()
+  }
+}
+async function resumeBatch(source: Workspace, back: ReturnPath, locate?: Acquisition) {
+  const token = beginLoading('返回批检')
+  try {
+    let item: Item | undefined
+    if (!locate && source.hasCurrentPlan) {
+      try {
+        const plan = currentPlan(source)
+        item = { plan, name: titleOf(plan), from: 1 }
+      } catch (e) {
+        toast(message(e))
+      }
+    }
+    await choose(back.client, back.index, locate ? back.target : back.args, token)
+    if (token.signal.aborted || current?.client !== back.client) return
+    if (locate) {
+      const ds = current.ds
+      const plan = readPlan(JSON.stringify(back.generator.plan), ds)
+      const line = locate.line ?? (locate.frame - ds.first) * ds.rows
+      applyPlan(current, plan, line)
+    } else openBatch(current, follow, undefined, { generator: back.generator, item })
+  } catch (e) {
+    if (!aborted(e)) toast(message(e))
+  } finally {
+    if (loadToken === token) stopLoading()
+  }
+}
+async function follow(
+  args: Choice,
+  t?: Item,
+  line?: number,
+  audit?: import('./scores.ts').ReviewFilter,
+  generator?: Item,
+) {
   if (!current) return
   const source = current
-  const next = await change(args)
-  if (!next || next.client !== source.client) return
+  const next = generator ? await openResult(source, args, generator) : await change(args)
+  if (!next || !t) return
   try {
-    const p = readPlan(JSON.stringify(t.plan), next.ds)
+    const p = generator ? readNext(t.plan, next.ds) : readPlan(JSON.stringify(t.plan), next.ds)
     applyPlan(next, p, line, audit)
   } catch (e) {
     toast(message(e))
@@ -336,6 +416,7 @@ $('saveNative').onclick = async () => {
   }
 }
 $('batchOpen').onclick = () => {
+  if (current && returnPath) return void resumeBatch(current, returnPath)
   if (current) openBatch(current, follow)
 }
 $('lineOpen').onclick = () => lineDialog(file => void open([{ path: file.name, file }]))

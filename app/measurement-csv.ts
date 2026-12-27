@@ -4,9 +4,8 @@ import type { Scale } from './scale.ts'
 import { inputPoint, recordAt, type Cloud, type Dataset, type Options, type Scalar } from './model.ts'
 import type { Preview } from './process-view.ts'
 import { frameFields, frameValues, unitKey } from './process-output.ts'
-import { scanRecord, type ScanTrace } from './scan-vertices.ts'
-import { original } from './cut.ts'
-import { samplingError, displacement } from './motion.ts'
+import type { ScanTrace } from './scan-vertices.ts'
+import { acquired, acquiredPoint, sourceFields, sourceValues } from './provenance.ts'
 
 export interface Mark {
   record?: { frame: number; row: number }
@@ -57,19 +56,7 @@ export function measurementCSV(
   }
   const includeIndex = !processed && marks.some(m => m.inputIndex != null)
   if (includeIndex) header += ',input_index'
-  const motion = ds.cut?.motion
-  const provenanceFields =
-    motion || trace
-      ? [
-          'source_scan_line',
-          'source_column',
-          'source_frame',
-          'source_row',
-          'source_encoder',
-          'travel_mm',
-          'sampling_error_mm',
-        ]
-      : []
+  const provenanceFields = ds.cut || trace ? sourceFields : []
   if (provenanceFields.length) header += ',' + provenanceFields.join(',')
   const out = [header]
   const { step, pitch, offset, missing, floor, ceiling } = settings
@@ -118,34 +105,15 @@ export function measurementCSV(
         source.xyz[3 * j + 2],
       )
     }
-    let source = Array(provenanceFields.length)
-    if (trace && index != null) {
-      const j = processed?.view.ids[index] ?? index
-      const src = trace.pixels[2 * j + 1],
-        pulse = trace.pulses[j]
-      const rec = scanRecord(trace.basis, src)
-      source = [
-        src,
-        trace.pixels[2 * j],
-        rec.frame,
-        rec.row,
-        pulse,
-        displacement(trace.basis, pulse),
-        null,
-      ]
-    } else if (motion && ds.cut && line != null && col != null && Number.isFinite(motion.line[line])) {
-      const rec = original(ds.cut, line, channel === 'height'),
-        pulse = motion.pulse[line]
-      source = [
-        motion.line[line],
-        ds.cut.box.left + col,
-        rec.frame,
-        rec.row,
-        pulse,
-        displacement(motion, pulse),
-        samplingError(motion, pulse, ds.cut.box.top + line),
-      ]
-    }
+    const source = provenanceFields.length
+      ? sourceValues(
+          trace && index !== undefined
+            ? acquiredPoint(trace, processed?.view.ids[index] ?? index)
+            : ds.cut && line != null
+              ? acquired(ds.cut, line, channel === 'height' ? offset : undefined, col)
+              : undefined,
+        )
+      : []
     out.push(
       [
         'point',
