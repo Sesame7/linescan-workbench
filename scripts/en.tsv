@@ -2712,5 +2712,7 @@ mm · 有效率 ≥	mm · Coverage ≥
 请先框选平面	Select a plane first.
 拟合详情	Fit details
 点云分段过多，请先拆分文件	Too many point ranges. Split the file first.
-大型点云需使用未压缩的二进制 PLY 或 PCD	Use uncompressed binary PLY or PCD for large point clouds.
+大型 PCD 暂不支持压缩记录，请转为 binary 或 ascii	Convert large compressed PCD files to binary or ASCII before loading.
+点记录已截断或数量不符	Point records are truncated or the count does not match.
+点云文本单行超过 32 MiB	A point record exceeds 32 MiB.
 带原始测量标记的网格或编码器点云不能分段读取	Meshes with edit records and encoder point files must be opened as a whole.

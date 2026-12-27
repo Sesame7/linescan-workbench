@@ -6,6 +6,7 @@ import { isTiff, independentTiff } from './tiff-pages.ts'
 import { cutEntry, cutName, type Cut } from './cut.ts'
 import { lasPages } from './laz.ts'
 import { pointPages } from './points.ts'
+import { tablePages } from './tables.ts'
 import { recordingEntry } from './recording.ts'
 import { streamSuffix } from './line-stream.ts'
 import { organizedPairs } from './organized.ts'
@@ -340,7 +341,9 @@ export async function catalog(items: Input[]): Promise<{ index: Index; entries: 
     try {
       const pages = /^la[sz]$/.test(suffix)
         ? await lasPages(file, suffix === 'laz')
-        : await pointPages(file, suffix)
+        : /^(pts|xyzrgb|xyz)$/.test(suffix)
+          ? await tablePages(file, suffix)
+          : await pointPages(file, suffix)
       if (pages) {
         total++
         for (const { first, count, total: points, size, unpack, read } of pages)

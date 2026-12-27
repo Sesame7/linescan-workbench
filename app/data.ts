@@ -34,7 +34,7 @@ import {
   type Slot,
 } from './catalog.ts'
 import { decodeImage } from './images.ts'
-import { textData, arrayAsTable } from './tables.ts'
+import { textData, arrayAsTable, textLimit } from './tables.ts'
 import { pcd, ply } from './points.ts'
 import { stl } from './stl.ts'
 import { las, lasHeader } from './las.ts'
@@ -68,7 +68,7 @@ async function decode(file: RecordFile, mode: TextMode, raw?: Layout): Promise<D
     const header = lasHeader(bytes)
     return header.compressed ? laz(bytes, header) : las(bytes, header)
   }
-  check(bytes.byteLength <= 128 * 1024 * 1024, '单个文本超过 128 MiB，请分段打开')
+  check(bytes.byteLength <= textLimit, '单个文本超过 128 MiB，请分段打开')
   return textData(new TextDecoder().decode(bytes), suffix, mode)
 }
 function rasterBytes(r: Raster) {

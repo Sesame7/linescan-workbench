@@ -1,5 +1,7 @@
 import { check, shape, mono, MAX_SAMPLES, type Decoded, type TextMode, type Raster } from './model.ts'
 import { PointWriter } from './points.ts'
+import { textPages } from './point-pages.ts'
+import { MAX_POINTS } from './model.ts'
 import { Faces } from './faces.ts'
 import { along, sampleCount, pathScale, type SavedPath } from './transect.ts'
 import { checkedScale, type Scale } from './scale.ts'
@@ -70,8 +72,8 @@ function headerTerm(s: string) {
     .toLowerCase()
     .replace(/[\s[(].*$/, '')
 }
-function rowsAsXYZ(lines: string[], sep: string, header: string[], suffix: string) {
-  const writer = new PointWriter(suffix.toUpperCase())
+function rowsAsXYZ(lines: string[], sep: string, header: string[], suffix: string, page = false) {
+  const writer = new PointWriter(suffix.toUpperCase(), page ? lines.length : undefined, page)
   const match = (keys: string[], fallback = -1) => {
     const i = header.findIndex(x => keys.includes(x))
     return i < 0 ? fallback : i
@@ -260,12 +262,55 @@ function exportedCurve(lines: string[], sep: string, header: string[]): Raster |
     record,
   }
 }
-export function textData(text: string, suffix: string, mode: TextMode = 'auto'): Decoded {
-  check(!text.slice(0, 4096).includes('\0'), '该文件并非 UTF-8 数值文本')
+function tableShape(lines: string[]) {
+  check(lines.length, '表格没有数值行')
+  const sep = lines[0].includes(';')
+    ? ';'
+    : lines[0].includes('\t')
+      ? '\t'
+      : lines[0].includes(',')
+        ? ','
+        : ' '
+  const first = fields(lines[0], sep)
+  let header: string[] = []
+  try {
+    first.forEach(num)
+  } catch {
+    header = first.map(headerTerm)
+    lines.shift()
+  }
+  return { header, sep }
+}
+function numericRows(text: string) {
   const lines = text
     .replace(/^\uFEFF/, '')
     .split(/\r\n?|\n/)
     .filter(row => row.trim() && !/^\s*(?:#|%|\/\/)/.test(row))
+  return lines
+}
+
+export const textLimit = 128 * 1024 * 1024
+export async function tablePages(file: Blob, suffix: string) {
+  if (!['xyz', 'xyzrgb', 'pts'].includes(suffix) || file.size < 6 * MAX_POINTS) return
+  const data = new Uint8Array(await file.slice(0, 262144).arrayBuffer())
+  const start = data[0] === 239 && data[1] === 187 && data[2] === 191 ? 3 : 0
+  const head = new TextDecoder().decode(data)
+  const lines = numericRows(head.slice(0, Math.max(head.lastIndexOf('\n'), head.lastIndexOf('\r'))))
+  const count = suffix === 'pts' && /^\s*\d+\s*$/.test(lines[0]) ? Number(lines.shift()) : undefined
+  if (count !== undefined && count <= MAX_POINTS && file.size <= textLimit) return
+  const { sep, header } = tableShape(lines)
+  const tableSkip = Number(count !== undefined) + Number(!!header.length)
+  const pages = await textPages(file, { start, declared: count, tableSkip }, (bytes, n) => {
+    const part = numericRows(new TextDecoder().decode(bytes))
+    check(part.length === n, '点记录已截断或数量不符')
+    return rowsAsXYZ(part, sep, header, suffix, true)
+  })
+  return file.size > textLimit || pages[0].total > MAX_POINTS ? pages : undefined
+}
+
+export function textData(text: string, suffix: string, mode: TextMode = 'auto'): Decoded {
+  check(!text.slice(0, 4096).includes('\0'), '该文件并非 UTF-8 数值文本')
+  const lines = numericRows(text)
   check(lines.length, '没有找到数值行')
   if (suffix === 'obj') {
     const writer = new PointWriter('OBJ')
@@ -304,21 +349,7 @@ export function textData(text: string, suffix: string, mode: TextMode = 'auto'):
     check(Number(lines.shift()) === lines.length, 'PTS 点数与声明不符')
     check(lines.length, '没有找到点')
   }
-  const sep = lines[0].includes(';')
-    ? ';'
-    : lines[0].includes('\t')
-      ? '\t'
-      : lines[0].includes(',')
-        ? ','
-        : ' '
-  const first = fields(lines[0], sep)
-  let header: string[] = []
-  try {
-    first.forEach(num)
-  } catch {
-    header = first.map(headerTerm)
-    lines.shift()
-  }
+  const { header, sep } = tableShape(lines)
   check(lines.length, '表格没有数值行')
   const row0 = fields(lines[0], sep)
   const w = row0.length,

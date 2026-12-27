@@ -62,11 +62,12 @@ scan/
 
 ### 大型点云分段
 
-直接打开本地的 LAS、LAZ、二进制 PLY 或未压缩二进制 PCD。超过 600 万点或 256 MiB，左上数据列表会按原始记录顺序列出各段，通常每段最多 200 万点。列表用从 1 开始的范围。相邻记录未必在空间上相邻。筛选、剖切、处理和导出只作用于当前段，不能据此推断整件尺寸或跨段连通性。
+直接打开本地的 LAS、LAZ、PLY、非压缩 PCD、XYZ、XYZRGB 或 PTS。超过 600 万点或 256 MiB（XYZ、XYZRGB、PTS 为 128 MiB），左上数据列表会按原始记录顺序列出各段。列表用从 1 开始的范围。相邻记录未必在空间上相邻。筛选、剖切、处理和导出只作用于当前段，不能据此推断整件尺寸或跨段连通性。
 
 分段文件中，切片 CSV 的 `source_index`、测量表和 PLY 的 `input_index` 为文件内从 0 开始的点号。无效坐标不显示，后续点保留原始编号。未分段的普通点云延续旧工程约定，从 0 开始按解码后的有效点编号。保留原文件可回查强度、分类、时间等附加字段。
 
-- 二进制 PLY、PCD 和 LAS 按完整记录切分。先读取文件头，再单独读取选中段，单段最多 64 MiB。大型 PLY 网格只加载顶点。含插补、平滑原值或编码器追溯字段的专用文件应保留完整。PCD 的 `binary_compressed` 不能按固定记录切分。
+- 二进制 PLY、PCD 和 LAS 按完整记录切分。先读取文件头，再单独读取选中段，单段最多 200 万点、64 MiB。大型 PLY 网格只加载顶点。含插补、平滑原值或编码器追溯字段的专用文件应保留完整。PCD 的 `binary_compressed` 不能按固定记录切分。
+- 大型文本点云按行顺序扫描一次建立字节索引。一次只解析所选分段，最多 50 万点、32 MiB。每点一行。空行、注释和表头不计点号，含无效值的记录仍占一个位置。PTS 首行可注明总点数。
 
 - 对于多段文件，将外层 ZIP 解压后再打开。LAZ 读取压缩块目录，仅解码选中范围。支持常用的分块与分层压缩，波形格式、非分块压缩或单块过大的文件请先转换成 LAS。单文件最多 4,096 段，单个 LAZ 块的压缩与展开上限分别为 64 MiB 和 128 MiB。
 - 读取依据为 [LAS 规范](https://www.asprs.org/wp-content/uploads/2021/04/LAS_latest.pdf)和 [LAZ 1.4 第 11 节](https://downloads.rapidlasso.de/doc/LAZ_Specification_1.4_R1.pdf#page=47)。块表与点记录分别由 [las-reader](https://github.com/qgustavor/las-reader) 和 [laz-perf](https://github.com/hobuinc/laz-perf) 解码。程序内嵌 WebAssembly，无需联网。

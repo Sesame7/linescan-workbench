@@ -1,5 +1,5 @@
 import { MAX_FILE, MAX_POINTS, check, clamp, type Points, type Triangles } from './model.ts'
-import { fixedPages } from './point-pages.ts'
+import { fixedPages, textPages } from './point-pages.ts'
 import { displacement } from './motion.ts'
 import { Faces } from './faces.ts'
 import {
@@ -17,7 +17,10 @@ export class PointWriter {
   private count = 0
   private skipped = 0
   private format: string
-  constructor(format: string, expected = 2048) {
+  private page: boolean
+  private ids?: Uint32Array
+  constructor(format: string, expected = 2048, page = false) {
+    this.page = page
     check(
       Number.isSafeInteger(expected) && expected > 0 && expected <= MAX_POINTS,
       '点数必须在 1 到 600 万之间',
@@ -27,8 +30,13 @@ export class PointWriter {
   }
   add(x: number, y: number, z: number, r?: number, g?: number, b?: number) {
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) {
+      if (this.page && !this.ids) {
+        // Allocate the map only when a skipped record breaks sequential numbering.
+        this.ids = new Uint32Array(this.values.length / 3)
+        for (let i = 0; i < this.count; i++) this.ids[i] = i
+      }
       this.skipped++
-      return false
+      return
     }
     const off = this.count * 3
     if (off === this.values.length) {
@@ -51,8 +59,8 @@ export class PointWriter {
       this.colors[off + 1] = clamp(Math.round(g), 0, 255)
       this.colors[off + 2] = clamp(Math.round(b), 0, 255)
     }
+    if (this.ids) this.ids[this.count] = this.count + this.skipped
     this.count++
-    return true
   }
   finish(note?: string): Points {
     check(this.count > 0, '没有可用的三维坐标')
@@ -64,6 +72,7 @@ export class PointWriter {
       format: this.format,
       total: this.count + this.skipped,
       rejected: this.skipped,
+      ...(this.ids && { sourceIds: this.ids.subarray(0, this.count) }),
       note,
     }
   }
@@ -185,7 +194,7 @@ function vertices(
     green = field('green', 'g', 'diffuse_green'),
     blue = field('blue', 'b', 'diffuse_blue')
   const packed = field('rgb', 'rgba')
-  const writer = new PointWriter(kind, n)
+  const writer = new PointWriter(kind, n, page)
   const code = kind === 'PLY' ? field('lsw_edit') : undefined,
     raw = field('lsw_original_z')
   let edits: Triangles['edits']
@@ -203,7 +212,9 @@ function vertices(
   )
   const view = planar ? unpackPCD(data, start, stride * n) : new DataView(data, start)
   check(text || view.byteLength >= stride * n, '二进制点云已截断')
-  const ascii = text ? new TextDecoder().decode(new Uint8Array(data, start)) : ''
+  const ascii = text
+    ? new TextDecoder().decode(new Uint8Array(data, start)).replace(/\r(?!\n)/g, '\n')
+    : ''
   let from = 0,
     row: string[] = []
   let i = 0
@@ -259,8 +270,6 @@ function vertices(
       pulses[i] = pulse
     }
   }
-  let sourceIds: Uint32Array | undefined,
-    used = 0
   for (; i < n; i++) {
     if (text) {
       let str = ''
@@ -309,20 +318,9 @@ function vertices(
       if (state === 2) edits.filled++
     }
     storeSource?.()
-    const valid = writer.add(get(x), get(y), get(z), r, g, b)
-    // Page offsets refer to records in the original file, including any NaN holes.
-    if (page) {
-      if (valid) {
-        if (sourceIds) sourceIds[used] = i
-        used++
-      } else if (!sourceIds) {
-        sourceIds = new Uint32Array(n)
-        for (let j = 0; j < used; j++) sourceIds[j] = j
-      }
-    }
+    writer.add(get(x), get(y), get(z), r, g, b)
   }
   const points = writer.finish(note)
-  if (sourceIds) points.sourceIds = sourceIds.subarray(0, used)
   if (trace) {
     check(!points.rejected, '编码器点云含有无效坐标')
     points.trace = trace
@@ -453,16 +451,10 @@ export async function pointPages(file: Blob, suffix: string) {
   if (header.count <= MAX_POINTS && file.size <= MAX_FILE) return
   const { start, count, format, fields } = header
   check(
-    header.kind === 'PLY'
-      ? ['binary_little_endian', 'binary_big_endian'].includes(format)
-      : format === 'binary',
-    '大型点云需使用未压缩的二进制 PLY 或 PCD',
-  )
-  check(
     !header.basis && !fields.some(f => f.name === 'lsw_edit'),
     '带原始测量标记的网格或编码器点云不能分段读取',
   )
-  return fixedPages(file, start, count, recordSize(fields), (part, n) =>
+  const decode = (part: ArrayBuffer, n: number) =>
     vertices(
       part,
       {
@@ -473,6 +465,14 @@ export async function pointPages(file: Blob, suffix: string) {
         note: header.lists ? '仅显示顶点，未加载网格面' : header.note,
       },
       true,
-    ),
+    )
+  if (format === 'ascii')
+    return textPages(file, { start, declared: count, tail: !!(header.lists || header.note) }, decode)
+  check(
+    header.kind === 'PLY'
+      ? ['binary_little_endian', 'binary_big_endian'].includes(format)
+      : format === 'binary',
+    '大型 PCD 暂不支持压缩记录，请转为 binary 或 ascii',
   )
+  return fixedPages(file, start, count, recordSize(fields), decode)
 }
