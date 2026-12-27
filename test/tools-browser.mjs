@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { decode } from 'fast-png'
+import { pgm } from './helpers.mjs'
 
 /** Drive only the public UI of the standalone file, including actual downloaded bytes. */
 export async function exerciseTools(
@@ -318,6 +319,34 @@ export async function exerciseTools(
     await point(x, y)
   await value(/有效点 4/)
   await click('#rulerClose')
+  await info(
+    'columns.pgm',
+    pgm(384, 256, (x, y) => {
+      if ((x === 117 || x === 118) && y >= 5) return 0
+      if (x === 271) return 255
+      return 124 + 28 * Math.sin(x / 12 + y / 8) + ((x * 3 + y * 5) % 19)
+    }),
+  )
+  await click('#quality')
+  await waitText('#reviewFilter', '待复核 · 2')
+  await page.selectOption('#reviewFilter', 'stripeDark')
+  await click('[data-finding="0"]')
+  await waitText('#probe', '列 117')
+  assert.match(await content('#probe'), /行 5.*灰度 0/)
+  await waitText('#findingList', '列 117–118')
+  await shot('stripe-columns')
+  const columns = await readFile(await save('#reviewExport', 'columns.csv'), 'utf8')
+  assert.match(columns, /stripe,image,1,5,1,5,5,5,stripeDark,.*90,256,117,118,251/)
+  await click('#criteria summary')
+  await page.fill('#inspect-stripe', '100')
+  await click('#inspectAgain')
+  await waitText('#reviewFilter', '待复核 · 1')
+  await click('#criteria summary')
+  await page.fill('#inspect-stripe', '')
+  await click('#inspectAgain')
+  await waitText('#reviewBody', '未发现超出阈值')
+  await click('#reviewClose')
+  console.log('Persistent column navigation, source values, evidence counts, threshold and disable OK')
   await click('#openCompact .arrow')
   await click('#unload')
   assert.equal(await visible('#workspace'), false)

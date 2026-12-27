@@ -15,11 +15,12 @@ import {
 import { findingPosition, inspectionCSV, summarize } from './report.ts'
 import { closeDrawer, closeMenu } from './shell.ts'
 import { trend } from './trend.ts'
+import { centerColumn, minimumStripeRows } from './stripes.ts'
 
 const percent = (n: number, of: number, d = 1) => (of ? fmt((n * 100) / of, d) + '%' : '—')
 const row = (name: string, value: string) => `<div><dt>${name}</dt><dd>${value}</dd></div>`
 const field = (key: keyof Criteria, title: string, v: number | null, hint = '自动') =>
-  `<label>${title}<input id="inspect-${key}" type="number" step="any" min="0" ${['white', 'jump'].includes(key) ? '' : 'max="100" required'} placeholder="${hint}" value="${v ?? ''}"></label>`
+  `<label>${title}<input id="inspect-${key}" type="number" step="any" min="${key === 'stripe' ? 50 : 0}" ${key === 'stripe' ? 'max="100"' : ['white', 'jump'].includes(key) ? '' : 'max="100" required'} placeholder="${hint}" value="${v ?? ''}"></label>`
 function metrics(r: Report, channel: Scalar) {
   const d = summarize(r, channel)
   if (channel === 'height')
@@ -191,9 +192,11 @@ export class Review {
       <details id="criteria"><summary>检查参数</summary>
       ${image ? field('white', '白电平', c.white, '8 位用 255') + field('exposure', '暗部或高亮占比 ≥ %', c.exposure) + field('detail', '相对细节 < %', c.detail) : ''}
       ${height ? field('coverage', '高度有效率 < %', c.coverage) + field('jump', '相邻轮廓差 >', c.jump, fmt(r.jumpLimit, 5)) : ''}
+      ${r.lines >= minimumStripeRows && r.cols >= 5 ? field('stripe', '固定窄条 ≥ %', c.stripe ?? null, '关闭') : ''}
       <button id="inspectAgain" class="solid">重新检查</button>
       ${image ? '<p>暗部和高亮取满量程两端各 2%。细节按相邻列灰度变化与近期纹理比较。</p>' : ''}
       ${height ? '<p>有效率按全部位置计算，扣除缺帧、无效值和缺失的配对坐标。轮廓差取同列高度变化绝对值的抽样中位数。</p>' : ''}
+      ${r.lines >= minimumStripeRows && r.cols >= 5 ? '<p>固定窄条取 1–4 列，至少 32 行有数据。工件纹理也可能命中。</p>' : ''}
       </details></div>
       ${
         r.findings.length
@@ -202,8 +205,8 @@ export class Review {
       }
       ${r.omitted ? `<p>另有 ${comma(r.omitted)} 段超出列表及导出上限。</p>` : ''}`
     $('inspectAgain').onclick = () => {
-      const next = { ...c }
-      for (const key of Object.keys(c) as (keyof Criteria)[]) {
+      const next: Criteria = { ...c, stripe: c.stripe }
+      for (const key of Object.keys(next) as (keyof Criteria)[]) {
         const el = input('inspect-' + key)
         if (!el) continue
         const v = el.valueAsNumber
@@ -212,7 +215,7 @@ export class Review {
           toast('请检查阈值范围')
           return
         }
-        if (key === 'white' || key === 'jump') next[key] = el.value === '' ? null : v
+        if (key === 'white' || key === 'jump' || key === 'stripe') next[key] = el.value === '' ? null : v
         else next[key] = v
       }
       this.criteria = next
@@ -310,11 +313,13 @@ export class Review {
     this.mark()
     const v = this.grid.view
     const span = f.end - f.start
-    const target = Math.min(v.along / (span + 60), Math.max(0.2, (1.35 * v.across) / v.cols))
+    const target = f.band
+      ? Math.min(8, v.across / 48)
+      : Math.min(v.along / (span + 60), Math.max(0.2, (1.35 * v.across) / v.cols))
     if (v.scale < target || span * v.scale > v.along * 0.95) v.zoomTo(target)
     const line = Math.floor((f.start + f.end - 1) / 2)
     this.positionMarker?.(line)
-    this.grid.go(line, undefined, false)
+    this.grid.go(line, f.band && centerColumn(f.band), false)
   }
   private mark() {
     this.grid.review(

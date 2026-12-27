@@ -2764,3 +2764,9 @@ mm · 有效率 ≥	mm · Coverage ≥
 面差	Flush
 基面夹角	Panel angle
 缺少接缝测量参数	Missing panel gap parameters
+固定窄条	Persistent bands
+持续暗列	Persistent dark columns
+持续亮列	Persistent bright columns
+持续缺测列	Persistent missing columns
+固定窄条 ≥ %	Persistent bands ≥ %
+固定窄条取 1–4 列，至少 32 行有数据。工件纹理也可能命中。	Checks bands 1–4 columns wide with at least 32 usable rows. Part texture can also match.

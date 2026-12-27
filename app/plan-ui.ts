@@ -239,6 +239,7 @@ function summary(ws: Workspace, p: Plan) {
     if (ws.settings.image) pairs.push(['曝光占比', c.exposure + '%'], ['相对细节', c.detail + '%'])
     if (ws.settings.height)
       pairs.push(['有效率', c.coverage + '%'], ['轮廓差', c.jump === null ? '自动' : String(c.jump)])
+    if (c.stripe != null) pairs.push(['固定窄条', c.stripe + '%'])
   } else {
     const { area, params: q } = a
     if (area)

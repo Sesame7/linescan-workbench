@@ -1,6 +1,7 @@
 import { channelAt, validAt, whiteOf } from './raster.ts'
 import type { Engine } from './data.ts'
 import { crc32 } from './zip.ts'
+import { HeightStripes, ImageStripes, minimumStripeRows, type Band } from './stripes.ts'
 import {
   check,
   lineCount,
@@ -21,14 +22,25 @@ export interface Criteria {
   detail: number
   coverage: number
   jump: number | null
+  /** Absent in earlier recipes, null disables column checks. */
+  stripe?: number | null
 }
-export const standard: Criteria = { white: null, exposure: 70, detail: 35, coverage: 10, jump: null }
+export const standard: Criteria = {
+  white: null,
+  exposure: 70,
+  detail: 35,
+  coverage: 10,
+  jump: null,
+  stripe: 90,
+}
 export function checkCriteria(criteria: Criteria) {
   check(
     [criteria.detail, criteria.coverage, criteria.exposure].every(
       v => Number.isFinite(v) && v >= 0 && v <= 100,
     ) &&
       criteria.exposure > 0 &&
+      (criteria.stripe == null ||
+        (Number.isFinite(criteria.stripe) && criteria.stripe >= 50 && criteria.stripe <= 100)) &&
       [criteria.white, criteria.jump].every(v => v === null || (Number.isFinite(v) && v > 0)),
     '检查阈值超出范围',
   )
@@ -47,6 +59,9 @@ export const causes = {
   soft: '细节变弱',
   low: '有效率低',
   jump: '轮廓跳变',
+  stripeDark: '持续暗列',
+  stripeBright: '持续亮列',
+  stripeMissing: '持续缺测列',
 }
 export type Cause = keyof typeof causes
 const loss = (kind: Cause) => ['missing', 'missingLine', 'unreadable', 'noX'].includes(kind)
@@ -70,6 +85,8 @@ export interface Finding {
   end: number
   score?: number
   ref?: number
+  /** For a persistent band the line interval is a real example at the center column. */
+  band?: Band
 }
 export interface FrameStats {
   channel: Scalar
@@ -96,6 +113,7 @@ export interface Report {
   counts: Partial<Record<Cause, number>>
   omitted: number
   histogram: number[]
+  stripeRows: Partial<Record<Scalar, number>>
   jumpLimit?: number
 }
 
@@ -193,17 +211,25 @@ class Findings {
   reset() {
     this.previous.clear()
   }
-  add(channel: Scalar, kind: Cause, start: number, end: number, score?: number, ref?: number) {
+  add(
+    channel: Scalar,
+    kind: Cause,
+    start: number,
+    end: number,
+    score?: number,
+    ref?: number,
+    band?: Band,
+  ) {
     const { counts, findings } = this.report
     const id = channel + kind
     const last = this.previous.get(id)
-    if (last && last.end === start && last.ref === ref && kind !== 'duplicate') {
+    if (!band && last && last.end === start && last.ref === ref && kind !== 'duplicate') {
       last.end = end
       if (score != null && last.score != null)
         last.score = (kind === 'low' || kind === 'soft' ? Math.min : Math.max)(last.score, score)
       return
     }
-    const item = { channel, kind, start, end, score, ref }
+    const item = { channel, kind, start, end, score, ref, band }
     this.previous.set(id, item)
     counts[kind] = (counts[kind] ?? 0) + 1
     const n = this.lengths.get(id) ?? 0
@@ -267,6 +293,7 @@ function imageRow(
   report: Report,
   found: Findings,
   focus: Sharpness,
+  stripes?: ImageStripes,
 ) {
   const { data, channels, width } = r
   const { white } = frame
@@ -281,6 +308,7 @@ function imageRow(
     lo = Infinity,
     hi = -Infinity
   const end = (row + 1) * width
+  stripes?.reset()
   for (let k = row * width; k < end; k++) {
     const i = channels * k
     const v = channels >= 3 ? data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722 : data[i]
@@ -291,6 +319,7 @@ function imageRow(
       (channels % 2 === 0 && !data[i + channels - 1])
     ) {
       last = NaN
+      stripes?.reset()
       continue
     }
     sum += v
@@ -305,12 +334,14 @@ function imageRow(
     n++
     if (white != null) {
       const f = r.inverted ? 1 - v / white : v / white
+      stripes?.sample(k - row * width, f, line)
       report.histogram[Math.min(31, Math.max(0, Math.floor(f * 32)))]++
       if (f <= 0.02) dark++
       if (f >= 0.98) bright++
     }
   }
   const { exposure, detail } = report.criteria
+  if (stripes && white != null && n) stripes.rows++
   if (!n) found.add('image', emptyCause(r, row), line, line + 1)
   else {
     if (dark * 100 >= n * exposure) found.add('image', 'dark', line, line + 1, (dark * 100) / n)
@@ -349,6 +380,7 @@ function heightRow(
   frame: FrameStats,
   report: Report,
   found: Findings,
+  stripes?: HeightStripes,
 ) {
   let n = 0,
     kept = 0,
@@ -360,9 +392,11 @@ function heightRow(
     stride = Math.max(1, Math.ceil(width / 256)) | 1
   const diff: number[] = []
   let columns = 0
+  stripes?.reset()
   for (let col = 0; col < width; col++) {
     const k = start + col
     if (!validAt(r, x, k, settings, ds)) continue
+    stripes?.valid(col, line)
     const v = channelAt(r, k)
     n++
     if (
@@ -380,6 +414,7 @@ function heightRow(
         diff.push(Math.abs(v - channelAt(prev.raster, j)))
     }
   }
+  if (stripes && n) stripes.rows++
   if (!n) found.add('height', emptyCause(r, row), line, line + 1)
   else if (n * 100 < width * report.criteria.coverage)
     found.add('height', 'low', line, line + 1, (n * 100) / width)
@@ -416,6 +451,7 @@ export async function inspectScan(
     counts: {},
     omitted: 0,
     histogram: Array(32).fill(0),
+    stripeRows: {},
     jumpLimit: range ? (criteria.jump ?? (range.high - range.low) * 0.03) : undefined,
   }
   // The invalid sentinel is part of the source interpretation. Display clipping is accounted for separately.
@@ -435,6 +471,9 @@ export async function inspectScan(
     const lag = channel === 'height' ? offset : 0
     const seen: Candidates = new Map()
     const focus = new Sharpness()
+    const enabled = criteria.stripe != null && lines >= minimumStripeRows && ds.cols >= 5
+    const light = enabled && channel === 'image' ? new ImageStripes(ds.cols) : undefined
+    const depth = enabled && channel === 'height' ? new HeightStripes(ds.cols) : undefined
     let prev: Previous | undefined
     for (let start = 0; start < lines; ) {
       const { frame, row } = sourceAt(ds, start, lag)
@@ -468,8 +507,8 @@ export async function inspectScan(
         }
         for (let line = start; line < end; line++) {
           const i = row + line - start
-          if (channel === 'image') imageRow(r, i, line, prev, stats, report, found, focus)
-          else heightRow(ds, raw, r, x, i, line, prev, stats, report, found)
+          if (channel === 'image') imageRow(r, i, line, prev, stats, report, found, focus, light)
+          else heightRow(ds, raw, r, x, i, line, prev, stats, report, found, depth)
           prev = { raster: r, x, row: i }
           done++
           if ((line & 15) === 15 && performance.now() - tick >= 36) await pause()
@@ -480,6 +519,12 @@ export async function inspectScan(
       }
       start = end
       if (performance.now() - tick >= 36) await pause()
+    }
+    const stripes = light ?? depth
+    if (stripes && criteria.stripe != null) {
+      report.stripeRows[channel] = stripes.rows
+      for (const { line, kind, band } of stripes.results(criteria.stripe))
+        found.add(channel, kind, line, line + 1, (band.hits * 100) / band.rows, undefined, band)
     }
     found.reset()
   }

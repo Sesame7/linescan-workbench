@@ -329,12 +329,18 @@ function drawOverlay(ctx: CanvasRenderingContext2D, v: Viewport, o: Overlays, ch
   }
   const selected = o.review?.selected
   if (selected && selected.channel === channel) {
-    const p = v.to(selected.start, 0),
-      q = v.to(selected.end, v.cols)
+    const band = selected.band
+    const p = band ? v.to(v.area.top, band.first) : v.to(selected.start, 0),
+      q = band ? v.to(v.area.bottom, band.last + 1) : v.to(selected.end, v.cols)
     ctx.fillStyle = '#ffc15b24'
     ctx.fillRect(p.x, p.y, q.x - p.x, q.y - p.y)
-    lineAt(selected.start, '#ffba50', 1.5)
-    if (selected.end - selected.start > 1) lineAt(selected.end - 1, '#ffba50', 1.5)
+    if (band) {
+      ctx.strokeStyle = '#ffba50'
+      ctx.strokeRect(p.x, p.y, q.x - p.x, q.y - p.y)
+    } else {
+      lineAt(selected.start, '#ffba50', 1.5)
+      if (selected.end - selected.start > 1) lineAt(selected.end - 1, '#ffba50', 1.5)
+    }
   }
   if (o.pins)
     pinDots(

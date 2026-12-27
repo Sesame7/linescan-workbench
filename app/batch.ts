@@ -24,6 +24,7 @@ import { countsOf, pixelSummary } from './scores.ts'
 import { displayLabel } from './locale.ts'
 import { inspectScan, causes, primaryFinding } from './inspection.ts'
 import { inspectionCSV } from './report.ts'
+import { centerColumn } from './stripes.ts'
 import { makeCloud } from './cloud.ts'
 import { cloudAxes, spatialAxes } from './scale.ts'
 import { planeInBox } from './plane.ts'
@@ -480,6 +481,7 @@ async function inspectItem(
       mean: count,
       note: combined([count + ' 段提示', f && causes[f.kind], r.omitted && '另有未列明区间']),
       ...position(ds, f?.start, f?.channel === 'height' ? settings.offset : undefined),
+      col: f?.band && centerColumn(f.band),
       csv: details ? csvBlob([inspectionCSV(ds, r)]) : undefined,
     }
   }

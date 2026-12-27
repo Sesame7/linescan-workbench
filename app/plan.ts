@@ -210,8 +210,8 @@ function readAction(
     unit = '行'
   } else if (action.kind === 'inspection') {
     check(ds.kind !== 'points' && ds.kind !== 'profile' && object(action.criteria), issue)
-    const { white, exposure, detail, coverage, jump } = action.criteria
-    const criteria = { white, exposure, detail, coverage, jump }
+    const { white, exposure, detail, coverage, jump, stripe } = action.criteria
+    const criteria = { white, exposure, detail, coverage, jump, ...(stripe !== undefined && { stripe }) }
     checkCriteria(criteria)
     checked = { kind: 'inspection', criteria }
   } else if (action.kind === 'processing') {

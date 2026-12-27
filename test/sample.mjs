@@ -238,6 +238,7 @@ for (let id = 0; id < 2; id++) {
   }
   assert.equal(ds.defaults.reverse, !!id)
   const report = await inspectScan(e, ds.defaults)
+  assert.deepEqual(report.stripeRows, { image: 95950, height: 95950 })
   assert.deepEqual(report.counts, id ? { soft: 2, low: 1 } : { low: 4 })
   assert.equal(report.omitted, 0)
   const img = summarize(report, 'image'),

@@ -135,6 +135,7 @@ function condition(p: Plan) {
       p.input.image ? '曝光 ' + a.criteria.exposure + '%' : '',
       p.input.image ? '相对细节 ' + a.criteria.detail + '%' : '',
       p.input.height ? '有效率 ' + a.criteria.coverage + '%' : '',
+      a.criteria.stripe != null ? '固定窄条 ' + a.criteria.stripe + '%' : '',
     ]
       .filter(Boolean)
       .join(' · ')
