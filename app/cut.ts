@@ -356,7 +356,7 @@ export async function cutEntry(name: string, path: string, files: Source[]): Pro
             r.axis = a
           }
         }
-        if (ch === (microseconds && image ? 'image' : 'height')) {
+        if (ch === ((microseconds || !height) && image ? 'image' : 'height')) {
           if (microseconds) r.clockUs = true
           const acq: NonNullable<Raster['acquisition']> = {}
           for (const k of clocks) {

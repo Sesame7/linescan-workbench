@@ -1,0 +1,72 @@
+{
+  "schema": "linescan-workbench/plan-5",
+  "version": "0.60.0",
+  "input": {
+    "cols": 240,
+    "image": null,
+    "height": "RAW · F4",
+    "rgb": false,
+    "paired": false,
+    "axis": false,
+    "points": null,
+    "ordinate": null,
+    "preset": "",
+    "raw": {
+      "cols": 240,
+      "format": "f4",
+      "mode": "height",
+      "little": true,
+      "skip": 64,
+      "prefix": 16,
+      "stride": 984,
+      "fields": {
+        "little": false,
+        "us": true,
+        "clock": {
+          "at": 0,
+          "type": "u8"
+        },
+        "counter": {
+          "at": 8,
+          "type": "u4"
+        },
+        "encoder": {
+          "at": 976,
+          "type": "i4"
+        }
+      }
+    }
+  },
+  "settings": {
+    "reverse": false,
+    "scan": false,
+    "offset": 0,
+    "pitch": 0.1,
+    "step": 0.1,
+    "floor": null,
+    "ceiling": null,
+    "missing": null
+  },
+  "scale": {
+    "column": 0.1,
+    "z": 1
+  },
+  "allLines": false,
+  "action": {
+    "kind": "timing",
+    "spec": {
+      "interval": 200,
+      "pulses": 10,
+      "scale": 0.01,
+      "tolerance": 15,
+      "direction": 0,
+      "require": "both",
+      "native": "us",
+      "sampling": {
+        "pitch": 0.1,
+        "tolerance": 0.05
+      }
+    }
+  },
+  "unit": "行"
+}

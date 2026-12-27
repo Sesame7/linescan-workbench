@@ -1,5 +1,6 @@
 import { check, mono, shape, MAX_FILE, type Scalar, type Raster } from './model.ts'
 import { numeric } from './numeric.ts'
+import { lineKeys, lineFields, readLineFields, type LineFields } from './raw-fields.ts'
 import type { RecordFile, Slot } from './catalog.ts'
 import { packed, isPacked, packedWidth, unpackLines, type Packing } from './packing.ts'
 
@@ -10,18 +11,39 @@ export interface Layout {
   little: boolean
   skip: number
   stride: number
+  /** Byte offset of pixel 0 relative to each row, including packed rows. */
+  prefix?: number
+  fields?: LineFields
   mode: Scalar
+}
+export function sameRaw(a: Layout, b: Layout) {
+  return (
+    a.cols === b.cols &&
+    a.mode === b.mode &&
+    a.format === b.format &&
+    a.little === b.little &&
+    a.skip === b.skip &&
+    a.stride === b.stride &&
+    (a.prefix ?? 0) === (b.prefix ?? 0) &&
+    a.fields?.us === b.fields?.us &&
+    a.fields?.little === b.fields?.little &&
+    lineKeys.every(
+      k => a.fields?.[k]?.at === b.fields?.[k]?.at && a.fields?.[k]?.type === b.fields?.[k]?.type,
+    )
+  )
 }
 export function checkedLayout(size: number, raw: Layout) {
   check(raw && typeof raw === 'object', '缺少 RAW 布局')
   const { cols, mode, format, little, skip, stride } = raw
   check(typeof little === 'boolean' && (mode === 'image' || mode === 'height'), 'RAW 布局无效')
-  const q = { cols, mode, format, little, skip, stride }
-  dimensions(size, q)
+  const q: Layout = { cols, mode, format, little, skip, stride }
+  const { lineBytes, step } = dimensions(size, raw)
+  if (raw.prefix) q.prefix = raw.prefix
+  if (raw.fields) q.fields = lineFields(raw.fields, raw.prefix ?? 0, lineBytes, step)
   return q
 }
 export function dimensions(size: number, layout: Layout) {
-  const { cols, format, skip, stride } = layout
+  const { cols, format, skip, stride, prefix = 0 } = layout
   check(
     typeof format === 'string' &&
       (isPacked(format) || ['u1', 'i1', 'u2', 'u4', 'i2', 'i4', 'f4', 'f8'].includes(format)),
@@ -29,12 +51,15 @@ export function dimensions(size: number, layout: Layout) {
   )
   check(!isPacked(format) || layout.little === true, '打包数据按格式定义读取，请取消字节交换')
   check(Number.isSafeInteger(cols) && cols > 0 && cols <= 1_000_000, '列数应在 1 到 100 万之间')
+  check(Number.isSafeInteger(prefix) && prefix >= 0, '行前缀字节数无效')
   const lineBytes = isPacked(format) ? packedWidth(cols, format) : cols * Number(format[1]),
-    step = stride || lineBytes
+    minimum = prefix + lineBytes,
+    step = stride || minimum
   check(
-    Number.isSafeInteger(stride) && step >= lineBytes && step <= 16 * 1024 * 1024,
-    '行字节数不能小于 ' + lineBytes + ' 或超过 16 MiB',
+    Number.isSafeInteger(stride) && step >= minimum && step <= 16 * 1024 * 1024,
+    '行字节数不能小于 ' + minimum + ' 或超过 16 MiB',
   )
+  if (layout.fields !== undefined) lineFields(layout.fields, prefix, lineBytes, step)
   check(Number.isSafeInteger(skip) && skip >= 0 && skip < size, '文件头长度超出文件大小')
   const bytes = size - skip
   check(bytes % step === 0, '文件长度与当前行宽不符，余 ' + (bytes % step) + ' 字节')
@@ -45,28 +70,33 @@ export function dimensions(size: number, layout: Layout) {
 export function rawRaster(bytes: ArrayBuffer, layout: Layout): Raster {
   const { cols, rows, lineBytes, step } = dimensions(bytes.byteLength, layout)
   shape(cols, rows)
-  const { format, skip, little, mode } = layout
+  const { format, skip, little, mode, prefix = 0, fields } = layout
+  const start = skip + prefix
+  const metadata = fields
+    ? { acquisition: readLineFields(bytes, skip, step, rows, fields), clockUs: fields.us }
+    : undefined
   if (isPacked(format)) {
-    const decoded = unpackLines(new Uint8Array(bytes), format, cols, rows, skip, step)
+    const decoded = unpackLines(new Uint8Array(bytes), format, cols, rows, start, step)
     return {
       ...mono(decoded, cols, rows, 'RAW · ' + packed[format], mode),
+      ...metadata,
       white: 2 ** Number(format.slice(1)) - 1,
     }
   }
   let src = bytes,
-    at = skip
+    at = start
   if (step !== lineBytes) {
     const compact = new Uint8Array(lineBytes * rows),
       data = new Uint8Array(bytes)
     for (let i = 0; i < rows; i++) {
-      const off = skip + i * step
+      const off = start + i * step
       compact.set(data.subarray(off, off + lineBytes), i * lineBytes)
     }
     src = compact.buffer
     at = 0
   }
   const v = numeric(src, at, rows * cols, format, little)
-  return mono(v, cols, rows, 'RAW · ' + format.toUpperCase(), mode)
+  return { ...mono(v, cols, rows, 'RAW · ' + format.toUpperCase(), mode), ...metadata }
 }
 /** Split a long raw recording using File.slice, not a full-file copy. No synthetic samples are added. */
 export function streamSlots(

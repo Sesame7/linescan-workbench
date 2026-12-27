@@ -1,5 +1,5 @@
 import { check, type Dataset } from './model.ts'
-import type { Layout } from './raw.ts'
+import { sameRaw } from './raw.ts'
 export function layout(ds: Dataset) {
   const { image, height } = ds.defaults
   return {
@@ -37,10 +37,6 @@ export function compatible(a: ReturnType<typeof layout>, ds: Dataset, name = '�
   check(a.preset === b.preset, name + '所属的采集方向或样件类型不符')
   if (a.first !== undefined) check(a.first === ds.first, name + '的过车起始帧不符')
   if (b.raw) {
-    const x = b.raw
-    check(
-      object(a.raw) && (Object.keys(x) as (keyof Layout)[]).every(k => x[k] === a.raw![k]),
-      'RAW 布局与' + name + '不符，请重新打开数据',
-    )
+    check(object(a.raw) && sameRaw(a.raw, b.raw), 'RAW 布局与' + name + '不符，请重新打开数据')
   } else check(a.raw === null, '此' + name + '需要 RAW 数据')
 }

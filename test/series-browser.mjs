@@ -193,7 +193,7 @@ export async function exerciseSeries(
   await page.setInputFiles('#fileDialog', raw('first.r16', 20))
   await page.waitForSelector('#rawWidth')
   await type('rawWidth', 4)
-  await click('#rawDialog summary')
+  await click('#rawLayout')
   await page.selectOption('#rawEndian', 'be')
   await type('rawSkip', 4)
   await type('rawStride', 10)

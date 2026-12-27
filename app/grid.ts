@@ -293,7 +293,10 @@ export class GridView {
             ? pair('帧', p.frame)
             : undefined,
         p.sensor?.counter !== undefined
-          ? pair(ds.recording || ds.embedded?.us ? '设备行' : '采集帧', p.sensor.counter)
+          ? pair(
+              ds.recording || ds.raw?.fields || ds.embedded?.us ? '设备行' : '采集帧',
+              p.sensor.counter,
+            )
           : undefined,
         pair('行', p.row),
         ds.cut?.motion ? pair('源行', fmt(ds.cut.motion.line[at.line], 0)) : undefined,

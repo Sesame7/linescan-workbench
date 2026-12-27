@@ -2543,7 +2543,6 @@ UTF-8，line 从 0 起算。时间列用 timestamp_us，encoder 为累计脉冲�
 时序文件不能超过 64 MiB	Timing file exceeds 64 MiB
 需要同单位的内置时序	Embedded timing with matching units required
 缺少内置时序	No embedded timing
-记录缺少设备序号	Missing device line number
 时序文件缺少时间戳	Timing log lacks timestamps
 时序文件缺少编码器记录	Timing log lacks encoder counts
 缺少记录	Missing record
@@ -2801,3 +2800,14 @@ mm · 有效率 ≥	mm · Coverage ≥
 读取工程来源时文件大小发生变化	Source size changed while packing
 工程包校验失败 ·	Archive verification failed ·
 未能唯一匹配工程所需的参考数据	Project reference data do not have a unique match
+RAW 行记录仅支持每帧一个文件	RAW line records require one file per frame
+RAW 行记录	RAW line records
+偏移（字节）	Offset (bytes)
+时间单位	Time unit
+行前缀（字节）	Line prefix (bytes)
+请设置时间戳或编码器	Specify a timestamp or encoder field
+行记录类型无效	Invalid line record type
+行记录超出每行字节范围	Line record exceeds the line stride
+行记录与像素或其他字段重叠	Line record overlaps pixels or another field
+行记录超出可精确表示的整数范围	Line record exceeds the exact integer range
+行前缀字节数无效	Invalid line prefix length

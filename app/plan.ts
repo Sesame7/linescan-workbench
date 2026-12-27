@@ -27,25 +27,29 @@ import { checkedLaser, type LaserSpec } from './laser.ts'
 const schema = 'linescan-workbench/plan-1'
 const extended = 'linescan-workbench/plan-2'
 const regional = 'linescan-workbench/plan-3'
-export const mappedPlan = 'linescan-workbench/plan-4'
-const formatFor = (a: PlanAction) =>
-  a.kind === 'flatness' ||
-  (a.kind === 'laser' && a.spec.calibration) ||
-  (a.kind === 'timing' && a.spec.sampling) ||
-  (a.kind === 'series' && (a.spec.seam || a.spec.contour))
-    ? mappedPlan
-    : a.kind === 'register' ||
-        a.kind === 'laser' ||
-        (a.kind === 'surface' && (a.spec.peer?.pass || a.spec.peer?.block || a.spec.model)) ||
-        (a.kind === 'series' && (a.rule.metric === 'zone' || a.rule.metric.endsWith('_zone')))
-      ? regional
-      : windowAction(a) ||
-          a.kind === 'timing' ||
-          (a.kind === 'series' &&
-            (a.spec.edges || a.spec.tracking || a.rule.metric.endsWith('_residual'))) ||
-          (a.kind === 'processing' && a.params.rule)
-        ? extended
-        : schema
+const mappedPlan = 'linescan-workbench/plan-4'
+const framedPlan = 'linescan-workbench/plan-5'
+export const supportsMap = (s: unknown) => s === mappedPlan || s === framedPlan
+const formatFor = (a: PlanAction, ds: Dataset) =>
+  ds.raw?.prefix || ds.raw?.fields
+    ? framedPlan
+    : a.kind === 'flatness' ||
+        (a.kind === 'laser' && a.spec.calibration) ||
+        (a.kind === 'timing' && a.spec.sampling) ||
+        (a.kind === 'series' && (a.spec.seam || a.spec.contour))
+      ? mappedPlan
+      : a.kind === 'register' ||
+          a.kind === 'laser' ||
+          (a.kind === 'surface' && (a.spec.peer?.pass || a.spec.peer?.block || a.spec.model)) ||
+          (a.kind === 'series' && (a.rule.metric === 'zone' || a.rule.metric.endsWith('_zone')))
+        ? regional
+        : windowAction(a) ||
+            a.kind === 'timing' ||
+            (a.kind === 'series' &&
+              (a.spec.edges || a.spec.tracking || a.rule.metric.endsWith('_residual'))) ||
+            (a.kind === 'processing' && a.params.rule)
+          ? extended
+          : schema
 export type PlanAction =
   | { kind: 'register'; spec: RegisterSpec }
   | { kind: 'laser'; spec: LaserSpec }
@@ -68,7 +72,7 @@ export function windowAction(a: PlanAction): a is Extract<PlanAction, { spec: { 
   )
 }
 export interface Plan {
-  schema: typeof schema | typeof extended | typeof regional | typeof mappedPlan
+  schema: typeof schema | typeof extended | typeof regional | typeof mappedPlan | typeof framedPlan
   version: string
   input: ReturnType<typeof layout>
   settings: Settings
@@ -91,12 +95,12 @@ export function documentOf(text: string) {
       (data.schema === schema ||
         data.schema === extended ||
         data.schema === regional ||
-        data.schema === mappedPlan),
+        supportsMap(data.schema)),
     '无法识别此检测方案或版本不兼容',
   )
   check(object(data.input) && object(data.action) && object(data.settings) && object(data.scale), issue)
   check(
-    text.length <= 65536 || (data.schema === mappedPlan && data.action.kind === 'laser'),
+    text.length <= 65536 || (supportsMap(data.schema) && data.action.kind === 'laser'),
     '方案文件过大',
   )
   return data as unknown as Plan
@@ -106,7 +110,7 @@ export async function planText(file: File) {
   const text = await file.text()
   if (file.size > 65536) {
     try {
-      if (documentOf(text).schema === mappedPlan) return text
+      if (supportsMap(documentOf(text).schema)) return text
     } catch {}
     throw new Error('普通方案文件不能超过 64 KiB')
   }
@@ -263,7 +267,7 @@ export function makePlan(ds: Dataset, opts: Options, cal: Scale, action: PlanAct
       action.spec.box.bottom === lineCount(ds))
   const validated = readAction(ds, action, scale, settings, allLines)
   return {
-    schema: formatFor(validated.action),
+    schema: formatFor(validated.action, ds),
     version,
     input: layout(ds),
     settings,
@@ -289,7 +293,7 @@ export function readPlan(text: string, ds: Dataset): Plan {
       '过车方案缺少正确的起始帧',
     )
   check(data.unit === result.unit, '方案单位与标定不符')
-  check(data.schema === formatFor(result.action), '检测方案格式与版本不符')
+  check(data.schema === formatFor(result.action, ds), '检测方案格式与版本不符')
   return {
     schema: data.schema,
     version,

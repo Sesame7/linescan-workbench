@@ -1,6 +1,6 @@
 import { displayLabel } from './locale.ts'
 import { check, groupLabel, version, type Dataset, type Methods } from './model.ts'
-import { readPlan, documentOf, rawLayout, planText, mappedPlan, type Plan } from './plan.ts'
+import { readPlan, documentOf, rawLayout, planText, supportsMap, type Plan } from './plan.ts'
 import { seriesTools } from './series.ts'
 import { dimensions } from './part-rule.ts'
 import { references } from './surface.ts'
@@ -154,7 +154,7 @@ export async function recipeText(file: File) {
   check(file.size <= maxBytes, '组合方案不能超过 512 KiB')
   const text = await file.text()
   const schema = document(text)?.schema
-  check(multi(schema) || schema === mappedPlan, '普通单项方案不能超过 64 KiB')
+  check(multi(schema) || supportsMap(schema), '普通单项方案不能超过 64 KiB')
   return text
 }
 /** Use the saved zero policy only as a decode hint. unpack still verifies every input. */

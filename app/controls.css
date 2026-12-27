@@ -214,6 +214,24 @@
 .rawOptions details label {
   margin: 10px 0 0;
 }
+#rawRecords {
+  margin-top: 12px;
+}
+.rawField {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 6px;
+  align-items: center;
+  margin-top: 7px;
+}
+.rawField span {
+  color: var(--muted);
+  font-size: 12px;
+}
+#rawRecords .rawField :is(label, input, select) {
+  margin: 0;
+  width: 100%;
+}
 .rawOptions summary {
   cursor: pointer;
   font-size: 12px;

@@ -274,27 +274,50 @@ async function timingRecords(engine: Engine, job: TimingJob, tick: Pace): Promis
   const spec = job.spec
   const file = job.file ?? engine.timing
   let data: Records
-  const ticks = spec.native === true
   if (spec.native) {
     check(
       spec.native === embeddedTiming(ds) && n >= 2 && n <= limit && !job.file,
       '需要同单位的内置时序',
     )
-    const a = (await engine.layer(ds.first, ds.defaults.image ? 'image' : 'height'))?.acquisition
-    check(a && (a.clock || a.encoder), '缺少内置时序')
-    let index = Float64Array.from({ length: n }, (_, i) => i)
-    if (!ticks) {
-      check(a.counter, '记录缺少设备序号')
-      index = index.filter(i => Number.isFinite(a.counter![i]))
+    const meta = ds.embedded!
+    const index = new Float64Array(n)
+    const time = meta.clock ? new Float64Array(n) : undefined
+    const encoder = meta.encoder ? new Float64Array(n) : undefined
+    const counter = meta.counter ? new Float64Array(n) : undefined
+    let length = 0
+    // A frame can also be an internal page of one long recording. Keep original
+    // scan lines through page boundaries and missing physical frames.
+    for (let frame = ds.first; frame <= ds.last; frame++) {
+      const start = (frame - ds.first) * ds.rows
+      await tick((0.45 * start) / n)
+      const r = await engine.layer(frame, ds.defaults.image ? 'image' : 'height')
+      if (!r) continue
+      const a = r.acquisition
+      check(
+        a &&
+          (!time || a.clock) &&
+          (!encoder || a.encoder) &&
+          (!counter || a.counter) &&
+          !!r.clockUs === !!meta.us,
+        '缺少内置时序',
+      )
+      for (let i = 0; i < r.height; i++) {
+        if (meta.us && a.counter && !Number.isFinite(a.counter[i])) continue
+        index[length] = start + i
+        if (time) time[length] = a.clock![i]
+        if (encoder) encoder[length] = a.encoder![i]
+        if (counter) counter[length] = a.counter![i]
+        length++
+      }
     }
-    const select = (values?: Float64Array) =>
-      values && index.length < n ? index.map(i => values[i]) : values
+    check(length > 1, '当前扫描范围内的时序记录不足')
+    const trim = (v?: Float64Array) => v?.subarray(0, length)
     data = {
-      index,
-      time: select(a.clock),
-      encoder: select(a.encoder),
-      counter: select(a.counter),
-      length: index.length,
+      index: index.subarray(0, length),
+      time: trim(time),
+      encoder: trim(encoder),
+      counter: trim(counter),
+      length,
       skipped: 0,
     }
   } else {

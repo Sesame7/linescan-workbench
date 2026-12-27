@@ -47,7 +47,7 @@ import { gaugeFile } from './gauge.ts'
 import { stripFiles } from './strip.ts'
 import { Registration, type Calibration } from './register.ts'
 import { tiffPages, isTiff, singleTiff } from './tiff-pages.ts'
-import { RAW, previewRaw, rawRaster, streamSlots, type Layout } from './raw.ts'
+import { RAW, checkedLayout, previewRaw, rawRaster, streamSlots, type Layout } from './raw.ts'
 
 export type Signatures = Record<string, [string, string]>
 async function decode(file: RecordFile, mode: TextMode, raw?: Layout): Promise<Decoded> {
@@ -285,6 +285,7 @@ export class Engine {
       entry = { ...entry, slots: [slot] }
     }
     this.mode = mode
+    if (raw && entry.info.rawBytes) raw = checkedLayout(entry.info.rawBytes, raw)
     this.raw = raw
     this.resetCache()
     this.other.clear()
@@ -323,6 +324,7 @@ export class Engine {
       (n, s) => n + Number(!!s.image) + Number(!!s.height) + Number(!!s.x),
       0,
     )
+    if (raw?.fields) check(usedFiles === slots.length, 'RAW 行记录仅支持每帧一个文件')
     if (raw && usedFiles === 1) {
       const s = slots[0],
         source = (s.image ?? s.height ?? s.x)!

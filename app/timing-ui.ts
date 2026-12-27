@@ -111,7 +111,11 @@ export class TimingView {
   private edit() {
     this.stop()
     const q = this.spec
-    const embedded = this.ws.ds.embedded?.us ? '采集记录内置时序' : 'Profile 内置时序'
+    const embedded = this.ws.ds.raw?.fields
+      ? 'RAW 行记录'
+      : this.ws.ds.embedded?.us
+        ? '采集记录内置时序'
+        : 'Profile 内置时序'
     const path = q.native
       ? embedded
       : (this.ws.ds.timing?.split('/').pop() ?? (this.file && this.ws.ds.embedded ? embedded : ''))
