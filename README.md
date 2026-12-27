@@ -1,16 +1,69 @@
 # LineScan Workbench · 线扫工作台
 
-在浏览器里查看线扫图像、激光轮廓与三维点云。选一次测点，逐行测量整段扫描，按限值找出需要复核的位置。也可以检查采集质量，从点云提取区域尺寸。一个 HTML 文件，读取、计算和导出都在本机完成。
+[English](README.en.md) · [使用手册](docs/viewer.md) · [目标与验证](docs/roadmap.md) · [版本下载](https://github.com/Sesame7/linescan-workbench/releases/tag/v1.0.0)
 
-**[下载离线查看器 v0.4.0 · 5 MB](https://github.com/Sesame7/linescan-workbench/releases/download/v0.4.0/LineScan-Workbench.html)**　[使用说明与格式](docs/viewer.md)　[车体原图 · 2.13 GB](https://github.com/Sesame7/linescan-workbench/releases/tag/data-20240301-v1)
+在浏览器里打开线扫图像、激光轮廓和点云。找到一处异常，可以沿着剖面追到原始帧和测点，也可以把检查条件保存下来，复测下一次采集。
 
-用桌面版 Edge 或 Chrome 打开下载的文件。点 **打开数据** 右侧的箭头，选择 **模拟样件**，按 `B`，点 **开始测量**。无需另下数据。自己的文件、文件夹和 ZIP 可直接拖入窗口。
+**[下载中文离线版](https://github.com/Sesame7/linescan-workbench/releases/download/v1.0.0/LineScan-Workbench.html)**　[English viewer](https://github.com/Sesame7/linescan-workbench/releases/download/v1.0.0/LineScan-Workbench-en.html)　[接缝示例工程](https://github.com/Sesame7/linescan-workbench/releases/download/v1.0.0/panel.lsw-project.zip)　[全部试用样件](https://github.com/Sesame7/linescan-workbench/releases/download/v1.0.0/LineScan-Examples.zip)
 
-![对沟槽的 567 条原始剖面测量半高宽，右侧两段偏低都在圆角位置](docs/continuous.jpg)
+下载 HTML 后用桌面浏览器打开。数据留在本机，无需安装、联网或启动服务。打开文件夹请使用 Chrome 或 Edge。没有采集文件时，点 **查看示例**。若只需要模拟量规，下载[无实拍版](https://github.com/Sesame7/linescan-workbench/releases/download/v1.0.0/LineScan-Synthetic.zip)，内含中英文页面和命令行。
+
+![同一段车侧的灰度图与激光高度图，底部缩略图显示在全长扫描中的位置](docs/workbench.jpg)
+
+## 从一个能核对的结果开始
+
+把 [`panel.lsw-project.zip`](https://github.com/Sesame7/linescan-workbench/releases/download/v1.0.0/panel.lsw-project.zip) 直接拖进工作台，无需解压。点 **核对并恢复**，按 **A**，再点 **运行检测**，即可检查三组模拟板件。打开第二组的间隙结果，点第一个超限区间，检查第 111–145 行的接缝。
+
+| 样件 | 结果 | 复核重点 |
+| --- | --- | --- |
+| 01-fit | 512 行正常 | 间隙约 3.2 mm，面差约 +0.07 mm |
+| 02-shift | 间隙连续超限 82 行，面差 71 行，夹角 45 行 | 第 489 行的孤立偏差单列为短段 |
+| 03-review | 73 行无法可靠测量 | 分开查看缺测、双槽、无槽和基面污染 |
+
+[测量原理与交点定义](docs/joint.md) · [其他样件与预期结果](docs/examples.md) · [如何保存工程](docs/project.md)
+
+## 按工作任务查找
+
+| 我想做什么 | 入口与说明 |
+| --- | --- |
+| 接手一份陌生数据 | [格式与配对](docs/viewer.md) · [RAW 行头与行尾](docs/raw.md) · [多页 TIFF](docs/tiff.md) · [逐点扫描表](docs/tables.md) · [XYZ 坐标图](docs/xyz.md) |
+| 调试相机和轮廓仪 | **Q** 采集检查 · **C** [通道与时序](docs/commissioning.md) · [编码器行程](docs/motion.md) · [逐行记录](docs/recording.md) · [平场校正](docs/flat.md) · [光条提取与标定](docs/laser.md) |
+| 从图像回到三维测点 | **J** 按行列或点号定位 · **L** [灰度、高度、点云与剖面联动](docs/sections.md) · **T** [去噪、基准面与分区](docs/viewer.md#点云处理) · **G** [表面网格与原值导出](docs/native.md) |
+| 量尺寸和定位超限 | **M** [测量与标定](docs/calibration.md) · **B** [连续测量](docs/viewer.md#连续测量与判定) · [直线度和周期](docs/rules.md) · [平面度](docs/flatness.md) · [截面偏差](docs/contour.md) · [焊缝](docs/seam.md) |
+| 对比两次采集 | [车侧过车对照](docs/passes.md) · [点云配准](docs/registration.md) · [参考件差异](docs/vision.md) · [多次历史对照](docs/batch.md#多次历史对照) |
+| 验证检测方法 | **D** [区域与部件](docs/parts.md) · **N** [标注与复核](docs/notes.md) · [掩膜核对](docs/masks.md) · [纹理模型](docs/model.md) · [模拟异常](docs/simulation.md) |
+| 复用检查和移机 | **Ctrl+S** [保存工程或自带数据的工程包](docs/project.md) · **A** [组合方案、离线报告和命令行](docs/batch.md) |
+
+常用输入包括 BMP、PNG、JPEG、TIFF、PGM、PFM、RAW、CSV、NPY、NPZ、PLY、PCD、XYZ、XYZI、PTS、LAS、LAZ、OBJ、STL。具体位深、编码和容量限制见[格式说明](docs/viewer.md)。
+
+## 验证自动尺寸
+
+点打开按钮右侧的箭头，选择 **倾斜样件**。合成点云有 73,121 个点，默认处理剔除 240 个孤立点，拟合出约 7° 的倾角。选中区域可以查看尺寸和原始点，按 **M** 复测。
+
+| 区域 | 设计轮廓（mm） | 高度（mm） |
+| --- | --- | --- |
+| 斜放凸台 | 36 × 18 | +6 |
+| 圆台 | 直径 20 | +10 |
+| 圆端槽 | 32 × 10 | −3 |
+| 凸台 | 24 × 14 | +4 |
+
+[分区结果](docs/processing.jpg) · [去噪对照](docs/outliers.jpg) · [圆台直径](docs/cylinder.jpg)
+
+## 用模拟样件验证测量
+
+在同一菜单选择 **模拟样件**。这是一组带已知尺寸的合成数据，行、列及高度每个单位都对应 0.1 mm。无需另下文件。
+
+1. 按 `F` 使全图居中。按 `M`，在测量类型里选择 **沟槽 / 峰宽**。在第 13 帧第 0 行的剖面曲线上，依次点槽口两侧的平台，例如列 128、283。半高宽应为 **8 mm**，槽底相对基线 **−3 mm**。
+2. 改选 **台阶高度**，在曲线上依次点列 55、74 和 130、148，第二段平台比第一段高 **4 mm**。
+3. 按 `Q`。样件预置了缺失高度帧、相邻重复行、暗带、亮带、局部模糊、重复帧和高度异常。默认检查能定位到 9 个待复核区间。
+
+[检查与标定方法](docs/viewer.md#采集检查) · [检查面板](docs/inspection.jpg) · [在车侧灰度和高度图上拟合圆](docs/measurement.jpg)
 
 ## 为什么两端会超限
 
-样件中间的沟槽有圆角。用直段的宽度要求检查整条槽，两端自然会偏窄。示例限值为 7.9–8.1 mm，同向连续 3 行才计入超限。
+打开 **模拟样件**，按 **B**，点 **开始测量**。沟槽两端有圆角，按直段的宽度要求检查整条槽会偏窄。示例的半高宽限值是 7.9–8.1 mm，连续 3 行同向超限才计入。
+
+![测量沟槽的 567 条原始剖面，两个偏低区间都在圆角处](docs/continuous.jpg)
 
 | 测量范围 | 扫描行 | 结果 |
 | --- | --- | --- |
@@ -18,60 +71,6 @@
 | [仅直段](docs/plans/straight.lsw.json) | 466–982 | 517 行半高宽均为 8 mm |
 
 点击第二个超限区间，查看器会[定位到第 16 帧第 47 行](docs/continuous-location.jpg)。点 **调整 → 仅直段 → 开始测量** 可复现第二组结果。这个例子说明了检测范围对判定的影响。真实工件的限值应按图纸或实测依据设置。
-
-点 **保存方案**，下一次把 `.lsw.json` 拖到已打开的同类数据上即可复用。[下载示例方案](https://github.com/Sesame7/linescan-workbench/releases/tag/v0.4.0) · [连续测量与判定](docs/viewer.md#连续测量与判定) · [方案兼容条件](docs/viewer.md#检测方案)
-
-## 可以做什么
-
-- **浏览采集**　按帧号组织序列，配对图像、R 和 X，保留缺帧位置。放大检查原始像素，沿底部全景条定位，查看帧、行、列与原始读数。
-- **检查采集质量**　按 `Q` 检查整组数据。可以在全景条和列表中定位缺帧、重复帧行、曝光异常、纹理变化、低有效率与轮廓跳变。逐帧趋势可以点选回查。
-- **测量**　按 `M` 测距、测角、计算面积，拟合直线、圆或平面。沿剖面测台阶、沟槽宽度和峰谷间距。可按已知长度、设备参数或编码器行距标定。
-- **连续测量**　按 `B` 或从剖面、选区进入，按原始行列计算尺寸或灰度统计。点趋势图或区间回查超限、短段偏差和无法测量的位置。
-- **看三维**　从当前视野的高度和坐标生成点云，按高度或原图着色。双击一个生成的点，返回对应的图像位置。已有的点云也可直接打开。
-- **处理点云**　按 `T` 去除孤立点、拟合基准面、分割正负高度区域。自动量取长宽、高差和近圆轮廓的直径。抽样预览上的区域可以从原始数据复测。没有基准面的独立物体可用空间聚类。
-- **复核数据**　逐行检查剖面，框选区域看统计量，定位低有效率的连续扫描行。对重复结构可检测亮度周期和弱边缘候选。
-- **复用设置与导出结果**　保存连续测量、采集检查或点云处理方案。可导出带标记和曲线的 PNG、逐行或分区 CSV，以及当前显示点集的二进制 PLY。
-
-## 验证自动尺寸
-
-点 **打开数据** 右侧的箭头，选择 **倾斜样件**。这是一份可重复生成的合成 PLY，带有微小的表面起伏。默认处理从 73,121 个点中剔除 240 个孤立点，拟合出约 7° 的倾角。表中尺寸均为毫米。
-
-![倾斜样件校正后分成四个区域，选中的凸台长 36 mm、宽 18 mm、高 6 mm](docs/processing.jpg)
-
-| 区域 | 设计轮廓 | 相对基准面高度 |
-| --- | --- | --- |
-| 01 斜放凸台 | 36 × 18 | +6 |
-| 02 圆台 | 直径 20 | +10 |
-| 03 圆端槽 | 32 × 10 | −3 |
-| 04 凸台 | 24 × 14 | +4 |
-
-在画面或列表中选中区域，点 **单独显示** 查看局部。按 `M` 可以直接在校正后的点云上复测，按 Esc 返回。点 **剔除 240 点** 可检查被滤掉的点。切换阶段不会改写输入文件。
-
-[去噪对照](docs/outliers.jpg) · [圆台直径](docs/cylinder.jpg) · [自动阈值、手选基准与结果含义](docs/viewer.md#点云处理)
-
-## 用模拟样件验证测量
-
-点 **打开数据** 右侧的箭头，选择 **模拟样件**。这是一组带已知尺寸的合成数据，行、列及高度每个单位都对应 0.1 mm。无需另下文件。
-
-1. 按 `F` 使全图居中。按 `M`，在测量类型里选择 **沟槽 / 峰宽**。在第 13 帧第 0 行的剖面曲线上，依次点槽口两侧的平台，例如列 128、283。半高宽应为 **8 mm**，槽底相对基线 **−3 mm**。
-2. 改选 **台阶高度**，在曲线上依次点列 55、74 和 130、148，第二段平台比第一段高 **4 mm**。
-3. 按 `Q`。样件预置了缺失高度帧、相邻重复行、暗带、亮带、局部模糊、重复帧和高度异常。默认检查能定位到 9 个待复核区间。
-
-![模拟样件上选出槽口两侧的平台，测得 8 mm 半高宽和 3 mm 槽深](docs/checkpiece.jpg)
-
-[检查与标定方法](docs/viewer.md#采集检查) · [检查面板](docs/inspection.jpg) · [在车侧灰度和高度图上拟合圆](docs/measurement.jpg)
-
-## 支持的数据
-
-| 输入 | 支持的常见格式 |
-| --- | --- |
-| 图像、高度图 | BMP、PNG、JPEG、WebP、TIFF、PGM、PFM、NPY、NPZ |
-| 无文件头采集 | RAW、BIN、R16、F32，可设行宽、数值类型、字节序、文件头和行步长 |
-| 数值表与轮廓 | CSV、TSV、TXT、ASC，含 XZ 截面、XYZ 坐标、矩阵和 Profile CSV |
-| 点云与网格 | PLY、PCD、LAS、LAZ、XYZ、XYZRGB、PTS、OBJ、STL |
-| 压缩包 | 常规 ZIP，可直接多选本项目发布的分包 |
-
-[详细支持范围、采样上限及坐标定义](docs/viewer.md) · [双通道视图](docs/workbench.jpg) · [点云示例](docs/point-cloud.jpg) · [原图着色](docs/texture.jpg)
 
 ## 用车侧数据试一次
 
@@ -84,9 +83,9 @@
 5. 关闭检查，按 `F` 查看全段，再按 `T` 处理点云。在分区列表中选择区域，点定位图标回到原图，查看该区的采样位置和极值点。要看更细的结构，可在图像中按 `R` 框选，再点 **选区点云**。
 6. 在 OUT 全段默认分区中选 **04**，点 **原始分辨率复测**。原先的 14,771 个抽样点对应 2,276,450 个主区域点。点定位图标检查[原始极值位置](docs/refined-source-OUT.jpg)，也可以点 **恢复抽样** 返回。
 
-![车侧右格栅的原图、选区和亮度峰](docs/grille.jpg)
-
 把 [OUT 右格栅方案](docs/plans/out-grille.lsw.json) 载入完整 OUT 采集，可查看 3,630 行、每行 81 列的灰度均值。它保留原始读数，没有预设合格线。上面的周期分析另有取样和平滑步骤。
+
+自动[通道校对](docs/commissioning.md)估计 OUT 为 +795 行，IN 为 +2 行。原有查看设置分别保留 +795 和 0 行，需要时可手动调整。
 
 本批次缺少沿车身方向的距离标定。点云只表达相对几何关系，不能据此读取毫米尺寸。弱峰和低有效率都用于定位复核，不能单独证明零件缺陷。[复测范围与局限](docs/viewer.md#原始分辨率复测)
 
@@ -110,19 +109,20 @@ python tools/restore.py
 
 ## 开发与验证
 
-从源码构建用 Node.js 24 或更新的兼容版本。仓库已带压缩示例和配准参数，构建时无需下载车侧原图或安装 Python。离线 HTML 可直接打开，独立命令行程序支持 Node.js 22.18 及以上版本。
+使用 Node.js 24 或更新版本。查看和复测只需 HTML。要在命令行复用方案，可以单独下载[独立 CLI](https://github.com/Sesame7/linescan-workbench/releases/download/v1.0.0/LineScan-CLI.mjs)，示例命令见[批量检测](docs/batch.md)。
 
 ```sh
 npm ci
-npm run build
 npm run verify
+npm run bundle
+npm run test:examples
 ```
 
-构建生成 `dist/LineScan-Workbench.html` 和 `dist/SHA256SUMS.txt`。`verify` 包含类型检查、自动测试、构建和断网浏览器验收。浏览器测试调用本机的 Edge、Chrome 或 Chromium，可用环境变量 `LINESCAN_BROWSER` 指定可执行文件路径。设置 `LINESCAN_WEBGL=1` 可使用浏览器的 WebGL 渲染路径。
+- `verify` 运行类型检查、自动测试、程序构建、命令行与离线浏览器测试。`bundle` 另生成无实拍版、模拟样件和示例工程，核对 `dist/SHA256SUMS.txt` 可确认下载内容。
+- `npm run build:synthetic` 在 `dist/synthetic/` 构建无实拍版，无需下载或检出车体数据。
+- 准备好原图后，`npm run test:sample` 和 `npm run test:sample:browser` 可复查两次采集的完整扫描。浏览器由 `LINESCAN_BROWSER` 指定，设置 `LINESCAN_WEBGL=1` 可测试 WebGL。
 
-- `npm run test:sample` 读取完整原图，复核通道偏移、逐行检查结果、连续测量有效点总数、点云坐标、分区回查、格栅和两次过车的相关性。已有 ZIP 或铝坯样例时一并检查。
-- `npm run test:sample:browser` 从本地打开原图，验证连续测量、原始分辨率复测、选点回查、取消切换、配准和导出。截图、检测方案、逐行结果、双向区域表及复测表保存在 `work/browser/`。
-- [示例与配准参数的生成方式](assets/README.md) 记录了输入范围和降采样方法。
+[维护与验收](docs/development.md) · [示例和配准参数](assets/README.md) · [中英文兼容性](docs/language.md) · [校验文件](https://github.com/Sesame7/linescan-workbench/releases/download/v1.0.0/SHA256SUMS.txt)
 
 ## 独立分析与其他样本
 

@@ -1,10 +1,12 @@
 # LineScan Workbench 使用说明
 
-[下载查看器 v0.4.0](https://github.com/Sesame7/linescan-workbench/releases/download/v0.4.0/LineScan-Workbench.html) · [返回项目](../README.md) · [车侧样本](../datasets/20240301/README.md)
+[下载离线版 v1.0.0](https://github.com/Sesame7/linescan-workbench/releases/download/v1.0.0/LineScan-Workbench.html) · [返回项目](../README.md) · [试用样件](examples.md) · [车侧样本](../datasets/20240301/README.md)
 
 保存 HTML 后用桌面版 Edge 或 Chrome 打开。查看器只读本次选择的文件。刷新页面或关闭窗口会清空当前会话，需保留的结果请先导出。处理过程中不需要服务器，也不会把所选文件发送到网络。
 
 [连续测量与判定](#连续测量与判定) · [检测方案](#检测方案) · [原始分辨率复测](#原始分辨率复测) · [快捷键](#快捷键)
+
+无实拍版的 **查看示例** 打开带已知尺寸的模拟件。车体示例、已知车体识别和两次过车对照使用常规版。两版都能打开外部数据，使用相同的测量、批检和工程格式。独立的中英文页面可交换[工程和方案](language.md)。
 
 ## 打开与定位
 

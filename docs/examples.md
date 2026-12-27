@@ -2,9 +2,9 @@
 
 样件只含模拟数据。项目 MIT 许可证仅覆盖自有代码，许可范围见 `NOTICE.md`。
 
-下载 [LineScan-Examples.zip](https://github.com/Sesame7/linescan-workbench/releases/download/v1.0.0/LineScan-Examples.zip)，解压外层一次。用浏览器打开工作台，先拖入 `panel.lsw-project.zip`，保留这个工程包的 ZIP 格式。按 **A** 运行三组接缝检查，点超限区间可回到原始读数。
+下载 [LineScan-Examples.zip](https://github.com/Sesame7/linescan-workbench/releases/download/v1.0.0/LineScan-Examples.zip)，解压外层一次。用浏览器打开工作台，先拖入 `panel.lsw-project.zip`，保留这个工程包的 ZIP 格式。点 **核对并恢复**，按 **A**，再点 **运行检测** 检查三组接缝，点超限区间可回到原始读数。
 
-Extract the outer archive once. Open the [English viewer](https://github.com/Sesame7/linescan-workbench/releases/download/v1.0.0/LineScan-Workbench-en.html) in a desktop browser and drop `panel.lsw-project.zip` onto it. Press **A** to run the three panel checks. For other cases, open the input from `samples/` and load the matching plan from `plans/`. All data is simulated. The example limits are for checking the software.
+Extract the outer archive once. Open the [English viewer](https://github.com/Sesame7/linescan-workbench/releases/download/v1.0.0/LineScan-Workbench-en.html) in a desktop browser and drop `panel.lsw-project.zip` onto it. Choose **Verify and restore**, press **A**, then click **Run** to inspect all three panels. For other cases, open the input from `samples/` and load the matching plan from `plans/`. All data is simulated. The example limits are for checking the software.
 
 ## 先核对三个结果
 
