@@ -1,0 +1,103 @@
+{
+  "schema": "linescan-workbench/simulation-1",
+  "input": {
+    "cols": 288,
+    "image": "PGM · 8",
+    "height": "PFM · 32F",
+    "rgb": false,
+    "paired": false,
+    "axis": false,
+    "points": null,
+    "ordinate": null,
+    "preset": "strip",
+    "raw": null
+  },
+  "box": {
+    "left": 0,
+    "right": 288,
+    "top": 0,
+    "bottom": 768
+  },
+  "settings": {
+    "reverse": false,
+    "scan": true,
+    "offset": 0,
+    "pitch": 1,
+    "step": 1,
+    "floor": null,
+    "ceiling": null,
+    "missing": null
+  },
+  "scale": {},
+  "periodUs": 5000,
+  "pulses": 10,
+  "seed": 20240301,
+  "events": [
+    {
+      "kind": "drop",
+      "start": 19,
+      "end": 57
+    },
+    {
+      "kind": "hold",
+      "start": 96,
+      "end": 134
+    },
+    {
+      "kind": "pulse",
+      "start": 172,
+      "end": 211
+    },
+    {
+      "kind": "speed",
+      "start": 249,
+      "end": 288,
+      "amount": 5
+    },
+    {
+      "kind": "delay",
+      "start": 326,
+      "end": 327,
+      "amount": 15000
+    },
+    {
+      "kind": "gain",
+      "start": 403,
+      "end": 441,
+      "left": 0,
+      "right": 288,
+      "amount": 4
+    },
+    {
+      "kind": "blur",
+      "start": 480,
+      "end": 518,
+      "left": 0,
+      "right": 288,
+      "amount": 8
+    },
+    {
+      "kind": "echo",
+      "start": 556,
+      "end": 595,
+      "left": 0,
+      "right": 288
+    },
+    {
+      "kind": "noise",
+      "start": 633,
+      "end": 672,
+      "left": 115,
+      "right": 173,
+      "amount": 9.24
+    },
+    {
+      "kind": "relief",
+      "start": 710,
+      "end": 748,
+      "left": 115,
+      "right": 173,
+      "amount": -21.6
+    }
+  ]
+}

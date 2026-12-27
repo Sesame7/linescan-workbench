@@ -25,6 +25,7 @@ import { checkedProject, readProject, type Project } from './project.ts'
 import { saveProject, restoreProject } from './project-view.ts'
 import { projectDialog } from './project-dialog.ts'
 import { lineDialog } from './line-ui.ts'
+import { simulationDialog } from './simulation-ui.ts'
 
 type Choice = Methods['open']['args']
 let current: Workspace | undefined
@@ -125,7 +126,7 @@ async function choose(
       output = current
     current.inspectSource = acquisition => void resumeBatch(output, origin, acquisition)
   }
-  current.openDerived = file => void open([{ path: file.name, file }])
+  current.openDerived = (file, preferred) => void open([{ path: file.name, file }], preferred)
   if (project) {
     merge?.()
     restoreProject(current, project)
@@ -242,7 +243,10 @@ async function change(args: Choice) {
     if (loadToken === token) stopLoading()
   }
 }
-async function open(source: Input[] | 'demo' | 'reference' | 'gauge' | 'strip' | DataTransfer) {
+async function open(
+  source: Input[] | 'demo' | 'reference' | 'gauge' | 'strip' | DataTransfer,
+  preferred?: string,
+) {
   const token = beginLoading('整理文件')
   let client: Client | undefined
   try {
@@ -325,7 +329,9 @@ async function open(source: Input[] | 'demo' | 'reference' | 'gauge' | 'strip' |
     const index = await client.call('index', { items, demo, reference, gauge, strip }, token.signal)
     q('#loading span').textContent = '读取数据'
     let firstError = ''
-    for (const group of strip ? [index.groups[2]] : index.groups) {
+    const first = preferred && index.groups.find(g => g.name === preferred)
+    const order = first ? [first, ...index.groups.filter(g => g !== first)] : index.groups
+    for (const group of strip ? [index.groups[2]] : order) {
       if (group.id >= 3)
         q('#loading span').textContent = '读取数据 · ' + (group.id + 1) + ' / ' + index.groups.length
       try {
@@ -385,6 +391,10 @@ $('saveProject').onclick = async () => {
   } finally {
     if (loadToken === token) stopLoading()
   }
+}
+$('saveSimulation').onclick = () => {
+  closeMenu()
+  if (current) simulationDialog(current)
 }
 $('saveNative').onclick = async () => {
   const ws = current

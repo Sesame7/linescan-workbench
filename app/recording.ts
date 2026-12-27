@@ -20,6 +20,7 @@ async function decodeRecording(file: Blob, path: string) {
   const header = headerOf((await file.slice(0, 4098).text()).trimStart().split('\n', 1)[0].trim())
   const end = footerOf((await file.slice(-4096).text()).trimEnd().split('\n').at(-1)!.trim())
   const height = lineLength(header, end)
+  check(!header.simulated || height >= 2, '模拟标记无效')
   const { columns: width, first } = header
   const raster: Partial<Record<Column, Raster>> = {}
   const clock = header.timestamp_us ? missing(height) : undefined
@@ -75,7 +76,13 @@ async function decodeRecording(file: Blob, path: string) {
       if (!Number.isFinite(counter[i])) absent.fill(1, i * width, (i + 1) * width)
     for (const k of cols) raster[k]!.absent = absent
   }
-  return { slot, first, end, missing: summary.missing }
+  return {
+    slot,
+    first,
+    end,
+    missing: summary.missing,
+    ...(header.simulated && { simulated: header.simulated }),
+  }
 }
 export function recordingEntry(name: string, path: string, source: Source, file?: Blob): Entry {
   check(source.size <= streamSizeLimit, '采集记录超过 256 MiB，请分段记录')

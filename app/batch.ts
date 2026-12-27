@@ -21,7 +21,7 @@ import { featureCSV } from './feature-output.ts'
 import { surfaceCSV } from './surface-output.ts'
 import { countsOf, pixelSummary } from './scores.ts'
 import { displayLabel } from './locale.ts'
-import { inspectScan, causes } from './inspection.ts'
+import { inspectScan, causes, primaryFinding } from './inspection.ts'
 import { inspectionCSV } from './report.ts'
 import { makeCloud } from './cloud.ts'
 import { cloudAxes } from './scale.ts'
@@ -440,7 +440,7 @@ async function inspectItem(
   }
   if (a.kind === 'inspection') {
     const r = await inspectScan(e, settings, a.criteria, progress),
-      f = r.findings[0]
+      f = primaryFinding(r.findings)
     const count = r.findings.length + r.omitted
     return {
       status: count ? 'review' : 'ok',

@@ -150,6 +150,7 @@
 .menu .solid:hover {
   background: #0d534c;
 }
+#simulationDialog,
 #noteDialog,
 #projectDialog,
 #planDialog,
@@ -161,12 +162,14 @@
   border-radius: 15px;
   box-shadow: 0 15px 60px #11232b44;
 }
+#simulationDialog::backdrop,
 #noteDialog::backdrop,
 #projectDialog::backdrop,
 #planDialog::backdrop,
 #rawDialog::backdrop {
   background: #08172266;
 }
+#simulationDialog .drawerHead,
 #noteDialog .drawerHead,
 #projectDialog .drawerHead,
 #planDialog .drawerHead,
@@ -214,6 +217,32 @@
 }
 .rawOptions output.error {
   color: #ab4c2b;
+}
+#simulationDialog {
+  width: min(392px, calc(100vw - 20px));
+}
+#simLoad {
+  margin-left: auto;
+}
+#simulationDialog .sPair {
+  width: 72%;
+}
+#simulationDialog .sPair input {
+  width: 100%;
+}
+#simulationDialog .rawOptions button {
+  min-width: 0;
+  padding: 0 12px;
+}
+#simulationDialog .rawOptions .pair {
+  flex-wrap: wrap;
+}
+#simOptions {
+  display: grid;
+  gap: 10px;
+}
+#simOptions:empty {
+  display: none;
 }
 #rawThumb {
   font-size: 12px;

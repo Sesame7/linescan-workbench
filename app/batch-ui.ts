@@ -8,6 +8,7 @@ import { currentPlan } from './plan-ui.ts'
 import { layout } from './source-layout.ts'
 import { select } from './box-fields.ts'
 import { hasGrilles, grilleSuite } from './grille-suite.ts'
+import { simulationChecks } from './scenario.ts'
 import {
   execute,
   product,
@@ -56,10 +57,15 @@ const taskOf = (ws: Workspace) => {
   const plan = currentPlan(ws)
   return { name: titleOf(plan), plan }
 }
-const template = (ws: Workspace) => (ws.ds.strip ? unpack(__STRIP_SUITE__, ws.ds) : grilleSuite(ws.ds)!)
+const template = (ws: Workspace) =>
+  ws.ds.strip
+    ? unpack(__STRIP_SUITE__, ws.ds)
+    : ws.ds.recording?.simulated
+      ? simulationChecks(ws.ds)
+      : grilleSuite(ws.ds)!
 function initial(ws: Workspace, suite?: Suite): State {
   const items = suite?.tasks.slice() ?? []
-  if (!items.length && ws.ds.strip) suite = template(ws)
+  if (!items.length && (ws.ds.strip || ws.ds.recording?.simulated)) suite = template(ws)
   if (!suite)
     try {
       items.push(taskOf(ws))
@@ -278,7 +284,7 @@ export function openBatch(
          <label>检测范围<select id="batchScope"></select></label></div>
       <div id="batchSelection" hidden></div>
       <div class="batchLine"><strong>检测项</strong><div class="batchActions">
-        ${ws.ds.strip || hasGrilles(ws.ds) ? '<button id="batchExample">添加示例</button>' : ''}
+        ${ws.ds.strip || ws.ds.recording?.simulated || hasGrilles(ws.ds) ? '<button id="batchExample">添加示例</button>' : ''}
         <button id="batchNext" hidden></button>
         <button id="batchAdd">${icon('folder')}添加方案</button>
         ${hasCurrent ? `<button id="batchCurrent">${icon('plus')}添加当前项</button><button id="batchReplace" hidden>更新此项</button>` : ''}

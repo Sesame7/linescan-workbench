@@ -281,7 +281,7 @@ export function applyPlan(
   else if (a.kind === 'surface') ws.surface.open(a.spec, true, audit ?? locate !== undefined)
   else if (a.kind === 'alignment') ws.sync.open(a.spec, true, locate)
   else if (a.kind === 'timing') ws.sync.openTiming(a.spec, true, locate)
-  else if (a.kind === 'inspection') ws.review.load(a.criteria)
+  else if (a.kind === 'inspection') ws.review.load(a.criteria, locate)
   else ws.process.load(a.params, a.area)
 }
 /** Validate before touching the open document. A plan can change metrological

@@ -247,8 +247,8 @@ export class Engine {
     let recording: Dataset['recording']
     if (entry.recording) {
       check(!raw && !interpret, '采集记录按声明的通道读取')
-      const { slot, first, end, missing } = await entry.recording()
-      recording = { first, end, missing }
+      const { slot, ...metadata } = await entry.recording()
+      recording = metadata
       entry = { ...entry, slots: [slot] }
     }
     this.mode = mode

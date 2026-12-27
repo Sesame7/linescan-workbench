@@ -126,7 +126,7 @@ export async function english() {
       ) {
         return part.replace(key, axes.get(key))
       }
-      if (['series-form', 'box-fields', 'plan-ui', 'series-ui'].includes(file)) {
+      if (['series-form', 'box-fields', 'simulation-ui', 'plan-ui', 'series-ui'].includes(file)) {
         if (key === '列' && part === key) return 'Columns'
         if (key === '扫描行') return part.replace(key, after ? 'Line' : 'Lines')
       }

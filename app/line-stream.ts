@@ -3,7 +3,10 @@ import { check, message, MAX_FILE } from './model.ts'
 export const lineSchema = 'linescan-workbench/lines-1'
 export const streamSuffix = /\.lsw\.jsonl$/i
 export type Column = 'image' | 'height' | 'x'
+export type Simulated = { role: 'control' | 'faults'; periodUs: number; pulses: number }
+export const simulationLabel = ({ role }: Simulated) => (role === 'control' ? '模拟对照' : '模拟异常')
 export interface LineHeader {
+  simulated?: Simulated
   schema: typeof lineSchema
   columns: number
   first: number
@@ -45,7 +48,34 @@ export function headerOf(line: string): LineHeader {
   check(line.length <= 4096, '记录头超过 4 KiB')
   const q = parse(line)
   check(object(q) && q.schema === lineSchema, '无法识别采集记录版本')
-  fields(q, ['schema', 'columns', 'first', 'image', 'height', 'x', 'timestamp_us', 'encoder'])
+  fields(q, [
+    'schema',
+    'columns',
+    'first',
+    'image',
+    'height',
+    'x',
+    'timestamp_us',
+    'encoder',
+    'simulated',
+  ])
+  if (q.simulated !== undefined) {
+    const s = q.simulated
+    check(
+      q.timestamp_us &&
+        q.encoder &&
+        object(s) &&
+        (s.role === 'control' || s.role === 'faults') &&
+        sequence(s.periodUs) &&
+        s.periodUs > 0 &&
+        s.periodUs <= 1e9 &&
+        sequence(s.pulses) &&
+        s.pulses > 0 &&
+        s.pulses <= 1e6,
+      '模拟标记无效',
+    )
+    fields(s, ['role', 'periodUs', 'pulses'])
+  }
   check(sequence(q.columns) && q.columns > 0 && q.columns <= 32768, '采集列数应为 1 至 32768')
   check(sequence(q.first), '采集起始序号无效')
   check(q.image === undefined || q.image === 8 || q.image === 16, '灰度位数应为 8 或 16')

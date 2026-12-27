@@ -18,6 +18,7 @@ import {
 } from '../app/suite.ts'
 import { runGroup } from '../app/batch.ts'
 import { simulate } from './simulate.mjs'
+import { simulateFiles } from '../app/simulation.ts'
 import { evaluationCSV } from '../app/mask-report.ts'
 import { archive, historyText, reportHTML, summaryCSV, readHistory } from '../app/batch-output.ts'
 
@@ -28,6 +29,7 @@ const usage = `LineScan Workbench ${version}
   node LineScan-CLI.mjs --flat file.lsw-flat.json --out <new directory> <input> [...]
   node LineScan-CLI.mjs --sample strip --plan strip.lsw.json --out run-01
   node LineScan-CLI.mjs --simulate [--lag 23] --out <new directory>
+  node LineScan-CLI.mjs --inject scenario.lsw-sim.json --out <new directory> <input> [...]
   node LineScan-CLI.mjs --record --out <new directory>   (stdin, lines-1 JSONL)
   node LineScan-CLI.mjs --record --sample strip [--rate 200] --out <new directory>
 
@@ -86,7 +88,10 @@ const options = Object.fromEntries([
   ['record', { type: 'boolean' }],
   ['rate', { type: 'string' }],
   ['lag', { type: 'string' }],
-  ...['plan', 'flat', 'sample', 'mode', 'interpret', 'out', 'history'].map(k => [k, { type: 'string' }]),
+  ...['plan', 'inject', 'flat', 'sample', 'mode', 'interpret', 'out', 'history'].map(k => [
+    k,
+    { type: 'string' },
+  ]),
   ...['list', 'train', 'help', 'frames', 'full', 'compact', 'strict'].map(k => [k, { type: 'boolean' }]),
   ['group', { type: 'string', multiple: true }],
 ])
@@ -118,6 +123,15 @@ export async function cli({ signatures, alignment, ranges }, args = process.argv
       return
     }
     check(q.lag === undefined, '--lag 仅适用于 --simulate')
+    if (q.inject !== undefined)
+      check(
+        q.out &&
+          q.inject &&
+          Object.keys(q).every(k =>
+            ['inject', 'out', 'sample', 'group', 'mode', 'interpret', 'full'].includes(k),
+          ),
+        '模拟副本需要参数文件与新输出目录',
+      )
     if (q.flat !== undefined)
       check(
         q.flat &&
@@ -131,7 +145,7 @@ export async function cli({ signatures, alignment, ranges }, args = process.argv
         '训练需要新输出目录，仅支持 --group 选择训练组',
       )
     check(
-      q.list || ((q.flat || q.plan || q.train) && q.out),
+      q.list || ((q.inject || q.flat || q.plan || q.train) && q.out),
       '请选择方案与新输出目录，使用 --help 查看用法',
     )
     check(!q.mode || ['auto', 'matrix', 'xz', 'xyz', 'map', 'map0'].includes(q.mode), '无效的数据布局')
@@ -157,6 +171,24 @@ export async function cli({ signatures, alignment, ranges }, args = process.argv
     const chosen = new Set((q.group ?? []).map(v => Number(v) - 1))
     for (const n of chosen) check(Number.isInteger(n) && index.groups[n], '组号超出范围')
     const groups = index.groups.filter(g => !chosen.size || chosen.has(g.id))
+    if (q.inject) {
+      check(groups.length === 1, '模拟副本请用 --group 指定一组数据')
+      const job = JSON.parse(await readSmall(q.inject, 65536)),
+        group = groups[0]
+      await engine.open({
+        id: group.id,
+        mode: q.mode,
+        interpret: q.interpret,
+        full: !!q.full,
+        raw: group.rawBytes ? job?.input?.raw : undefined,
+      })
+      const { files, truth } = await simulateFiles(engine, job)
+      const { dir, save } = await outputDirectory(q.out)
+      for (const [name, file] of files) await save(name, file)
+      console.log(`${truth.width} × ${truth.lines} · ${truth.events.length} 段模拟异常`)
+      console.log(dir)
+      return
+    }
     if (q.flat) {
       const text = await readSmall(q.flat, 16 * 1024 * 1024)
       await correctFiles(engine, groups, q, text, await outputDirectory(q.out))

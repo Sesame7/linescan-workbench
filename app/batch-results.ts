@@ -156,11 +156,12 @@ export function renderResults(state: ResultState, follow: Follow, edit: () => vo
             r.min !== undefined && r.max !== undefined && r.max !== r.min
               ? fmt(r.min, 4) + ' – ' + fmt(r.max, 4)
               : ''
+          const metric = r.metric ?? names[t.plan.action.kind]
           const previous = old
             ? ' <small class="batchPrevious">' + esc(change(r, old, i, j) || '无对应记录') + '</small>'
             : ''
           return `<button class="batchRow" data-check="${i}-${j}" ${view ? 'title="打开并复测"' : 'disabled'}>
-          <span><strong>${esc(single ? (g.displayName ?? g.name) : t.name)}</strong>${single ? '' : `<small>${t.from ? product(run.suite.tasks[0].plan) + ' · ' : ''}${esc(r.metric ?? names[t.plan.action.kind])}</small>`}</span>
+          <span><strong>${esc(single ? (g.displayName ?? g.name) : t.name)}</strong>${single || (!t.from && metric === t.name) ? '' : `<small>${t.from ? product(run.suite.tasks[0].plan) + ' · ' : ''}${esc(metric)}</small>`}</span>
           <span class="batchSpark ${r.status}">${spark(r)}</span>
           <span><b>${value ? esc(value) : ''}</b><small>${esc(range)}</small></span>
           <span><b class="batchStatus ${r.status}">${statusText[r.status]}</b>${auditLabel ? ` <b class="batchStatus review">· ${auditLabel}</b>` : ''}<small>${esc(detail)}</small>${previous}</span>

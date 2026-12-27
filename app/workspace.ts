@@ -10,6 +10,7 @@ import { Scene } from './scene.ts'
 import { Measure } from './measure.ts'
 import { Review } from './review.ts'
 import { Ruler } from './ruler.ts'
+import { canSimulate } from './scenario.ts'
 import { Processing } from './processing-ui.ts'
 import { SeriesPanel } from './series-ui.ts'
 import { SurfacePanel } from './surface-ui.ts'
@@ -21,7 +22,7 @@ import { SliceView } from './slice-view.ts'
 import { laserPossible } from './laser.ts'
 
 export class Workspace {
-  openDerived?: (file: File) => void
+  openDerived?: (file: File, preferred?: string) => void
   inspectSource?: (a: import('./provenance.ts').Acquisition) => void
   ds: Dataset
   index: Index
@@ -408,6 +409,7 @@ export class Workspace {
         this.scene?.loaded &&
         (this.ds.derived || this.ds.faces || this.scene.range!.sampled !== this.ds.totalPoints)
       $('saveNative').hidden = !native && !points
+      $('saveSimulation').hidden = !native || !canSimulate(this.ds) || this.mode === 'passes'
       if (points) {
         $('saveNative').innerHTML = icon('cloud') + '全部实测点 PLY'
         $('saveNative').title = '全部有限 XYZ 与源文件颜色'

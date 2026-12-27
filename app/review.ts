@@ -2,14 +2,22 @@ import type { Workspace } from './workspace.ts'
 import { $, all, btn, comma, download, fmt, icon, input, pressed, toast } from './ui.ts'
 import { aborted } from './client.ts'
 import { message, type Scalar } from './model.ts'
-import { causes, standard, type Cause, type Criteria, type Finding, type Report } from './inspection.ts'
+import {
+  causes,
+  standard,
+  primaryFinding,
+  urgent,
+  type Cause,
+  type Criteria,
+  type Finding,
+  type Report,
+} from './inspection.ts'
 import { findingPosition, inspectionCSV, summarize } from './report.ts'
 import { closeDrawer, closeMenu } from './shell.ts'
 import { trend } from './trend.ts'
 
 const percent = (n: number, of: number, d = 1) => (of ? fmt((n * 100) / of, d) + '%' : '—')
 const row = (name: string, value: string) => `<div><dt>${name}</dt><dd>${value}</dd></div>`
-const urgent = (kind: Cause) => ['missing', 'unreadable', 'noX', 'duplicate'].includes(kind)
 const field = (key: keyof Criteria, title: string, v: number | null, hint = '自动') =>
   `<label>${title}<input id="inspect-${key}" type="number" step="any" min="0" ${['white', 'jump'].includes(key) ? '' : 'max="100" required'} placeholder="${hint}" value="${v ?? ''}"></label>`
 function metrics(r: Report, channel: Scalar) {
@@ -40,10 +48,10 @@ export class Review {
   get rules() {
     return { ...this.criteria }
   }
-  load(criteria: Criteria) {
+  load(criteria: Criteria, locate?: number) {
     this.criteria = { ...criteria }
     this.report = undefined
-    this.open()
+    this.open(locate)
   }
   private task?: AbortController
   private key = ''
@@ -88,7 +96,7 @@ export class Review {
       }
     } else if (this.active && this.report && $('trend')?.childElementCount) this.drawTrend()
   }
-  open() {
+  open(locate?: number) {
     closeDrawer()
     closeMenu()
     this.ws.ruler.close()
@@ -99,7 +107,7 @@ export class Review {
     $('workspace').classList.add('auditing')
     this.refresh()
     if (this.report) this.render()
-    else void this.run()
+    else void this.run(locate)
   }
   close() {
     this.positionMarker = undefined
@@ -120,7 +128,7 @@ export class Review {
     $('reviewMessage').textContent = reason
     $('inspectAgain').onclick = () => void this.run()
   }
-  private async run() {
+  private async run(locate?: number) {
     this.positionMarker = undefined
     this.task?.abort()
     this.report = undefined
@@ -152,6 +160,10 @@ export class Review {
       if (task.signal.aborted) return
       this.report = r
       this.render()
+      if (locate !== undefined) {
+        const f = primaryFinding(this.items, locate)
+        if (f) this.select(this.items.indexOf(f))
+      }
     } catch (e) {
       if (!aborted(e) && !task.signal.aborted) this.idle(message(e))
     } finally {

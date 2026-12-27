@@ -159,6 +159,22 @@ run(
   2,
 )
 const sim = join(tmp, 'sim')
+const inject = join(tmp, 'inject'),
+  retest = join(tmp, 'retest')
+const injected = ['--inject', 'docs/plans/strip.lsw-sim.json', '--sample', 'strip', '--out', inject]
+run(injected, 1)
+run([...injected, '--group', '1'])
+run([...injected, '--group', '1'], 1)
+const truth = JSON.parse(await readFile(join(inject, 'truth.json'), 'utf8'))
+assert.equal(truth.events[0].omitted, 38)
+assert.equal(truth.events[9].changed_height, 2204)
+run(['--plan', join(inject, 'checks.lsw.json'), '--strict', '--out', retest, inject], 2)
+const rechecked = JSON.parse(await readFile(join(retest, 'run.json'), 'utf8'))
+assert.deepEqual(
+  rechecked.groups.map(g => g.items[0].status),
+  ['ok', 'over'],
+)
+assert.equal(rechecked.groups[1].items[0].line, 19)
 run(['--simulate', '--lag=-17', '--out', sim])
 run(['--simulate', '--out', sim], 1)
 const check = join(tmp, 'check')

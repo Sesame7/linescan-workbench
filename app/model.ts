@@ -143,7 +143,12 @@ export interface Dataset extends Group {
   pathScale?: import('./scale.ts').Scale
   cut?: import('./cut.ts').Cut
   embedded?: { clock: boolean; encoder: boolean; counter: boolean; us?: boolean }
-  recording?: { first: number; end: number; missing: number }
+  recording?: {
+    first: number
+    end: number
+    missing: number
+    simulated?: import('./line-stream.ts').Simulated
+  }
   raw?: import('./raw.ts').Layout
   reference?: boolean
   strip?: boolean
@@ -286,6 +291,7 @@ export interface Methods {
   transect: { args: import('./transect.ts').TransectJob; result: Section }
   originals: { args: Record<string, never>; result: Blob }
   extract: { args: import('./extract.ts').ExtractJob; result: Blob }
+  simulation: { args: import('./scenario.ts').Scenario; result: Blob }
   timing: { args: import('./timing.ts').TimingJob; result: import('./timing.ts').Timing }
   align: { args: import('./alignment.ts').AlignmentJob; result: import('./alignment.ts').Alignment }
   batch: { args: import('./suite.ts').BatchJob; result: import('./suite.ts').BatchGroup }

@@ -1,7 +1,14 @@
 import { $, btn, canvas, comma, download, esc, fmt, icon, input } from './ui.ts'
 import { closeMenu, closeDrawer } from './shell.ts'
 import { message, check } from './model.ts'
-import { lineSchema, LineStream, linesOf, streamSuffix, type SensorRow } from './line-stream.ts'
+import {
+  simulationLabel,
+  lineSchema,
+  LineStream,
+  linesOf,
+  streamSuffix,
+  type SensorRow,
+} from './line-stream.ts'
 import { LineView } from './line-view.ts'
 import { followFile, pause } from './line-follow.ts'
 import { exampleLines } from './line-example.ts'
@@ -94,7 +101,10 @@ export function lineDialog(analyse: (file: File) => void) {
             : '',
         h.encoder ? stat('脉冲停滞', comma(stream.stalls), !!stream.stalls) : '',
       ].join('')
-      $('lineFrom').textContent = '设备行 ' + (h.first + Math.max(0, span - 768))
+      $('lineFrom').textContent =
+        (h.simulated ? simulationLabel(h.simulated) + ' · ' : '') +
+        '设备行 ' +
+        (h.first + Math.max(0, span - 768))
       $('lineTo').textContent = span ? String(h.first + span - 1) : ''
       speed.title = h.timestamp_us ? '按设备时间回放' : '按每秒 200 行回放'
     }

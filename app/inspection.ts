@@ -36,6 +36,7 @@ export function checkCriteria(criteria: Criteria) {
 
 export const causes = {
   missing: '缺帧',
+  missingLine: '缺行',
   noX: '缺少 X',
   unreadable: '读取失败',
   duplicate: '重复帧',
@@ -48,6 +49,19 @@ export const causes = {
   jump: '轮廓跳变',
 }
 export type Cause = keyof typeof causes
+const loss = (kind: Cause) => ['missing', 'missingLine', 'unreadable', 'noX'].includes(kind)
+export const urgent = (kind: Cause) => loss(kind) || kind === 'duplicate'
+/** Keep the finding list chronological. Prefer data loss for the short
+ * batch summary and use the same tie breaker on return to the scan. */
+export function primaryFinding(items: Finding[], line?: number) {
+  const list = line === undefined ? items : items.filter(f => f.start === line)
+  return list.find(f => loss(f.kind)) ?? list.find(f => urgent(f.kind)) ?? list[0]
+}
+// Missing packets have an explicit absence mask. A delivered profile
+// made entirely of invalid returns is a different acquisition problem.
+function emptyCause(r: Raster, row: number): Cause {
+  return r.absent?.subarray(row * r.width, (row + 1) * r.width).every(Boolean) ? 'missingLine' : 'empty'
+}
 export interface Finding {
   channel: Scalar
   kind: Cause
@@ -297,7 +311,7 @@ function imageRow(
     }
   }
   const { exposure, detail } = report.criteria
-  if (!n) found.add('image', 'empty', line, line + 1)
+  if (!n) found.add('image', emptyCause(r, row), line, line + 1)
   else {
     if (dark * 100 >= n * exposure) found.add('image', 'dark', line, line + 1, (dark * 100) / n)
     if (bright * 100 >= n * exposure) found.add('image', 'bright', line, line + 1, (bright * 100) / n)
@@ -366,7 +380,7 @@ function heightRow(
         diff.push(Math.abs(v - channelAt(prev.raster, j)))
     }
   }
-  if (!n) found.add('height', 'empty', line, line + 1)
+  if (!n) found.add('height', emptyCause(r, row), line, line + 1)
   else if (n * 100 < width * report.criteria.coverage)
     found.add('height', 'low', line, line + 1, (n * 100) / width)
   if (hi > lo && isRepeat(prev, r, x, row)) found.add('height', 'repeated', line, line + 1)

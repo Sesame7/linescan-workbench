@@ -2634,3 +2634,54 @@ ZIP64 偏移量过大	ZIP64 offset too large
 带材宽度	Strip width
 槽宽跟踪	Track groove width
 平坦区偏差	Flat area deviation
+模拟采集	Simulate scan
+模拟异常	Simulated faults
+模拟对照	Simulated control
+模拟标记无效	Invalid simulation tag
+重复行	Repeated lines
+编码器停滞	Encoder stall
+先快后慢	Speed variation
+触发延迟	Trigger delay
+曝光增益	Exposure gain
+横向失焦	Horizontal blur
+激光丢点	Lost laser returns
+高度噪声	Height noise
+局部高差	Height change
+步距变化 · 脉冲	Step change · pulses
+额外延迟 · µs	Added delay · µs
+曝光倍数	Exposure multiplier
+模糊半径 · px	Blur radius · px
+噪声幅值 · 原始单位	Noise · raw units
+高度变化 · 原始单位	Height shift · raw units
+模拟参数无效	Invalid simulation settings
+仅支持按行采集的灰度或高度数据	Requires an intensity or height scan
+模拟范围需至少两行，最多 400 万通道采样，请调整视区或选区	Select at least 2 lines and up to 4 million channel samples
+模拟异常与通道不符	Channel unavailable for this fault
+模拟区间需按行排序，不能相互重叠	Use ordered, non-overlapping line intervals
+模拟列范围无效	Invalid simulation columns
+变速至少两行，步距变化须为正整数且低于每行脉冲数	Use at least two lines and a positive whole step change below the nominal pulse count
+触发延迟需指定单行和正整数微秒	Use one trigger line and a positive integer delay in µs
+曝光倍数应为 0 到 100，且不等于 1	Gain must be between 0 and 100 and differ from 1
+模糊半径应为 1 到 256 像素，至少需要两列	Use a radius of 1–256 px across at least two columns
+所选异常需要一个前置采样行	Leave one line before this fault
+不能删除全部采集行	Keep at least one scan line
+综合测试至少需要 40 行	Combined test needs at least 40 lines
+取中段	Use middle section
+综合测试	Combined test
+采样周期 · µs	Line period · µs
+随机种子	Random seed
+载入模拟参数	Load simulation settings
+模拟参数	Simulation settings
+打开副本	Open copies
+导出 ZIP	Export ZIP
+模拟参数文件过大	Simulation settings file too large
+文件参数	From file
+无法解析模拟参数	Cannot read simulation settings
+范围过大，请缩小范围或取中段	Reduce the range or take the middle section
+模拟记录过大，请缩小范围	Simulated recording too large, select a smaller range
+选区内没有有效采样	No valid samples in this region
+模拟灰度需要 0 到 65535 范围内的数值	Simulation requires intensity values from 0 to 65535
+采集数值超出模拟范围	Value exceeds the simulation range
+模拟复核	Simulation checks
+周期与脉冲	Period and pulses
+取样范围	Sampling area
