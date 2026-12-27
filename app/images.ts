@@ -178,7 +178,7 @@ async function browserDecode(data: ArrayBuffer, format: string): Promise<Raster>
 }
 export async function decodeImage(data: ArrayBuffer, suffix: string): Promise<Raster> {
   if (suffix === 'jpg' || suffix === 'jpeg') return jpeg(data)
-  if (suffix === 'npy') return npy(data)
+  if (suffix === 'npy') return npy(data, true)
   if (suffix === 'pfm' || suffix === 'pgm') return portable(data)
   if (suffix === 'tiff' || suffix === 'tif') return tiff(data)
   if (suffix === 'bmp') {

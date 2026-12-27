@@ -1,4 +1,4 @@
-import { channelAt, validAt } from './raster.ts'
+import { axisX, channelAt, validAt } from './raster.ts'
 import type { Engine } from './data.ts'
 import { check, lineCount, sourceAt, rowsForFrame, rangeOK, MAX_POINTS, measuredZ } from './model.ts'
 import { processPoints } from './processing.ts'
@@ -90,8 +90,8 @@ export async function refine(
           const k = y * ds.cols + col
           if (!validAt(raster, x, k, settings, ds)) continue
           check(count < capacity, '复测有效点超过 600 万，请框选较小区域后处理')
-          p[count * 3] = x ? channelAt(x, k) : (raster.axis?.[col] ?? col * settings.step)
-          p[count * 3 + 1] = line * settings.pitch
+          p[count * 3] = x ? channelAt(x, k) : (axisX(raster, k, col) ?? col * settings.step)
+          p[count * 3 + 1] = raster.worldY?.[k] ?? line * settings.pitch
           p[count * 3 + 2] = channelAt(raster, k)
           origin![2 * count] = col
           origin![2 * count + 1] = line
@@ -142,8 +142,8 @@ export async function refine(
     peak = {
       col,
       line,
-      x: x ? channelAt(x, k) : (r.axis?.[col] ?? col * settings.step),
-      y: line * settings.pitch,
+      x: x ? channelAt(x, k) : (axisX(r, k, col) ?? col * settings.step),
+      y: r.worldY?.[k] ?? line * settings.pitch,
       z: channelAt(r, k),
     }
   } else {

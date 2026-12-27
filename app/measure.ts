@@ -41,6 +41,7 @@ export function sectionCSV(section: Section, ds: Workspace['ds'], lag: number) {
     'row',
     'column',
     ...(x ? ['x'] : []),
+    ...(section.y ? ['y'] : []),
     ds.ordinate ?? (channel === 'height' ? (ds.paired ? 'range' : 'z') : 'gray'),
     'valid',
     'scan_line',
@@ -53,6 +54,7 @@ export function sectionCSV(section: Section, ds: Workspace['ds'], lag: number) {
         raw.row,
         i,
         ...(x ? [number(x[i])] : []),
+        ...(section.y ? [number(section.y[i])] : []),
         number(values[i]),
         valid[i],
         ds.record?.scanLine ?? line,
@@ -652,6 +654,7 @@ export class Measure {
             (s.path ? s.path.sourceX : s.x)
               ? pair('X', fmt(sourceColumn(s, k, o.marker.col), 5))
               : undefined,
+            s.y ? pair('Y', fmt(s.y[k], 5), !!s.valid[k]) : undefined,
             pair(this.yName, fmt(s.values[k], 5), !!s.valid[k]),
           ])
       } else if (this.region) {

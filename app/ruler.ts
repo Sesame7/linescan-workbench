@@ -393,7 +393,7 @@ export class Ruler {
     }
     const { line, col } = location(s, i)
     this.add({
-      raw: { x: sourceColumn(s, i, col), y: line, z: s.values[i] },
+      raw: { x: sourceColumn(s, i, col), y: s.y?.[i] ?? line, z: s.values[i] },
       col,
       line,
       index: s.path ? i : undefined,
@@ -408,7 +408,7 @@ export class Ruler {
     const { ds, scene } = this.ws
     const raw = {
       x: !scene?.transformed && col != null && !ds.paired && !ds.axis ? col : c.xyz[3 * index],
-      y: !scene?.transformed && line != null ? line : c.xyz[3 * index + 1],
+      y: !scene?.transformed && line != null && !ds.coordinates ? line : c.xyz[3 * index + 1],
       z: c.xyz[3 * index + 2],
     }
     const inputIndex = c.sourceIds ? inputPoint(c, index) : undefined
@@ -595,7 +595,7 @@ export class Ruler {
         check(bad < 0, '第 ' + (bad + 1) + ' 点没有有效高度')
         this.marks.forEach((m, i) => {
           const p = data[i]
-          m.raw = { x: p.x ?? p.col, y: p.line, z: p.value! }
+          m.raw = { x: p.x ?? p.col, y: p.y ?? p.line, z: p.value! }
         })
         this.result = geometry(
           this.tool as GeometryTool,
@@ -693,7 +693,8 @@ export class Ruler {
       cursor && this.marks.length < this.target && !this.profile
         ? v.to(cursor.line + 0.5, cursor.col + 0.5)
         : undefined
-    if (this.result && !this.profile) paintFit(ctx, v, this.result, this.axes())
+    if (this.result && !this.profile && !(this.ws.ds.coordinates && this.depth))
+      paintFit(ctx, v, this.result, this.axes())
     paintMarks(ctx, this.profile ? 'line' : (this.tool as GeometryTool), pts, preview)
   }
   paintCloud(ctx: CanvasRenderingContext2D, project: (i: number) => XY) {

@@ -19,6 +19,7 @@ import { exerciseRegister } from './register-browser.mjs'
 import { exerciseTexture } from './texture-browser.mjs'
 import { exerciseLaser } from './laser-browser.mjs'
 import { exerciseLaserStandards } from './laser-standard-browser.mjs'
+import { exerciseMap } from './map-browser.mjs'
 import { exerciseMesh } from './mesh-browser.mjs'
 import { exerciseNotes } from './notes-browser.mjs'
 import { exerciseMasks } from './masks-browser.mjs'
@@ -44,6 +45,7 @@ const cases = {
   pipeline: exercisePipeline,
   patterns: exercisePatterns,
   mesh: exerciseMesh,
+  map: exerciseMap,
   notes: exerciseNotes,
   masks: exerciseMasks,
   features: exerciseFeatures,

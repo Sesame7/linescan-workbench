@@ -139,7 +139,7 @@ export function dataInfo(ws: Workspace, force = false) {
    ${index.skipped ? data('已略过', index.skipped + ' 个非数据或不支持的文件') : ''}
    </dl>
    ${ds.presets && ds.presets !== 'demo' ? '<p>已识别 2024-03-01 车侧样本，按本批次的经验值显示。</p>' : ''}
-   ${ds.gauge ? '<p>合成点云，单位为 mm。基面倾斜 7°，包含 2 个矩形凸台、1 个圆柱、1 个凹槽和 240 个孤立点。</p>' : ds.reference ? '<p>模拟数据，预设每列、每行和每个高度单位均为 0.1 mm。</p><p>第 13 帧第 0 行可测 4 mm 台阶、3 mm 槽深和 8 mm 半高宽。第 18 帧第 52 行圆弧半径为 6 mm。</p>' : ds.defaults.height && !ds.cut?.motion && !ds.cut?.laser?.axis && ds.kind !== 'profile' ? '<p>高度保留原始单位，扫描行距需依设备标定。</p>' : ''}
+   ${ds.gauge ? '<p>合成点云，单位为 mm。基面倾斜 7°，包含 2 个矩形凸台、1 个圆柱、1 个凹槽和 240 个孤立点。</p>' : ds.reference ? '<p>模拟数据，预设每列、每行和每个高度单位均为 0.1 mm。</p><p>第 13 帧第 0 行可测 4 mm 台阶、3 mm 槽深和 8 mm 半高宽。第 18 帧第 52 行圆弧半径为 6 mm。</p>' : ds.coordinates ? '<p>点云使用逐点 XYZ，横截面投影到 XZ 平面。</p>' : ds.defaults.height && !ds.cut?.motion && !ds.cut?.laser?.axis && ds.kind !== 'profile' ? '<p>高度保留原始单位，扫描行距需依设备标定。</p>' : ''}
    ${ws.problems
      .slice(0, 5)
      .map(s => '<p class="danger">' + esc(s) + '</p>')
@@ -149,7 +149,7 @@ export function dataInfo(ws: Workspace, force = false) {
    ${ds.solo != null ? '<button id="sequence" class="rowButton">返回连续扫描</button>' : ''}
    ${ws.args.raw ? '<button id="editRaw" class="rowButton">更改 RAW 格式</button>' : ''}
    ${ds.canReinterpret ? '<button id="asScalar" class="rowButton">作为' + (opts.height ? '灰度' : '高度') + '图打开</button>' : ''}
-   ${ds.text || ds.array ? '<label class="form-row">' + (ds.array ? '数组布局' : '表格布局') + '<select id="layout"><option value="auto">自动识别</option><option value="matrix">数值矩阵</option><option value="xz">XZ 截面</option><option value="xyz">XYZ 点云</option></select></label>' : ''}
+   ${ds.canMap ? '<label class="form-row">三通道布局<select id="layout"><option value="auto">自动识别</option><option value="matrix">彩色图</option><option value="map">XYZ 坐标图</option><option value="map0">XYZ · 全零留空</option></select></label>' : ds.text || ds.array ? '<label class="form-row">' + (ds.array ? '数组布局' : '表格布局') + '<select id="layout"><option value="auto">自动识别</option><option value="matrix">数值矩阵</option><option value="xz">XZ 截面</option><option value="xyz">XYZ 点云</option></select></label>' : ''}
    </fieldset>
    ${source ? '<fieldset><h3>' + (ws.latest ? '上次取样' : '视图中心') + '</h3><dl class="long">' + source + '</dl></fieldset>' : ''}
    ${ds.frames > 1 && !ds.streamLines ? '<details><summary>帧与通道</summary><div id="frameList"></div></details>' : ''}
@@ -192,7 +192,7 @@ export function dataInfo(ws: Workspace, force = false) {
     }
   if ($('asScalar'))
     $('asScalar').onclick = () => ws.choose({ ...ws.args, interpret: opts.height ? 'image' : 'height' })
-  if (ds.text || ds.array) {
+  if (ds.text || ds.array || ds.canMap) {
     const layout = $<HTMLSelectElement>('layout')
     layout.value = ws.args.mode || 'auto'
     layout.onchange = () =>
@@ -272,7 +272,7 @@ export function displayOptions(ws: Workspace, force = false) {
              '相邻高度差上限',
              `<input type="number" id="meshJump" step="any" min="0" value="${scene.recipe.jump ?? ''}" placeholder="自动${scene.source?.mesh?.recipe ? ' ' + fmt(scene.source.mesh.recipe.usedJump, 5) : ''}">`,
            ) +
-           (!ds.paired
+           (!ds.paired && !ds.coordinates
              ? row(
                  '插补单点空洞',
                  `<input type="checkbox" id="meshFill" ${scene.recipe.fill ? 'checked' : ''}>`,
@@ -303,7 +303,7 @@ export function displayOptions(ws: Workspace, force = false) {
        ${row('沿水平方向扫描', checkBox('scan', opts.scan))}
        ${row('反转行序', checkBox('reverse', opts.reverse))}
        ${opts.image && depth && !ds.cut?.motion && !$('syncMix') ? row('高度偏移（行）', num('offset', opts.offset, '高度偏移')) : ''}
-       ${depth ? row('点云行距', num('pitch', opts.pitch, '点云行距')) : ''}
+       ${depth && !ds.coordinates ? row('点云行距', num('pitch', opts.pitch, '点云行距')) : ''}
        ${depth && !ds.paired && !ds.axis ? row('点云列距', num('step', opts.step, '点云列距')) : ''}
     </details>`
         : ''

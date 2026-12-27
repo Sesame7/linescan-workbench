@@ -1,5 +1,5 @@
 import type { Engine } from './data.ts'
-import { channelAt, validAt } from './raster.ts'
+import { axisX, channelAt, validAt } from './raster.ts'
 import { check, lineCount, sourceAt, rowsForFrame, type Methods } from './model.ts'
 import { Errors, PlaneMoments, signedDistance, type PlaneResult } from './geometry.ts'
 
@@ -43,8 +43,8 @@ export async function planeInBox(
         for (let col = left; col < right; col++) {
           const k = i * ds.cols + col
           if (!validAt(r, x, k, settings, ds)) continue
-          const u = x ? channelAt(x, k) : (r.axis?.[col] ?? col)
-          fn(u * axes.x, line * axes.y, channelAt(r, k) * axes.z)
+          const u = x ? channelAt(x, k) : (axisX(r, k, col) ?? col)
+          fn(u * axes.x, (r.worldY?.[k] ?? line) * axes.y, channelAt(r, k) * axes.z)
           count++
         }
         if ((line & 15) === 15 && performance.now() - previous > 35) {

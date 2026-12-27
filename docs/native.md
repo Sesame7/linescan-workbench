@@ -19,6 +19,8 @@
 | `source_encoder`、`y_mm`、`error_mm` | [等距取样](motion.md)后改用源脉冲、目标位置和有符号偏差。`line` 可重复或为 NaN |
 | `linescan_workbench_v1` | UTF-8 JSON 字节，含范围、行偏移、标定、筛选条件和标志位定义 |
 
+[XYZ 坐标图](xyz.md) 以 `cut-6` 保存。`x.npy`、`y.npy` 和 `height.npy` 分别保存逐像素的 X、Y、Z，文件的 `coordinates` 保留原点处理策略。
+
 各字段随源通道提供。掩码位为 1 缺帧、2 源数据无效或透明、4 缺少有效 X、8 命中用户指定的无效值、16 超出筛选范围。重开保留前 3 类约束，后两类随筛选条件重算。下例读取带高度的选区。
 
 ```python

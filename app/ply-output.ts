@@ -41,13 +41,21 @@ export function plyBlob(
     'format binary_little_endian 1.0',
     'comment LineScan Workbench - coordinates in source units',
     'comment workbench_version ' + version,
-    origin
-      ? 'comment y = scan_line * line_pitch, z = ' + (edits ? 'displayed height' : 'measured value')
-      : 'comment XYZ coordinates as imported',
+    source?.ds.coordinates
+      ? 'comment x,y = measured coordinates, z = ' + (edits ? 'displayed height' : 'measured coordinate')
+      : origin
+        ? 'comment y = scan_line * line_pitch, z = ' + (edits ? 'displayed height' : 'measured value')
+        : 'comment XYZ coordinates as imported',
     'comment sampling_step ' + cloud.step,
     ...(source
       ? [
-          'comment line_pitch ' + source.settings.pitch + ' (display parameter, no unit conversion)',
+          ...(source.ds.coordinates
+            ? []
+            : [
+                'comment line_pitch ' +
+                  source.settings.pitch +
+                  ' (display parameter, no unit conversion)',
+              ]),
           'comment height_offset_lines ' + source.settings.offset,
           'comment x = ' +
             (source.ds.paired || source.ds.axis

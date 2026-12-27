@@ -56,10 +56,10 @@ export function npy(data: ArrayBuffer, color = false): Raster {
     .filter(Boolean)
     .map(Number)
   const order = text.match(/['"]fortran_order['"]\s*:\s*(True|False)/)?.[1]
-  const stacked = color && dims?.length === 3 && order === 'False' && [2, 3, 4].includes(dims[2])
+  const stacked = color && dims?.length === 3 && [2, 3, 4].includes(dims[2])
   check(
     dtype && order && dims && (dims.length === 1 || dims.length === 2 || stacked),
-    '仅支持一维或二维数值 NPY',
+    color ? '需要数值矩阵或 H × W × 2/3/4 数组' : '仅支持一维或二维数值 NPY',
   )
   const height = dims.length === 1 ? 1 : dims[0],
     width = stacked ? dims[1] : dims.at(-1)!,
@@ -90,10 +90,12 @@ export function npy(data: ArrayBuffer, color = false): Raster {
       return sign * (exponent === 0 ? frac * 2 ** -24 : (1 + frac / 1024) * 2 ** (exponent - 15))
     })
   } else values = numeric(data, offset, count, type === 'b1' ? 'u1' : type, le)
-  if (order === 'True' && height > 1) {
+  if (order === 'True' && (height > 1 || channels > 1)) {
     const copy = values.slice()
-    for (let y = 0; y < height; y++)
-      for (let x = 0; x < width; x++) copy[y * width + x] = values[x * height + y]
+    for (let c = 0; c < channels; c++)
+      for (let y = 0; y < height; y++)
+        for (let x = 0; x < width; x++)
+          copy[(y * width + x) * channels + c] = values[(c * width + x) * height + y]
     values = copy
   }
   return {

@@ -563,7 +563,11 @@ export class Scene {
     const p = this.cursor
     if (this.ws.grid?.joint && p?.valid && p.value !== undefined && this.project) {
       const q = camera.projectPoint(
-        this.project(p.x ?? p.col * this.ws.settings.step, p.line * this.ws.settings.pitch, p.value),
+        this.project(
+          p.x ?? p.col * this.ws.settings.step,
+          p.y ?? p.line * this.ws.settings.pitch,
+          p.value,
+        ),
         pose,
       )
       ctx.beginPath()

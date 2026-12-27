@@ -74,6 +74,7 @@ export async function transect(engine: Engine, job: TransectJob, progress?: Prog
     valid = new Uint8Array(n)
   const sourceX =
     channel === 'height' && (ds.paired || ds.axis) ? new Float64Array(n).fill(NaN) : undefined
+  const y = channel === 'height' && ds.coordinates ? new Float64Array(n).fill(NaN) : undefined
   const path = { a, b, sourceX }
   const tick = pace(progress)
   const pixel: Section = {
@@ -101,9 +102,10 @@ export async function transect(engine: Engine, job: TransectJob, progress?: Prog
     values[i] = pixel.values[0]
     valid[i] = pixel.valid[0]
     if (sourceX) sourceX[i] = pixel.x![0]
+    if (y && r.worldY) y[i] = r.worldY[loc.row * ds.cols + p.col]
   }
   await tick(1, true)
-  return { line: a.line, path, channel, x, values, valid }
+  return { line: a.line, path, channel, x, values, valid, ...(y && { y }) }
 }
 
 export function pathCsv(s: Section, ds: Dataset, lag: number, cal: Scale) {
@@ -114,7 +116,8 @@ export function pathCsv(s: Section, ds: Dataset, lag: number, cal: Scale) {
   const rows = [
     'sample,frame,row,column,scan_line,projected_px,projected_mm,x,' +
       name +
-      ',valid,column_mm,line_mm,z_mm',
+      ',valid,column_mm,line_mm,z_mm' +
+      (s.y ? ',y' : ''),
   ]
   for (let k = 0; k < s.values.length; k++) {
     const p = location(s, k),
@@ -137,6 +140,7 @@ export function pathCsv(s: Section, ds: Dataset, lag: number, cal: Scale) {
         cal.column,
         cal.pitch,
         cal.z,
+        ...(s.y ? [number(s.y[k])] : []),
       ].join(','),
     )
   }

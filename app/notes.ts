@@ -84,7 +84,7 @@ export function validateOrigin(source: Origin): Origin {
     invalid,
   )
   check(
-    (mode === undefined || ['auto', 'matrix', 'xyz', 'xz'].includes(mode)) &&
+    (mode === undefined || ['auto', 'matrix', 'xyz', 'xz', 'map', 'map0'].includes(mode)) &&
       (interpret === undefined || interpret === 'image' || interpret === 'height'),
     invalid,
   )

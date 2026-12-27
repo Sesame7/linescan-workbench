@@ -12,7 +12,7 @@ import {
   type Points,
   type Raster,
 } from './model.ts'
-import { channelAt, validAt, rejectionAt } from './raster.ts'
+import { axisX, channelAt, validAt, rejectionAt } from './raster.ts'
 import type { Engine } from './data.ts'
 import { relief } from './pixels.ts'
 import { filterTrace } from './scan-vertices.ts'
@@ -193,14 +193,14 @@ export async function makeCloud(
           if (!found) continue
         }
         const v = channelAt(r, k)
-        const u = x ? channelAt(x, k) : r.axis ? r.axis[j] : j * settings.step
+        const u = x ? channelAt(x, k) : (axisX(r, k, j) ?? j * settings.step)
         if (!Number.isFinite(u)) continue
         if (grid) {
           check(n < size, '网格超过 200 万顶点，请缩小选区')
           grid[(line - top) * (right - left) + j - left] = n + 1
         }
         xyz[n * 3] = u
-        xyz[n * 3 + 1] = line * settings.pitch
+        xyz[n * 3 + 1] = r.worldY?.[k] ?? line * settings.pitch
         xyz[n * 3 + 2] = v
         origin[n * 2] = j
         origin[n * 2 + 1] = line

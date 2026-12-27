@@ -20,8 +20,10 @@ export function gridAxes(s: Scale): Axes {
     : { x: 1, y: 1, z: 1, unit: 'px' }
 }
 /** Input X is the measured X when available, otherwise the column. Y is always the
- * logical scan line for raster sources, even when rendering a sampled cloud. */
+ * the logical scan line, except in an organized XYZ map with per-pixel Y. */
 export function spatialAxes(ds: Dataset, opt: Options, s: Scale): Axes {
+  if (ds.coordinates)
+    return s.x && s.z ? { x: s.x, y: s.x, z: s.z, unit: 'mm' } : { x: 1, y: 1, z: 1, unit: '原始单位' }
   if (ds.kind === 'points') {
     const value = s.xyz ?? 1
     return { x: value, y: value, z: value, unit: s.xyz ? 'mm' : '原始单位' }
@@ -36,7 +38,7 @@ export function spatialAxes(ds: Dataset, opt: Options, s: Scale): Axes {
 /** makeCloud already applied the display pitches. Convert exactly once to measurement units. */
 export function cloudAxes(ds: Dataset, opt: Options, s: Scale): Axes {
   const axes = spatialAxes(ds, opt, s)
-  if (ds.kind === 'points') return axes
+  if (ds.kind === 'points' || ds.coordinates) return axes
   return { ...axes, x: ds.paired || ds.axis ? axes.x : axes.x / opt.step, y: axes.y / opt.pitch }
 }
 

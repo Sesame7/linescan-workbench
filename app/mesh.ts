@@ -31,16 +31,19 @@ type Grid = {
   h: number
   gap: number
   tick: Pace
+  xy: boolean
+  maxY?: number
 }
 /** The only skipped columns are a verified LR head's interleaved no-returns.
  * A rejected height inside the user's range mask is a hard boundary. */
 function thresholds(
-  { points: { xyz, origin, sampled }, grid, w, gap }: Grid,
+  { points: { xyz, origin, sampled }, grid, w, gap, xy }: Grid,
   box: Bounds,
   manual: number | null,
 ) {
   const stride = Math.max(1, Math.floor(sampled / 40000))
   const dx: number[] = [],
+    dy: number[] = [],
     dz: number[] = []
   let peak = 0
   // Include the first contiguous block to avoid aliasing very narrow scans.
@@ -50,12 +53,17 @@ function thresholds(
     const k = y * w + x
     const z = xyz[i * 3 + 2]
     peak = Math.max(peak, Math.abs(z))
-    if (y && grid[k - w] > 0) dz.push(Math.abs(z - xyz[(grid[k - w] - 1) * 3 + 2]))
+    if (y && grid[k - w] > 0) {
+      const above = (grid[k - w] - 1) * 3
+      dz.push(Math.abs(z - xyz[above + 2]))
+      if (xy) dy.push(Math.hypot(xyz[3 * i] - xyz[above], xyz[3 * i + 1] - xyz[above + 1]))
+    }
     for (let d = 1; d <= gap && d <= x; d++) {
       const left = grid[k - d]
       if (left < 0) break
       if (!left) continue
-      const span = Math.abs(xyz[i * 3] - xyz[(left - 1) * 3])
+      const delta = xyz[i * 3] - xyz[(left - 1) * 3]
+      const span = xy ? Math.hypot(delta, xyz[i * 3 + 1] - xyz[(left - 1) * 3 + 1]) : Math.abs(delta)
       if (span > 0) dx.push(span)
       dz.push(Math.abs(z - xyz[(left - 1) * 3 + 2]))
       break
@@ -73,7 +81,9 @@ function thresholds(
       Number.EPSILON * Math.max(1, peak) * 128,
     )
   check(Number.isFinite(maxX) && Number.isFinite(usedJump), '坐标跨度过大，无法建立网格')
-  return { maxX, usedJump }
+  const maxY = xy ? 3 * (dy.sort((a, b) => a - b)[dy.length >> 1] ?? 0) : undefined
+  check(maxY === undefined || Number.isFinite(maxY), '坐标跨度过大，无法建立网格')
+  return { maxX, usedJump, maxY }
 }
 
 /** Hole filling uses only eight measured neighbours and a known X. Never
@@ -88,7 +98,7 @@ async function fillHoles(
   maxX: number,
 ) {
   const ds = engine.active
-  check(!ds.paired, '逐点 X 数据不插补缺失坐标')
+  check(!ds.paired && !ds.coordinates, '逐点 X 数据不插补缺失坐标')
   const { w, h, grid, points: p, tick } = s
   // makeCloud reserved exactly the native cell budget, including invalid cells.
   const xyz = new Float64Array(p.xyz.buffer),
@@ -205,7 +215,14 @@ async function smooth(
           if (q <= 0 || codes[q - 1] === 2) continue
           const value = raw[q - 1],
             dz = value - z
-          if (Math.abs(dz) > jump || Math.abs(xyz[3 * (q - 1)] - u) > maxX) continue
+          const dx = xyz[3 * (q - 1)] - u
+          if (Math.abs(dz) > jump) continue
+          if (s.maxY === undefined) {
+            if (Math.abs(dx) > maxX) continue
+          } else {
+            const limit = v === y ? maxX : sign ? Math.hypot(maxX, s.maxY) : s.maxY
+            if (Math.hypot(dx, xyz[3 * (q - 1) + 1] - xyz[3 * id + 1]) > limit) continue
+          }
           buf[count++] = value
           if (method === 'bilateral') {
             const factor = (sign ? 1 : 2) * (y === v ? 2 : 1) * Math.exp(-4.5 * (dz / jump) ** 2)
@@ -242,10 +259,15 @@ async function triangulate(
   const out = new Uint32Array(Math.min((w - 1) * (h - 1), p.sampled) * 6)
   let n = 0
   const raw = (i: number) => (changes && changes.codes[i] !== 2 ? changes.raw[i] : xyz[3 * i + 2])
-  const ok = (a: number, b: number) =>
+  const ok = (a: number, b: number, limit = maxX) =>
     Math.abs(raw(a) - raw(b)) <= jump &&
     Math.abs(xyz[a * 3 + 2] - xyz[b * 3 + 2]) <= jump &&
-    Math.abs(xyz[a * 3] - xyz[b * 3]) <= maxX
+    (s.xy
+      ? Math.hypot(xyz[3 * a] - xyz[3 * b], xyz[3 * a + 1] - xyz[3 * b + 1]) <= limit
+      : Math.abs(xyz[a * 3] - xyz[b * 3]) <= maxX)
+  const turn = (a: number, b: number, c: number) =>
+    (xyz[b * 3] - xyz[a * 3]) * (xyz[c * 3 + 1] - xyz[a * 3 + 1]) -
+    (xyz[b * 3 + 1] - xyz[a * 3 + 1]) * (xyz[c * 3] - xyz[a * 3])
   function triangle(a: number, b: number, c: number, flip: boolean) {
     out[n++] = a
     out[n++] = flip ? c : b
@@ -269,9 +291,13 @@ async function triangulate(
         b = top - 1,
         c = grid[y * w + start] - 1,
         d = bottom - 1
-      const u = xyz[3 * b] - xyz[3 * a],
-        v = xyz[3 * d] - xyz[3 * c]
-      if (u * v <= 0 || !ok(a, b) || !ok(c, d) || !ok(a, c) || !ok(b, d)) continue
+      if (!ok(a, b) || !ok(c, d) || !ok(a, c, s.maxY) || !ok(b, d, s.maxY)) continue
+      // A rotated grid need not have increasing X. Require a consistent
+      // projected winding at all corners before joining an XYZ quad.
+      const u = s.xy ? turn(a, b, c) : xyz[3 * b] - xyz[3 * a]
+      if (s.xy) {
+        if (!(u * turn(a, b, d) > 0 && u * turn(a, d, c) > 0 && u * turn(b, d, c) > 0)) continue
+      } else if (u * (xyz[3 * d] - xyz[3 * c]) <= 0) continue
       const ad = Math.abs(raw(a) - raw(d)),
         bc = Math.abs(raw(b) - raw(c))
       if (Math.min(ad, bc) > jump * Math.SQRT2) continue
@@ -319,8 +345,9 @@ export async function makeMesh(
   )
   await tick(0.4, true)
   const gap = ds.paired && (ds.presets || ds.cut?.flippedX) ? 3 : 1
-  const s = { grid, points: p, w, h, tick, gap }
-  const { usedJump, maxX } = thresholds(s, box, jump)
+  const s: Grid = { grid, points: p, w, h, tick, gap, xy: !!ds.coordinates }
+  const { usedJump, maxX, maxY } = thresholds(s, box, jump)
+  s.maxY = maxY
   let edits: Triangles['edits']
   if (fill || method !== 'off') {
     const limit = fill ? Math.min(grid.length, meshCapacity) : p.sampled
@@ -333,7 +360,11 @@ export async function makeMesh(
     if (!edits.filled && !edits.smoothed) edits = undefined
   }
   const faces = await triangulate(s, usedJump, maxX, edits)
-  p.mesh = { faces, edits, recipe: { ...recipe, usedJump, maxX, gap } }
+  p.mesh = {
+    faces,
+    edits,
+    recipe: { ...recipe, usedJump, maxX, gap, ...(maxY !== undefined && { maxY }) },
+  }
   p.light = meshLight(p.xyz, faces)
   await tick(1, true)
   return p

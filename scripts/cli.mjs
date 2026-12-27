@@ -34,7 +34,7 @@ const usage = `LineScan Workbench ${version}
   --group N       One-based group number, repeatable
   --frames        Check each frame of a single selected group
   --sample NAME   strip, reference or gauge
-  --mode MODE     auto, matrix, xz or xyz (text data)
+  --mode MODE     auto, matrix, xz, xyz, map (HxWx3 XYZ) or map0 (zero triples missing)
   --interpret AS  image or height (single channel)
   --full          Include uncropped frames
   --history FILE  Compare with an earlier run.json
@@ -134,7 +134,7 @@ export async function cli({ signatures, alignment, ranges }, args = process.argv
       q.list || ((q.flat || q.plan || q.train) && q.out),
       '请选择方案与新输出目录，使用 --help 查看用法',
     )
-    check(!q.mode || ['auto', 'matrix', 'xz', 'xyz'].includes(q.mode), '无效的表格格式')
+    check(!q.mode || ['auto', 'matrix', 'xz', 'xyz', 'map', 'map0'].includes(q.mode), '无效的数据布局')
     check(!q.interpret || ['image', 'height'].includes(q.interpret), '无效的通道')
     check(
       q.sample ? ['strip', 'reference', 'gauge'].includes(q.sample) && !paths.length : paths.length,

@@ -69,11 +69,15 @@ export async function cutEntry(name: string, path: string, files: Source[]): Pro
     throw new Error(issue)
   }
   const flat = data?.schema === 'linescan-workbench/cut-2'
+  const mapped = data?.schema === 'linescan-workbench/cut-6'
   const resampled = data?.schema === 'linescan-workbench/cut-5'
   const planes = data?.schema === 'linescan-workbench/cut-4'
   const laser = planes || data?.schema === 'linescan-workbench/cut-3'
   check(planes || meta.size <= 65536, issue)
-  check((resampled || laser || flat || data?.schema === 'linescan-workbench/cut-1') && data.box, issue)
+  check(
+    (mapped || resampled || laser || flat || data?.schema === 'linescan-workbench/cut-1') && data.box,
+    issue,
+  )
   check(resampled === (data.motion !== undefined), issue)
   check(data.clockUs === undefined || data.clockUs === true, issue)
   const microseconds = data.clockUs === true
@@ -109,6 +113,24 @@ export async function cutEntry(name: string, path: string, files: Source[]): Pro
     height = member('height'),
     x = member('x')
   const axis = member('x_axis')
+  check(
+    mapped
+      ? (data.coordinates === 'map' || data.coordinates === 'map0') &&
+          x &&
+          member('y') &&
+          height &&
+          !axis
+      : data.coordinates === undefined && !member('y'),
+    issue,
+  )
+  const coordinates: Dataset['coordinates'] = data.coordinates
+  async function coordinate(name: string) {
+    const f = member(name)
+    check(f && f.size <= w * h * 8 + 512, issue)
+    const r = npy(await f.read())
+    check(r.width === w && r.height === h && r.data instanceof Float64Array, issue)
+    return r.data
+  }
   if (laser)
     check(
       height &&
@@ -309,7 +331,25 @@ export async function cutEntry(name: string, path: string, files: Source[]): Pro
         if (m.data.some(b => !!(b & rejection.absent)))
           r.absent = Uint8Array.from(m.data, b => b & rejection.absent)
         if (ch === 'height') {
-          if (axis) {
+          if (mapped) {
+            r.axis = await coordinate('x')
+            r.worldY = await coordinate('y')
+            r.coordinates = coordinates
+            r.ordinate = 'z'
+            r.format = 'NPZ · XYZ'
+            for (let i = 0; i < r.data.length; i++) {
+              const x = r.axis[i],
+                y = r.worldY[i],
+                z = r.data[i]
+              if (
+                !Number.isFinite(x) ||
+                !Number.isFinite(y) ||
+                !Number.isFinite(z) ||
+                (coordinates === 'map0' && x === 0 && y === 0 && z === 0)
+              )
+                r.mask[i] = 0
+            }
+          } else if (axis) {
             check(axis.size <= w * 8 + 512, issue)
             const a = npy(await axis.read()).data
             check(a instanceof Float64Array && a.length === w, issue)
@@ -335,7 +375,7 @@ export async function cutEntry(name: string, path: string, files: Source[]): Pro
   }
   assign('image', 0, image)
   assign('height', 1, height)
-  assign('x', 2, x)
+  if (!mapped) assign('x', 2, x)
   return {
     cut,
     motion,

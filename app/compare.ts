@@ -256,7 +256,10 @@ export async function compare(
     '基准组的通道、列数或数据类型不符',
   )
   if (channel === 'height')
-    check(ds.axis === current.axis && ds.paired === current.paired, '基准组高度坐标不符')
+    check(
+      ds.axis === current.axis && ds.paired === current.paired && ds.coordinates === current.coordinates,
+      '基准组高度坐标不符',
+    )
   const refSettings = {
     ...ds.defaults,
     offset: ds.presets ? ds.defaults.offset : settings.offset,

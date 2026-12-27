@@ -9,6 +9,7 @@ export function layout(ds: Dataset) {
     rgb: !!image?.rgb,
     paired: ds.paired,
     axis: ds.axis,
+    ...(ds.coordinates && { coordinates: ds.coordinates }),
     points: ds.kind === 'points' ? ds.format : null,
     ordinate: ds.ordinate ?? null,
     preset: ds.reference ? 'reference' : ds.gauge ? 'gauge' : ds.strip ? 'strip' : ds.presets,
@@ -25,6 +26,7 @@ export function compatible(a: ReturnType<typeof layout>, ds: Dataset, name = 'æ–
   check(
     a.paired === b.paired &&
       a.axis === b.axis &&
+      a.coordinates === b.coordinates &&
       a.ordinate === b.ordinate &&
       a.rgb === b.rgb &&
       a.image === b.image &&

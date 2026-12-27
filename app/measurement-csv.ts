@@ -37,7 +37,7 @@ export function measurementCSV(
       ? view.result.datum
         ? 'UVH'
         : 'XYZ'
-      : source.origin
+      : source.origin && !ds.coordinates
         ? ds.paired || ds.axis
           ? 'x_line_z'
           : 'column_line_z'

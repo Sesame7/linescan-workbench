@@ -113,7 +113,10 @@ function same(a: Raster, b: Raster, row = 0, other = 0, n = a.width * a.height) 
     !!a.mask === !!b.mask &&
     (!a.mask || equalRange(a.mask, ai, b.mask!, bi, n)) &&
     !!a.axis === !!b.axis &&
-    (!a.axis || equalRange(a.axis, 0, b.axis!, 0, a.width))
+    !!a.worldY === !!b.worldY &&
+    (!a.worldY || equalRange(a.worldY, ai, b.worldY!, bi, n)) &&
+    (!a.axis ||
+      (a.worldY ? equalRange(a.axis, ai, b.axis!, bi, n) : equalRange(a.axis, 0, b.axis!, 0, a.width)))
   )
 }
 // Cheap candidate lookup only. Every match is verified against all decoded samples.
@@ -125,7 +128,7 @@ function candidate(r: Raster) {
 }
 type Candidates = Map<string, number | Map<string, number[]>>
 function fingerprint(r: Raster, x?: Raster) {
-  return [r.data, r.mask, r.axis, x?.data, x?.mask, x?.axis]
+  return [r.data, r.mask, r.axis, r.worldY, x?.data, x?.mask, x?.axis]
     .map(a => (a ? crc32(new Uint8Array(a.buffer, a.byteOffset, a.byteLength)) : ''))
     .join('/')
 }

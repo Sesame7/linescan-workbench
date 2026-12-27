@@ -51,6 +51,7 @@ export async function extract(engine: Engine, job: ExtractJob, progress?: Progre
   const cfg = checkedSettings(settings, ds)
   const source = sourceMap(ds, sampling ? { ...box, top: 0, bottom: h } : box, cfg.offset)
   const motion = sampling ?? (ds.cut?.motion && cropMotion(ds.cut.motion, box, source.box.top))
+  check(!ds.coordinates || (!motion && !job.flat), 'XYZ 坐标图已包含逐点坐标')
   if (motion) {
     scale.pitch = motion.pitch
     if (sampling && scale.z) {
@@ -64,7 +65,7 @@ export async function extract(engine: Engine, job: ExtractJob, progress?: Progre
     ? { target: profile.target, saturation: profile.file.saturation }
     : ds.cut?.flat
   const estimate = (channels: number) =>
-    n * ((image ? channels * 8 + 1 : 0) + (height ? 9 : 0) + (measured ? 8 : 0)) +
+    n * ((image ? channels * 8 + 1 : 0) + (height ? 9 : 0) + (ds.coordinates ? 16 : measured ? 8 : 0)) +
     (8 * h + w) * 8 +
     (corrected ? n * 9 + w * 16 : 0) +
     (motion ? h * 24 : 0) +
@@ -72,7 +73,8 @@ export async function extract(engine: Engine, job: ExtractJob, progress?: Progre
     65536
   check(estimate(image?.rgb ? 3 : 1) <= cutLimit, tooLarge)
   const z = height ? floats(n) : undefined,
-    u = ds.paired ? floats(n) : undefined
+    u = ds.paired || ds.coordinates ? floats(n) : undefined,
+    y = ds.coordinates ? floats(n) : undefined
   let axis: Float64Array | undefined
   const flags = height ? new Uint8Array(n).fill(rejection.absent) : undefined
   const visible = image ? new Uint8Array(n).fill(rejection.absent) : undefined
@@ -176,7 +178,11 @@ export async function extract(engine: Engine, job: ExtractJob, progress?: Progre
       const start = r.row * ds.cols + left
       if (u && x) u.set(x.data.subarray(start, start + w), dest)
       if (depth) {
-        if (ds.axis && !ds.paired && depth.axis && !axis) axis = depth.axis.slice(left, right)
+        if (y && u) {
+          check(depth.axis && depth.worldY, '缺少逐点坐标')
+          u.set(depth.axis.subarray(start, start + w), dest)
+          y.set(depth.worldY.subarray(start, start + w), dest)
+        } else if (ds.axis && !ds.paired && depth.axis && !axis) axis = depth.axis.slice(left, right)
         z.set(depth.data.subarray(start, start + w), dest)
         for (let j = 0; j < w; j++) flags[dest + j] = rejectionAt(depth, x, start + j, settings, ds)
         for (const key of clocks) {
@@ -188,15 +194,18 @@ export async function extract(engine: Engine, job: ExtractJob, progress?: Progre
     if ((i & 15) === 15 || w > 32768) await tick(((i + 1) * 0.55) / h)
   }
   const meta = {
-    schema: motion
-      ? 'linescan-workbench/cut-5'
-      : table
-        ? 'linescan-workbench/cut-4'
-        : laser
-          ? 'linescan-workbench/cut-3'
-          : corrected
-            ? 'linescan-workbench/cut-2'
-            : 'linescan-workbench/cut-1',
+    coordinates: ds.coordinates,
+    schema: ds.coordinates
+      ? 'linescan-workbench/cut-6'
+      : motion
+        ? 'linescan-workbench/cut-5'
+        : table
+          ? 'linescan-workbench/cut-4'
+          : laser
+            ? 'linescan-workbench/cut-3'
+            : corrected
+              ? 'linescan-workbench/cut-2'
+              : 'linescan-workbench/cut-1',
     motion: motion && motionSettings(motion),
     laser: table ? { ...laser, axis: table } : laser,
     flat: corrected,
@@ -233,7 +242,8 @@ export async function extract(engine: Engine, job: ExtractJob, progress?: Progre
   }
   save('height_flags', flags, [h, w])
   save('x', u, [h, w])
-  if (ds.axis && !ds.paired) save('x_axis', axis ?? floats(w))
+  save('y', y, [h, w])
+  if (ds.axis && !ds.paired && !ds.coordinates) save('x_axis', axis ?? floats(w))
   if (!motion) for (const key of clocks) save(key, sensor[key])
   save(
     'column',

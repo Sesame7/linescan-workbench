@@ -10,6 +10,9 @@ export function channelAt(data: Raster, at: number) {
   if (data.channels % 2 === 0 && !data.data[pos + data.channels - 1]) return NaN
   return data.data[pos]
 }
+export function axisX(r: Raster, k: number, col: number) {
+  return r.axis?.[r.worldY ? k : col]
+}
 export function rejectionAt(r: Raster, x: Raster | undefined, k: number, options: Options, ds: Dataset) {
   const v = channelAt(r, k)
   if (r.absent?.[k]) return rejection.absent
@@ -26,7 +29,12 @@ export function rejectionAt(r: Raster, x: Raster | undefined, k: number, options
       (ds.presets && (c === -1 || c === -1e6))
     )
       flags |= rejection.x
-  } else if (ds.paired || (ds.axis && !r.axis) || (r.axis && !Number.isFinite(r.axis[k % r.width])))
+  } else if (
+    ds.paired ||
+    (ds.axis && !r.axis) ||
+    (r.axis && !Number.isFinite(axisX(r, k, k % r.width))) ||
+    (r.worldY && !Number.isFinite(r.worldY[k]))
+  )
     flags |= rejection.x
   return flags
 }
@@ -63,6 +71,6 @@ export function readSection(
       (channel === 'image' || validAt(r, x, k, settings, ds))
         ? 1
         : 0
-    if (axis) axis[i] = x ? channelAt(x, k) : (r.axis?.[col] ?? NaN)
+    if (axis) axis[i] = x ? channelAt(x, k) : (axisX(r, k, col) ?? NaN)
   }
 }

@@ -12,7 +12,7 @@ async function signature(source: Raster | Points) {
   const values: (Samples | undefined)[] =
     source.kind === 'points'
       ? [source.xyz, source.rgb, source.mesh?.faces, source.mesh?.edits?.codes, source.mesh?.edits?.raw]
-      : [source.data, source.axis, source.mask, source.absent]
+      : [source.data, source.axis, source.mask, source.absent, ...(source.worldY ? [source.worldY] : [])]
   const chunks: unknown[] = [source.kind, source.format]
   if (source.kind === 'points' && source.trace) {
     chunks.push(source.trace.basis)
@@ -51,6 +51,7 @@ function layoutFields(ds: Engine['active']) {
     ds.pointOffset,
     ds.paired,
     ds.axis,
+    ...(ds.coordinates ? [ds.coordinates] : []),
     ds.presets,
   ]
 }

@@ -312,7 +312,7 @@ export class Workspace {
           ? this.scene?.presentation?.result.axes.unit === '相对单位'
             ? '未完整标定 · 相对单位'
             : ''
-          : this.mode === 'cloud' && this.grid && !proportional
+          : this.mode === 'cloud' && this.grid && !proportional && !this.ds.coordinates
             ? calibrated
               ? '显示比例与标定不一致'
               : this.settings.pitch === this.ds.defaults.pitch

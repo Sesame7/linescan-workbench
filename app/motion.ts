@@ -31,6 +31,7 @@ function checkStep(pitch: number, tolerance: number) {
 }
 export function checkedSampling(ds: Dataset | undefined, q: Sampling): Sampling {
   check(ds && !ds.cut && q, '请在原始扫描上按编码器取样')
+  check(!ds.coordinates, 'XYZ 坐标图已包含逐点 Y 坐标')
   const box = q.box === undefined ? undefined : checkedBox(ds, q.box)
   if (box) check(box.bottom - box.top >= 2, '取样范围至少需要两行')
   if (q.kind === 'ply') {

@@ -334,6 +334,7 @@ export class GridView {
             )
           : undefined,
         p.x != null ? pair('X', fmt(p.x, 4), p.valid) : undefined,
+        p.y != null ? pair('Y', fmt(p.y, 4), p.valid) : undefined,
         p.other
           ? pair(
               ds.other!.toUpperCase() + ' 帧/行/列',

@@ -1,5 +1,6 @@
 import { sha256 } from './digest.ts'
-import { channelAt, validAt, readSection, whiteOf } from './raster.ts'
+import { channelAt, validAt, readSection, whiteOf, axisX } from './raster.ts'
+import { interpretMap, canMap, mapMode } from './coordinate-map.ts'
 import {
   LRU,
   passAlias,
@@ -71,6 +72,7 @@ async function decode(file: RecordFile, mode: TextMode, raw?: Layout): Promise<D
 function rasterBytes(r: Raster) {
   const parts = [
     r.axis,
+    r.worldY,
     r.mask,
     r.absent,
     r.flat?.raw,
@@ -208,7 +210,8 @@ export class Engine {
     // Rendering and a long-running check may need the same frame at once.
     // Unsuccessful reads are retryable. A late result from another source
     // must never replace the currently active cached frame.
-    const task = decode(file, this.mode, this.raw)
+    const mode = this.mode
+    const task = decode(file, mode, this.raw).then(value => interpretMap(value, file.path, mode))
     this.loading.set(key, task)
     try {
       const value = await task
@@ -425,7 +428,10 @@ export class Engine {
         this.warp = undefined
       }
     }
-    if (!firstHeight && (!firstImage || (!asScalar && !entry.explicit && parsed.mode === 'height'))) {
+    if (
+      !firstHeight &&
+      (!firstImage || parsed.coordinates || (!asScalar && !entry.explicit && parsed.mode === 'height'))
+    ) {
       for (const s of slots) {
         s.height = s.image ?? s.x
         delete s.image
@@ -442,7 +448,8 @@ export class Engine {
     }
     this.slots = new Map(slots.map(s => [s.number, s]))
     if (hasImage) base.image = scaleFor(parsed, 'image', !!presets, null)
-    let axis = false
+    let axis = false,
+      coordinates: Dataset['coordinates']
     if (hasHeight) {
       const height = firstHeight && firstHeight !== primary ? startup.get(firstHeight.key)! : parsed
       check(height.kind === 'raster' && height.channels === 1, '高度通道需要单通道数值图')
@@ -457,6 +464,8 @@ export class Engine {
       if (this.reference) Object.assign(base.height, { low: 0, high: 110, min: 0, max: 110 })
       if (this.strip) Object.assign(base.height, { low: 15, high: 92, min: 15, max: 92 })
       axis = !!height.axis
+      coordinates = height.coordinates
+      check(!coordinates || !paired, 'XYZ 坐标图不能与独立 X 通道混用')
       if (paired) {
         const x = await firstUsable('x')
         if (x) {
@@ -471,6 +480,7 @@ export class Engine {
         }
       }
     }
+    check(!mapMode(mode) || coordinates, 'XYZ 坐标图需要三通道浮点 TIFF 或 NPY')
     const gaps = last - first + 1 - slots.filter(s => s.number <= last).length
     const absent = slots.filter(s => s.number <= last && hasImage && !s.image).length
     const lost = slots.filter(s => s.number <= last && hasHeight && !s.height).length
@@ -498,6 +508,7 @@ export class Engine {
     const canReinterpret =
       !recording &&
       !entry.cut &&
+      !coordinates &&
       parsed.channels === 1 &&
       !presets &&
       !entry.info.rawBytes &&
@@ -534,6 +545,8 @@ export class Engine {
             }
           : undefined,
       canReinterpret,
+      coordinates,
+      canMap: !entry.cut && (coordinates !== undefined || (canMap(parsed) && !hasHeight)),
       ordinate: parsed.ordinate,
       record: parsed.record,
       name: isLR && passAlias(common.name) ? presets.toUpperCase() : common.name,
@@ -550,6 +563,8 @@ export class Engine {
       '第 ' + frame + ' 帧尺寸与首帧不一致',
     )
     if (channel !== 'image') check(raster.channels === 1, '第 ' + frame + ' 帧缺少单通道数值')
+    if (channel === 'height')
+      check(raster.coordinates === ds.coordinates, '第 ' + frame + ' 帧的 XYZ 布局与首帧不一致')
     return raster
   }
   match(frame: number, row: number, col: number) {
@@ -637,7 +652,8 @@ export class Engine {
       image: a ? rawPixel(a, row * ds.cols + col) : undefined,
       rawImage: a?.flat?.raw[row * ds.cols + col],
       value: r ? channelAt(r, k) : undefined,
-      x: x ? channelAt(x, k) : r?.axis?.[col],
+      x: x ? channelAt(x, k) : r && axisX(r, k, col),
+      y: r?.worldY?.[k],
       valid: r ? validAt(r, x, k, options, ds) : false,
     }
   }
@@ -654,6 +670,7 @@ export class Engine {
       values: new Float64Array(ds.cols),
       valid: new Uint8Array(ds.cols),
       x: x || r.axis ? new Float64Array(ds.cols) : undefined,
+      ...(r.worldY && { y: r.worldY.slice(row * ds.cols, (row + 1) * ds.cols) }),
     }
     readSection(ds, settings, r, x, row, 0, section)
     if (r.transect) {

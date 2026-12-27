@@ -5,6 +5,10 @@ import { along, sampleCount, pathScale, type SavedPath } from './transect.ts'
 import { checkedScale, type Scale } from './scale.ts'
 
 export function arrayAsTable(r: Raster, mode: TextMode): Decoded {
+  if (r.channels !== 1) {
+    check(mode !== 'xyz' && mode !== 'xz', '多通道数组请使用图像或 XYZ 坐标图布局')
+    return r
+  }
   const { width, height, data } = r
   if (mode === 'xz') {
     check(width === 2, 'XZ 数组需为 N × 2')
@@ -137,7 +141,7 @@ function profileTable(lines: string[], at: number) {
     acquisition: counter || clock || encoder ? { counter, clock, encoder } : undefined,
   }
 }
-function savedPath(lines: string[], sep: string, ordinate: Raster['ordinate']): Raster {
+function savedPath(lines: string[], sep: string, ordinate: Raster['ordinate'], hasY: boolean): Raster {
   const n = lines.length
   shape(n, 1)
   const why = '剖线坐标或标定不一致'
@@ -156,12 +160,14 @@ function savedPath(lines: string[], sep: string, ordinate: Raster['ordinate']): 
     mask = new Uint8Array(n),
     axis = new Float64Array(n),
     sourceX = new Float64Array(n)
+  const worldY = hasY ? new Float64Array(n) : undefined
   const path: SavedPath = { a, b, frame: new Float64Array(n), row: new Float64Array(n), scale: {} }
   const length = Math.hypot(b.col - a.col, b.line - a.line)
   let first = '',
     factor: number | undefined
   for (let i = 0; i < n; i++) {
     const r = fields(lines[i], sep)
+    if (worldY) worldY[i] = num(r.pop())
     const point = along(path, i, n)
     check(r.length === 13 && num(r[0]) === i && num(r[3]) === point.col && num(r[4]) === point.line, why)
     const tail = r.slice(-3).join(',')
@@ -193,16 +199,25 @@ function savedPath(lines: string[], sep: string, ordinate: Raster['ordinate']): 
     mask[i] = flag
   }
   if (sourceX.some(Number.isFinite)) path.sourceX = sourceX
-  return { ...mono(v, n, 1, '剖线 CSV'), mask, axis, ordinate, transect: path }
+  return {
+    ...mono(v, n, 1, '剖线 CSV'),
+    mask,
+    axis,
+    ordinate,
+    transect: path,
+    ...(worldY && { worldY }),
+  }
 }
 /** Recognize our exact analysis schemas. Numeric values excluded by the filter remain inspectable. */
 function exportedCurve(lines: string[], sep: string, header: string[]): Raster | undefined {
   const names = header.join(',')
   const path = names.match(
-    /^sample,frame,row,column,scan_line,projected_px,projected_mm,x,(gray|range|z),valid,column_mm,line_mm,z_mm$/,
+    /^sample,frame,row,column,scan_line,projected_px,projected_mm,x,(gray|range|z),valid,column_mm,line_mm,z_mm(,y)?$/,
   )
-  if (path) return savedPath(lines, sep, path[1] as Raster['ordinate'])
-  const section = names.match(/^frame,row,column,(?:x,)?(gray|range|z|coverage|mean),valid,scan_line$/)
+  if (path) return savedPath(lines, sep, path[1] as Raster['ordinate'], !!path[2])
+  const section = names.match(
+    /^frame,row,column,(?:x,(?:y,)?)?(gray|range|z|coverage|mean),valid,scan_line$/,
+  )
   const region = names.startsWith(
     'position,frame,row,column,value,valid_count,peak,first_column,last_column,first_scan_line,last_scan_line',
   )
@@ -215,6 +230,7 @@ function exportedCurve(lines: string[], sep: string, header: string[]): Raster |
   const values = new Float64Array(lines.length),
     mask = new Uint8Array(lines.length)
   const axis = x < 0 ? undefined : new Float64Array(lines.length)
+  const worldY = section && header.includes('y') ? new Float64Array(lines.length) : undefined
   let record: Raster['record']
   for (let i = 0; i < lines.length; i++) {
     const row = fields(lines[i], sep)
@@ -232,11 +248,13 @@ function exportedCurve(lines: string[], sep: string, header: string[]): Raster |
     } else check(num(row[0]) === i, '选区曲线位置不连续')
     values[i] = num(row[y])
     if (axis) axis[i] = num(row[x])
+    if (worldY) worldY[i] = num(row[x + 1])
     mask[i] = (!section && ordinate === 'coverage') || num(row[flag]) > 0 ? 1 : 0
   }
   return {
     ...mono(values, values.length, 1, section ? '剖面 CSV' : '选区 CSV'),
     mask,
+    ...(worldY && { worldY }),
     axis,
     ordinate,
     record,

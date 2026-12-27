@@ -25,6 +25,7 @@ export function calibrate(
   const { paired } = ws.ds,
     scale = ws.ruler.scaleValues
   const fixed = intrinsicScale(ws.ds)
+  if (ws.ds.coordinates && keys.includes('x')) keys = keys.filter(k => k !== 'pitch')
   keys = keys.filter(k => !fixed[k])
   if (!keys.length)
     return toast(
@@ -37,7 +38,17 @@ export function calibrate(
   const form = (id: string, title: string, initial?: number) =>
     `<label class="form-row">${title}<input type="number" min="0" step="any" id="${id}" value="${initial ?? ''}"></label>`
   const fields = keys
-    .map(key => form('scale-' + key, key === 'z' && paired ? 'R · mm/单位' : names[key], scale[key]))
+    .map(key =>
+      form(
+        'scale-' + key,
+        key === 'x' && ws.ds.coordinates
+          ? 'X、Y · mm/单位'
+          : key === 'z' && paired
+            ? 'R · mm/单位'
+            : names[key],
+        scale[key],
+      ),
+    )
     .join('')
   const encoder = keys.includes('pitch')
     ? `<details><summary>用编码器计算行距</summary>

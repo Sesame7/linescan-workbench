@@ -15,7 +15,8 @@ export type Samples =
 export type Scalar = 'image' | 'height'
 export type View = Scalar | 'compare' | 'cloud' | 'passes'
 export type Palette = 'lagoon' | 'heat' | 'mono'
-export type TextMode = 'auto' | 'matrix' | 'xz' | 'xyz'
+export type MapMode = 'map' | 'map0'
+export type TextMode = 'auto' | 'matrix' | 'xz' | 'xyz' | MapMode
 export type Kind = 'sequence' | 'image' | 'height' | 'points' | 'table' | 'profile'
 export const rejection = { absent: 1, invalid: 2, x: 4, missing: 8, range: 16 } as const
 export interface Raster {
@@ -33,6 +34,9 @@ export interface Raster {
   mode: Scalar
   format: string
   axis?: Float64Array
+  /** With a Y map, axis contains per-pixel X rather than one X per column. */
+  worldY?: Float64Array
+  coordinates?: MapMode
   mask?: Uint8Array
   absent?: Uint8Array
   alphaMax?: number
@@ -127,6 +131,8 @@ export interface Options extends Limits {
   height?: Stretch
 }
 export interface Dataset extends Group {
+  coordinates?: MapMode
+  canMap?: boolean
   encoderScan?: boolean
   imageWhite?: number
   linearGray?: boolean
@@ -180,6 +186,7 @@ export interface Bounds {
   bottom: number
 }
 export interface Probe extends Location {
+  y?: number
   rawImage?: number
   sensor?: { counter?: number; clock?: number; encoder?: number }
   frame: number
@@ -193,6 +200,7 @@ export interface Probe extends Location {
   other?: { frame: number; row: number; col: number; value?: number }
 }
 export interface Section {
+  y?: Float64Array
   path?: import('./transect.ts').Transect
   line: number
   channel: Scalar
@@ -226,7 +234,12 @@ export interface Triangles {
   faces: Uint32Array
   /** Vertex provenance. 0 measured, 1 smoothed, 2 inferred. */
   edits?: { codes: Uint8Array; raw: Float64Array; smoothed: number; filled: number }
-  recipe?: import('./mesh.ts').MeshOptions & { usedJump: number; gap: number; maxX: number | null }
+  recipe?: import('./mesh.ts').MeshOptions & {
+    usedJump: number
+    gap: number
+    maxX: number | null
+    maxY?: number
+  }
 }
 export interface Cloud {
   trace?: import('./scan-vertices.ts').ScanTrace

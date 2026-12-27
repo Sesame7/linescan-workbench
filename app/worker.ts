@@ -194,7 +194,7 @@ async function handle(req: RequestMessage) {
       return send(out, [
         out.values.buffer,
         out.valid.buffer,
-        ...[out.x, out.path?.sourceX, out.path?.frame, out.path?.row].flatMap(a =>
+        ...[out.x, out.y, out.path?.sourceX, out.path?.frame, out.path?.row].flatMap(a =>
           a ? [a.buffer] : [],
         ),
       ])
