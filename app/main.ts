@@ -117,10 +117,11 @@ async function choose(
     client,
     index,
     ds,
-    { ...args, verifyNote: undefined, verifyProject: undefined },
+    { ...args, verifyNote: undefined, verifyProject: undefined, locatePoint: undefined },
     a => void change(a),
     project,
   )
+  if (ds.locatedPoint) current.scene?.pin(ds.locatedPoint)
   if (returnPath) {
     const origin = returnPath,
       output = current

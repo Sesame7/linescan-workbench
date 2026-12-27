@@ -69,6 +69,7 @@ export function measuredZ(p: Points, i: number) {
 }
 export type Input = { path: string; file: File }
 export interface Group {
+  pointPage?: { file: number; first: number; count: number; total: number }
   /** Built-in specimen label only. Names and captions remain portable keys. */
   displayName?: string
   /** A relative label to distinguish identical filenames in different directories. */
@@ -370,9 +371,11 @@ export interface Methods {
       interpret?: Scalar
       verifyNote?: import('./notes.ts').Note
       verifyProject?: string
+      locatePoint?: number
     }
-    result: Dataset
+    result: Dataset & { locatedPoint?: PointReading }
   }
+  point: { args: { id: number }; result: PointReading }
   tile: { args: { job: TileJob; settings: Options }; result: ImageBitmap }
   section: { args: { line: number; channel: Scalar; settings: Options }; result: Section }
   region: {
@@ -421,6 +424,17 @@ export function rangeOK(value: number, opts: Limits) {
     (opts.floor === null || value >= opts.floor) &&
     (opts.ceiling === null || value <= opts.ceiling)
   )
+}
+export interface PointReading {
+  id: number
+  xyz: [number, number, number]
+}
+export function readPoint(p: Points | undefined, id: number): PointReading {
+  check(p, '需要独立点云')
+  const i = localPoint(p, id)
+  const z = measuredZ(p, i)
+  check(Number.isFinite(z), '该点没有原始测量值')
+  return { id, xyz: [p.xyz[3 * i], p.xyz[3 * i + 1], z] }
 }
 export const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v))
 export function check(ok: unknown, message: string): asserts ok {

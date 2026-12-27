@@ -29,7 +29,7 @@ export type FrameBox = {
   box: Bounds
 }
 export type Evidence = { digest: string; images: FrameBox[]; coordinates: number[] }
-type Choice = Omit<Methods['open']['args'], 'verifyNote' | 'verifyProject'>
+type Choice = Omit<Methods['open']['args'], 'verifyNote' | 'verifyProject' | 'locatePoint'>
 export type Origin = Omit<Choice, 'id'> & {
   name: string
   folder: string

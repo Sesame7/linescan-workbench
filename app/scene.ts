@@ -5,7 +5,16 @@ import { renderer } from './renderer.ts'
 import { orbit } from './orbit.ts'
 import { clientPoint, type XY } from './view.ts'
 import type { Workspace } from './workspace.ts'
-import { check, message, recordAt, type Cloud, type Probe } from './model.ts'
+import {
+  check,
+  message,
+  recordAt,
+  inputPoint,
+  rangeOK,
+  type Cloud,
+  type Probe,
+  type PointReading,
+} from './model.ts'
 import type { SceneView } from './project.ts'
 import type { RulerState } from './project-measure.ts'
 import { $, btn, all, canvas, fmt, comma, pressed, download, setupCanvas, toast } from './ui.ts'
@@ -44,6 +53,51 @@ export class Scene {
   private cursor?: Probe
   private lastPose?: ReturnType<Camera['pose']>
   notePoints?: number[]
+  pinned?: PointReading
+  pin(point: PointReading) {
+    if (!rangeOK(point.xyz[2], this.ws.settings)) {
+      toast('该点在当前高度筛选范围之外')
+      return
+    }
+    if (this.preview) this.ws.process.close()
+    this.notePoints = undefined
+    this.pinned = point
+    if (this.cloud?.mesh?.edits) this.raw()
+    else if (this.loaded) this.centerPin()
+  }
+  unpin() {
+    if (!this.pinned) return
+    this.pinned = undefined
+    if (this.camera) this.camera.pivot = undefined
+    readout([])
+    this.drawMeasures()
+  }
+  private pinReadout() {
+    const p = this.pinned
+    readout(p ? [pair('点号', p.id), ...p.xyz.map((v, i) => pair('XYZ'[i], fmt(v, 6)))] : [])
+  }
+  private centerPin() {
+    const cam = this.camera,
+      p = this.pinned
+    if (!cam || !p || !this.project || this.preview) return
+    if (!rangeOK(p.xyz[2], this.ws.settings)) {
+      this.unpin()
+      return
+    }
+    const w = this.surface.clientWidth,
+      h = this.surface.clientHeight
+    const at = this.project(...p.xyz)
+    const here = cam.projectPoint(at, cam.pose(w, h))
+    if (!Number.isFinite(here.x + here.y)) {
+      this.unpin()
+      toast('坐标跨度超出显示范围')
+      return
+    }
+    cam.pivot = at
+    cam.pan(w / 2 - here.x, h / 2 - here.y, w, h)
+    this.pinReadout()
+    this.refresh()
+  }
   rgb: boolean
   mesh = false
   recipe = defaultMesh()
@@ -213,6 +267,7 @@ export class Scene {
       $('triad').hidden = false
       this.recolor()
       if (resume?.ruler?.domain === 'cloud' && !ws.ruler.active) ws.ruler.restore(resume.ruler)
+      if (this.pinned) this.centerPin()
     } catch (err) {
       if (!aborted(err) && !token.signal.aborted) {
         if (mesh) {
@@ -248,7 +303,8 @@ export class Scene {
       this.preview = view
       readout([])
     }
-    if (!this.ws.process.selected) this.camera.pivot = undefined
+    if (view) this.unpin()
+    if (!this.ws.process.selected && !this.pinned) this.camera.pivot = undefined
     this.upload()
   }
   /** Keep the current view when possible. Bring tiny or offscreen selections into context. */
@@ -393,7 +449,7 @@ export class Scene {
       () => this.camera,
       () => this.refresh(),
       {
-        start: () => readout([]),
+        start: () => this.pinReadout(),
         hover: p => this.requestPick(p),
         finish: (p, click, moved) => {
           if (
@@ -425,7 +481,7 @@ export class Scene {
           this.pickId = 0
           this.ws.measure?.track()
           this.pointMarker()
-          readout([])
+          this.pinReadout()
         },
       },
     )
@@ -481,7 +537,7 @@ export class Scene {
       if (k < 0) {
         this.pointMarker()
         this.ws.measure?.track()
-        readout([])
+        this.pinReadout()
         return
       }
       const { xyz, origin } = this.range!
@@ -510,6 +566,7 @@ export class Scene {
           depthRow: src.row,
         }
       readout([
+        ds.kind === 'points' && !trace ? pair('点号', inputPoint(this.cloud, i)) : undefined,
         edits?.codes[k] === 2
           ? '<em>插补点</em>'
           : edits?.codes[k] === 1
@@ -540,6 +597,7 @@ export class Scene {
         this.ws.process.hasOverlay ||
         section ||
         this.ws.slice?.active ||
+        this.pinned ||
         this.notePoints?.length ||
         this.cursor?.valid
       ) ||
@@ -553,6 +611,20 @@ export class Scene {
     else if (this.ws.slice?.active && this.project) this.ws.slice.draw(ctx, this.project, camera, pose)
     else if (section && this.project) drawSection3D(ctx, this.ws, section, this.project, camera, pose)
     else this.ws.process.draw(ctx, camera, pose)
+    if (this.pinned && !this.preview && this.project) {
+      const q = camera.projectPoint(this.project(...this.pinned.xyz), pose)
+      ctx.save()
+      ctx.beginPath()
+      ctx.arc(q.x, q.y, 10, 0, 2 * Math.PI)
+      ctx.lineWidth = 4
+      ctx.strokeStyle = '#132d33'
+      ctx.stroke()
+      ctx.lineWidth = 1.8
+      ctx.strokeStyle = '#fff'
+      ctx.stroke()
+      pinDots(ctx, [q])
+      ctx.restore()
+    }
     if (this.notePoints?.length && !this.preview && this.project) {
       const points = []
       const xyz = this.notePoints
@@ -642,6 +714,7 @@ export class Scene {
     this.refresh()
   }
   fit() {
+    this.unpin()
     this.camera?.fit()
     this.refresh()
   }

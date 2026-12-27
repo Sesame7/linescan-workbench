@@ -2716,3 +2716,8 @@ mm · 有效率 ≥	mm · Coverage ≥
 点记录已截断或数量不符	Point records are truncated or the count does not match.
 点云文本单行超过 32 MiB	A point record exceeds 32 MiB.
 带原始测量标记的网格或编码器点云不能分段读取	Meshes with edit records and encoder point files must be opened as a whole.
+该点没有原始测量值	This point has no original measurement.
+该点在当前高度筛选范围之外	This point lies outside the height filter.
+点号	Point ID
+按点号定位 (J)	Go to point ID (J)
+点号范围为 0 –	Point IDs range from 0 –

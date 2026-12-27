@@ -13,7 +13,7 @@ import { originals } from './ply-output.ts'
 import { makeMesh } from './mesh.ts'
 import { transect } from './transect.ts'
 import { slice } from './slice.ts'
-import { check, message, type RequestMessage } from './model.ts'
+import { check, message, readPoint, type RequestMessage } from './model.ts'
 import { pixels } from './pixels.ts'
 import { getRegion } from './analysis.ts'
 import { inspectScan } from './inspection.ts'
@@ -172,6 +172,8 @@ async function handle(req: RequestMessage) {
     }
     case 'open': {
       const next = await engine.select(req.args)
+      const locatedPoint =
+        req.args.locatePoint === undefined ? undefined : readPoint(next.points, req.args.locatePoint)
       if (req.args.verifyNote) await verifyNote(next, req.args.verifyNote, progress)
       if (req.args.verifyProject !== undefined) {
         check(
@@ -182,8 +184,10 @@ async function handle(req: RequestMessage) {
       if (!live.has(id)) return
       // Keep the previous source until the UI acknowledges this exact, uncanceled selection.
       prepared.set(id, next)
-      return send(next.active)
+      return send(locatedPoint ? { ...next.active, locatedPoint } : next.active)
     }
+    case 'point':
+      return send(readPoint(engine.points, req.args.id))
     case 'probe':
       return send(await engine.probe(req.args.at, req.args.settings, req.args.other))
     case 'tile': {

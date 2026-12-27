@@ -91,6 +91,23 @@ test('source points use unsampled XYZ indices and are checked before a cloud is 
   await assert.rejects(record(a, { kind: 'cloud', ids: [3] }), /点号/)
 })
 
+test('point evidence uses the original height for a smoothed vertex and excludes interpolated vertices', async () => {
+  const a = await open([input('edited.xyz', '1 2 3\n3 4 5\n4 5 6\n')])
+  a.engine.points.mesh = {
+    faces: new Uint32Array([0, 1, 2]),
+    edits: {
+      codes: new Uint8Array([1, 2, 0]),
+      raw: new Float64Array([30, NaN, 6]),
+      smoothed: 1,
+      filled: 1,
+    },
+  }
+  const n = await record(a, { kind: 'cloud', ids: [0] })
+  assert.deepEqual(n.coordinates, [1, 2, 30])
+  await verifyNote(a.engine, n)
+  await assert.rejects(record(a, { kind: 'cloud', ids: [1] }), /原始测量值/)
+})
+
 test('frame identities exclude ambiguous COCO filenames and handle paired-frame depth offsets', async () => {
   const a = await record(await open(scans()))
   const b = await record(await open(scans(4)))

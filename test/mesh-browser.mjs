@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { pgm } from './helpers.mjs'
 import { ply } from '../app/points.ts'
-import { lazFixture } from './laz-fixture.mjs'
+import { lazFixture, longRamp } from './laz-fixture.mjs'
 
 export async function exerciseMesh(
   page,
@@ -106,6 +106,47 @@ export async function exerciseMesh(
   await page.keyboard.press('p')
   await waitText('#plotStats', '点')
   await page.keyboard.press('Escape')
+  await open({ name: 'long.laz', mimeType, buffer: longRamp() }, 'long.laz')
+  await waitText('#cloudStats', '1,100,000')
+  const locate = async (id, text) => {
+    await click('#frameButton')
+    await page.fill('#goPoint', String(id))
+    await click('#go')
+    await waitText('#probe', '点号 ' + id)
+    await waitText('#probe', 'X ' + text)
+  }
+  await locate(1999999, '249999.875')
+  await page.keyboard.press('n')
+  await click('#noteAdd')
+  await page.fill('#noteLabel', '原始点')
+  await click('#noteCommit')
+  await waitText('#noteItems', '原始点')
+  const doc = JSON.parse(await readFile(await save('#noteSave', 'point.lsw-notes.json'), 'utf8'))
+  assert.deepEqual(doc.notes[0].focus, { kind: 'cloud', ids: [1999999] })
+  assert.equal(doc.notes[0].coordinates[0], 249999.875)
+  await click('#closeDrawer')
+  await locate(2000000, '250000')
+  await waitText('#fileTitle', '2000001–4000000')
+  await page.keyboard.press('n')
+  await click('[data-locate-note="0"]')
+  await waitText('#probe', '点号 1999999')
+  await click('[data-edit-note="0"]')
+  await click('#noteRemove')
+  await page.waitForSelector('#sceneMeasure', { state: 'hidden' })
+  await click('#closeDrawer')
+  await size(360, 730)
+  await locate(6000006, '750000.75')
+  await waitText('#cloudStats', '7 点')
+  assert.equal(await visible('#sceneMeasure'), true)
+  await click('#frameButton')
+  await page.fill('#goPoint', '6000007')
+  await click('#go')
+  await waitText('#toast', '点号范围')
+  await waitText('#probe', '点号 6000006')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  assert.equal(await visible('#sceneMeasure'), false)
+  await size(1440, 900)
   console.log('Offline LAZ decoding, truncated file rejection and previous point cloud retained OK')
   console.log(
     'Native NPZ, cut mapping, surface mesh, PLY faces, original-only measurement and export OK',

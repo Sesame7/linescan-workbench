@@ -19,6 +19,7 @@ export const parent = (path: string) => path.split('/').slice(0, -1).join('/')
 export const order = new Intl.Collator('zh-Hans', { numeric: true, sensitivity: 'base' })
 export type Channel = 'image' | 'height' | 'x'
 export interface RecordFile extends Source {
+  pointPage?: Group['pointPage']
   key: number
   mapRole?: 'xyz' | 'rgb'
   separate?: boolean
@@ -249,6 +250,7 @@ export function groupFiles(input: RecordFile[]) {
       issues: issue ? [issue] : [],
     }
     if (RAW.test(ext(all[0].path))) info.rawBytes = all[0].size
+    if (all.length === 1 && all[0].pointPage) info.pointPage = all[0].pointPage
     if (all.length === 1 && !all[0].mapRole && ext(all[0].path) === 'npy') info.array = true
     const annotation = masks.get(all[0])
     if (annotation) {
@@ -346,8 +348,10 @@ export async function catalog(items: Input[]): Promise<{ index: Index; entries: 
           : await pointPages(file, suffix)
       if (pages) {
         total++
+        const source = files.length
         for (const { first, count, total: points, size, unpack, read } of pages)
           files.push({
+            pointPage: { file: source, first, count, total: points },
             path,
             key: files.length,
             size,

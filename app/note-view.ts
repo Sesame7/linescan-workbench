@@ -26,6 +26,7 @@ export function position(ws: Workspace): Focus | undefined {
         const i = scene.presentation?.ids[mark.index] ?? mark.index
         ids.push(inputPoint(source, i))
       }
+    if (!ids.length && scene?.pinned) ids.push(scene.pinned.id)
     return { kind: 'cloud', ids }
   }
   if (!measure || !grid || ws.mode === 'passes') return
@@ -75,8 +76,11 @@ export function locateNote(ws: Workspace, note: Note) {
   ws.process.close()
   if (f.kind === 'cloud') {
     const scene = ws.scene!
-    scene.notePoints = note.coordinates
     ws.apply()
+    if (f.ids.length === 1) {
+      const [x, y, z] = note.coordinates
+      scene.pin({ id: f.ids[0], xyz: [x, y, z] })
+    } else scene.notePoints = note.coordinates
     scene.drawMeasures()
     return
   }

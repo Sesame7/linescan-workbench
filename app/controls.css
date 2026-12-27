@@ -134,6 +134,9 @@
 #locate input {
   width: 103px;
 }
+#locate #goPoint {
+  width: 134px;
+}
 #locate .pair {
   justify-content: space-between;
   font-size: 12px;
@@ -659,7 +662,17 @@ input[aria-invalid='true'] {
   #status:not(.empty-probe) #frameButton {
     display: none;
   }
+  #status:not(.empty-probe) #frameButton.pointJump {
+    display: flex;
+    padding: 0 5px;
+    flex: none;
+  }
+  #status:not(.empty-probe) #frameButton.pointJump span {
+    display: none;
+  }
   #probe {
+    overflow-x: auto;
+    scrollbar-width: none;
     font-size: 11px;
     gap: 8px;
   }

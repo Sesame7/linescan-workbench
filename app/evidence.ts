@@ -2,7 +2,7 @@ import { check, sourceAt, rowsForFrame, type Points, type Raster, type Samples }
 import { checkedContext, type Context, type Evidence, type Note } from './notes.ts'
 import { pace, type Progress } from './window.ts'
 import type { Channel } from './catalog.ts'
-import { leaf, localPoint } from './model.ts'
+import { leaf, readPoint } from './model.ts'
 import type { Engine } from './data.ts'
 import { sha256 as hash } from './digest.ts'
 
@@ -160,10 +160,7 @@ export async function evidence(
   if (f.kind === 'cloud') {
     const p = engine.points!
     signatures.push(await stamp(p))
-    for (const id of f.ids) {
-      const i = localPoint(p, id) * 3
-      coordinates.push(p.xyz[i], p.xyz[i + 1], p.xyz[i + 2])
-    }
+    for (const id of f.ids) coordinates.push(...readPoint(p, id).xyz)
   } else {
     const lookup = new Map(ds.listed.map(s => [s.number, s]))
     const channels: Channel[] = []

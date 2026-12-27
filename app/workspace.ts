@@ -1,6 +1,6 @@
 import type { Client } from './client.ts'
 import type { Bounds, Dataset, Index, Methods, Options, Probe, View } from './model.ts'
-import { clamp, recordAt } from './model.ts'
+import { clamp, recordAt, message } from './model.ts'
 import { GridView, busy, viewError, readout, sizeText } from './grid.ts'
 import { $, all, btn, q, pressed, fmt, input, icon, toast } from './ui.ts'
 import { palettes } from './palette.ts'
@@ -87,6 +87,9 @@ export class Workspace {
     $('cloudDiff').hidden =
       ds.kind !== 'points' || !index.groups.some(g => g.id !== ds.id && canBeCloud(g))
     $('dimensions').textContent = sizeText(ds)
+    $('dimensions').hidden = ds.kind === 'points'
+    btn('frameButton').title = ds.kind === 'points' ? '按点号定位 (J)' : '定位原始帧 (J)'
+    btn('frameButton').classList.toggle('pointJump', ds.kind === 'points')
     $('panels').classList.remove('selecting')
     readout([])
     busy()
@@ -245,7 +248,9 @@ export class Workspace {
     for (const el of all('[data-camera]')) el.hidden = !cloud
     btn('actual').title = cloud ? '还原比例 (1)' : '原始像素 (1)'
     $('zoomBar').hidden = false
-    $('frameButton').hidden = true
+    const jump = btn('frameButton')
+    jump.hidden = this.ds.kind !== 'points'
+    if (!jump.hidden) jump.innerHTML = icon('locate') + '<span>' + sizeText(this.ds) + '  ⌄</span>'
     $('scene').hidden = !cloud
     const profile = this.ds.kind === 'profile'
     $('stage').hidden = profile
@@ -434,6 +439,40 @@ export class Workspace {
           : this.measure?.path.segment
             ? '导出剖线 CSV'
             : '导出截面 CSV')
+    } else if (id === 'jump' && this.ds.kind === 'points' && this.scene) {
+      const scene = this.scene,
+        page = this.ds.pointPage
+      const n = page?.total ?? this.ds.pointRecords ?? this.ds.totalPoints!
+      $('locate').innerHTML =
+        `<label class="pair">点号<input id="goPoint" type="number" inputmode="numeric" min="0" step="1" max="${n - 1}" value="${scene.pinned?.id ?? page?.first ?? 0}"></label>
+       <button class="solid" id="go">定位</button>`
+      const locate = async () => {
+        const id = input('goPoint').valueAsNumber
+        if (!Number.isSafeInteger(id) || id < 0 || id >= n) {
+          toast('点号范围为 0 – ' + (n - 1))
+          return
+        }
+        closeMenu()
+        if (page && (id < page.first || id >= page.first + page.count)) {
+          const target = this.index.groups.find(g => {
+            const p = g.pointPage
+            return p && p.file === page.file && id >= p.first && id < p.first + p.count
+          })
+          if (target) this.choose({ id: target.id, locatePoint: id })
+          else toast('找不到对应的实测点')
+          return
+        }
+        try {
+          const p = await this.client.call('point', { id }, this.signal)
+          if (!this.signal.aborted) scene.pin(p)
+        } catch (e) {
+          if (!this.signal.aborted) toast(message(e))
+        }
+      }
+      $('go').onclick = locate
+      $('locate').onkeydown = e => {
+        if (e.key === 'Enter') void locate()
+      }
     } else if (id === 'jump' && this.grid) {
       const grid = this.grid,
         ds = this.ds
@@ -494,7 +533,8 @@ export class Workspace {
     else this.grid?.zoom(factor)
   }
   key(key: string) {
-    if (this.slice?.active && key === 'escape') this.slice.close()
+    if (key === 'escape' && this.scene?.pinned) this.scene.unpin()
+    else if (this.slice?.active && key === 'escape') this.slice.close()
     else if (this.series.active && key === 'escape') this.series.escape()
     else if (this.surface.active && key === 'escape') this.surface.escape()
     else if (this.sync.active && key === 'escape') this.sync.escape()

@@ -295,7 +295,16 @@ function edit(ws: Workspace, again: () => void, focus: Focus, item?: Note) {
         list.filter(n => n !== item),
         true,
       )
-      if (selected === item) selected = undefined
+      if (selected === item) {
+        selected = undefined
+        const scene = ws.scene,
+          f = item.focus
+        if (scene && f.kind === 'cloud') {
+          if (scene.notePoints === item.coordinates) scene.notePoints = undefined
+          if (f.ids.length === 1 && scene.pinned?.id === f.ids[0]) scene.unpin()
+          scene.drawMeasures()
+        }
+      }
       close()
       again()
     }
