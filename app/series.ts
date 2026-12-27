@@ -4,6 +4,7 @@ import type { Scale } from './scale.ts'
 import { trackingOptions, edgeOptions, type Tracking, type EdgePair } from './locate.ts'
 import { longitudinal } from './line-fit.ts'
 import { zoneFit, type LineFit } from './straightness.ts'
+import { seamOptions, type Seam } from './seam.ts'
 
 export const seriesTools = {
   band: '区间统计',
@@ -11,17 +12,20 @@ export const seriesTools = {
   difference: '两点差',
   step: '台阶',
   groove: '半高宽',
+  seam: '焊缝 / 凸筋',
   extrema: '峰谷',
   profileLine: '拟合直线',
   arc: '拟合圆弧',
 }
-export type SeriesTool = ProfileTool | 'band' | 'edges'
+export type SeriesTool = ProfileTool | 'band' | 'edges' | 'seam'
+export const pairedBands = (tool: SeriesTool) => tool === 'step' || tool === 'seam'
 /** Source columns inclusive. Scan lines [start,end) in acquisition order, never display order. */
 export interface SweepSpec {
   tool: SeriesTool
   channel: Scalar
   pins: number[]
   edges?: EdgePair
+  seam?: Seam
   tracking?: Tracking
   start: number
   end: number
@@ -145,6 +149,17 @@ export function fieldsFor(ds: Dataset, channel: Scalar, tool: SeriesTool, scale:
       return [f('step', numeric ? '台阶 Δ' + name : '均值差'), f('a', '平台 A'), f('b', '平台 B')]
     case 'groove':
       return [f('width', '半高宽', xu), f('depth', 'Δ' + name)]
+    case 'seam':
+      check(numeric && channel === 'height', '焊缝测量需要高度通道')
+      return [
+        f('height', '余高', 'mm'),
+        f('width', '阈值宽度', 'mm'),
+        f('area', '阈上截面积', 'mm²'),
+        f('dip', '下凹深度', 'mm'),
+        f('center', '中心位置', 'mm'),
+        f('runs', '凸起段数', '段'),
+        f('rms', '基面 RMS', 'mm'),
+      ]
     case 'extrema':
       return [f('range', '峰谷差'), f('spacing', '间距', xu), f('max', '峰值'), f('min', '谷值')]
     case 'profileLine':
@@ -173,11 +188,17 @@ export function checkSpec(ds: Dataset, spec: SweepSpec) {
   check(end - start <= MAX_LINES, '单次最多测量 200 万行，请缩小范围')
   check(
     Array.isArray(pins) &&
-      pins.length === (tool === 'step' ? 4 : 2) &&
+      pins.length === (pairedBands(tool) ? 4 : 2) &&
       pins.every(k => Number.isSafeInteger(k) && k >= 0 && k < ds.cols),
     '测点列号超出范围',
   )
   const [a, b, c, d] = pins
+  if (tool === 'seam') {
+    check(channel === 'height' && profileInfo(ds, channel).numeric, '焊缝测量需要高度通道')
+    check(b - a >= 2 && d - c >= 2 && c - b >= 3, '两侧基面各需至少 3 列，中间保留至少 2 列')
+    check(spec.seam, '缺少焊缝测量参数')
+    seamOptions(spec.seam)
+  } else check(spec.seam === undefined, '此工具不使用焊缝测量参数')
   if (tool === 'edges') {
     check(Math.abs(a - b) >= 2, '双边缘至少需要三列')
     check(spec.edges && !spec.tracking, '请设置边缘检测条件')
@@ -236,6 +257,12 @@ export type Grade = ReturnType<typeof grade>
 export function why(series: Series, rule: Rule, i: number) {
   if (series.failure[i]) return series.reasons[series.failure[i]]
   if (series.coverage[i] < rule.minValid) return '有效率不足'
+  const counts = series.fields.findIndex(f => f.id === 'runs')
+  if (counts >= 0) {
+    const runs = series.values[counts][i]
+    if (!runs) return '未达到测宽高度'
+    if (runs > 1) return '有多个凸起，宽度或中心不唯一'
+  }
   if (rule.metric.endsWith('_residual') || zoneMetric(rule.metric)) return '直线拟合需要至少 3 个有效行'
   return '该指标无法可靠测量'
 }

@@ -9,6 +9,7 @@ import {
   checkRule,
   checkSpec,
   seriesTools,
+  pairedBands,
   type Rule,
   type SweepSpec,
   type SeriesTool,
@@ -85,7 +86,11 @@ export function seriesForm(
       <select aria-label="连续测量类型" id="sTool"></select>
       </div>
       <div class="sGroup"><span id="sColTitle">列</span>${pair(col(0), col(1))}</div>
-      <div class="sGroup" id="sPlateau"><span>平台 B</span>${pair(col(2), col(3))}</div>
+      <div class="sGroup" id="sPlateau"><span id="sSecondTitle">平台 B</span>${pair(col(2), col(3))}</div>
+      <div id="sSeam" class="sInset" hidden>
+        <div class="sGroup"><span>凸起</span><select id="sSign" aria-label="凸起方向"><option value="1">数值增大</option><option value="-1">数值减小</option></select></div>
+        <label class="sGroup"><span>测宽高度</span><span id="sLiftField"><input id="sLift" aria-label="测宽高度" type="number" min="0" required step="any" value="${spec.seam?.level ?? 0.1}">mm</span></label>
+      </div>
       <div id="sEdges" class="sInset" hidden>
         <div class="sGroup"><span>目标</span><select id="sPolarity" aria-label="边缘极性"><option value="light">亮带 / 凸起</option><option value="dark">暗带 / 凹槽</option></select></div>
         <div class="sChecks">
@@ -120,6 +125,7 @@ export function seriesForm(
     </form>`
   const form = $<HTMLFormElement>('seriesForm')
   select('sPolarity').value = spec.edges?.polarity ?? (demo ? 'dark' : 'light')
+  select('sSign').value = String(spec.seam?.sign ?? (ds.paired ? -1 : 1))
   const channel = () => (compare ? (select('sChannel').value as Scalar) : spec.channel)
   const tool = () => select('sTool').value as SeriesTool
   const first = input('sFirst'),
@@ -127,8 +133,10 @@ export function seriesForm(
   const fields = () => fieldsFor(ds, channel(), tool(), scale)
   function tools(key: SeriesTool) {
     const numeric = profileInfo(ds, channel()).numeric
-    const keys = (Object.keys(seriesTools) as SeriesTool[]).filter(
-      k => numeric || (k !== 'profileLine' && k !== 'arc'),
+    const keys = (Object.keys(seriesTools) as SeriesTool[]).filter(k =>
+      k === 'seam'
+        ? numeric && channel() === 'height' && ds.cols >= 8
+        : numeric || (k !== 'profileLine' && k !== 'arc'),
     )
     select('sTool').innerHTML = keys.map(k => option(k, seriesTools[k])).join('')
     select('sTool').value = keys.includes(key) ? key : 'band'
@@ -137,13 +145,16 @@ export function seriesForm(
     const choices = metricsFor(fields())
     select('sMetric').innerHTML = choices.map(m => option(m.id, metricText(m))).join('')
     select('sMetric').value = key ?? (tool() === 'difference' ? 'delta' : choices[0].id)
-    const step = tool() === 'step'
+    const step = pairedBands(tool())
+    const seam = tool() === 'seam'
     const edge = tool() === 'edges'
     $('sEdges').hidden = !edge
     input('sLevel').disabled = input('sContrast').disabled = !edge
     $('sTracking').hidden = edge || ds.cols <= 5
     $('sPlateau').hidden = !step
-    $('sColTitle').textContent = step ? '平台 A' : '列'
+    $('sColTitle').textContent = seam ? '左基面' : step ? '平台 A' : '列'
+    $('sSecondTitle').textContent = seam ? '右基面' : '平台 B'
+    $('sSeam').hidden = input('sLift').disabled = !seam
     input('sp2').disabled = input('sp3').disabled = !step
     if (!key) clearLimits()
   }
@@ -151,7 +162,7 @@ export function seriesForm(
     input('sBandWidth').value = input('sLow').value = input('sHigh').value = ''
   }
   const pins = () =>
-    Array.from({ length: tool() === 'step' ? 4 : 2 }, (_, k) => input('sp' + k).valueAsNumber)
+    Array.from({ length: pairedBands(tool()) ? 4 : 2 }, (_, k) => input('sp' + k).valueAsNumber)
   const limit = (id: string) => (input(id).value === '' ? null : input(id).valueAsNumber)
   const syncTracking = () => {
     const zone = zoneMetric(select('sMetric').value)
@@ -176,6 +187,8 @@ export function seriesForm(
       start: first.valueAsNumber,
       end: last.valueAsNumber + 1,
     }
+    if (spec.tool === 'seam')
+      spec.seam = { sign: select('sSign').value === '1' ? 1 : -1, level: input('sLift').valueAsNumber }
     if (spec.tool === 'edges') {
       spec.edges = {
         polarity: select('sPolarity').value === 'light' ? 'light' : 'dark',
@@ -242,6 +255,7 @@ export function seriesForm(
     update()
   }
   select('sPolarity').onchange = update
+  select('sSign').onchange = update
   if (compare) {
     const c = select('sChannel')
     c.value = spec.channel
@@ -260,11 +274,13 @@ export function seriesForm(
     update()
   }
   select('sTool').onchange = () => {
-    if (tool() === 'step' && input('sp2').value === input('sp3').value) {
+    if (pairedBands(tool()) && input('sp2').value === input('sp3').value) {
       const [a, b] = pins()
-      const l = Math.min(a, b),
-        h = Math.max(a, b),
-        n = Math.max(1, Math.floor((h - l) / 4))
+      const seam = tool() === 'seam',
+        whole = seam && Math.abs(a - b) < 7
+      const l = whole ? 0 : Math.min(a, b),
+        h = whole ? ds.cols - 1 : Math.max(a, b),
+        n = Math.max(seam ? 2 : 1, Math.floor((h - l) / (seam ? 6 : 4)))
       const next = h - l >= 3 ? [l, l + n, h - n, h] : [0, 1, ds.cols - 2, ds.cols - 1]
       next.forEach((v, k) => (input('sp' + k).value = String(v)))
     }
@@ -304,7 +320,7 @@ export function seriesForm(
     error,
     pick: (i: number) => {
       input('sp' + target).value = String(i)
-      target = (target + 1) % (tool() === 'step' ? 4 : 2)
+      target = (target + 1) % (pairedBands(tool()) ? 4 : 2)
       resetTracking()
     },
   }

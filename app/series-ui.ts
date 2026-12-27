@@ -5,6 +5,7 @@ import { aborted } from './client.ts'
 import { closeDrawer, closeMenu, onDrawer } from './shell.ts'
 import { calibrate } from './calibrate.ts'
 import { guidesFor, sectionMeasure } from './profile-tools.ts'
+import { seamProfile } from './seam.ts'
 import type { Workspace } from './workspace.ts'
 import type { Scale } from './scale.ts'
 import {
@@ -46,6 +47,7 @@ function key(opts: Options, scale: Scale, spec: SweepSpec) {
     end,
     spec.tracking,
     spec.edges,
+    spec.seam,
   ])
 }
 interface Completed {
@@ -294,7 +296,7 @@ export class SeriesPanel {
   annotate() {
     if (!this.active || !this.draft) return
     const s = this.measure.sectionData,
-      { tool, pins: base, channel, edges, tracking } = this.draft.spec
+      { tool, pins: base, channel, edges, tracking, seam } = this.draft.spec
     if (!s || s.channel !== channel) return
     let pins = base
     if (tracking) {
@@ -313,7 +315,9 @@ export class SeriesPanel {
         guides =
           tool === 'edges'
             ? edgeGuides(s, pins, edges!)
-            : sectionMeasure(tool, s, pins, this.scale, name, numeric, this.ws.settings.step).guides
+            : tool === 'seam'
+              ? seamProfile(s, pins, seam!, this.scale, 0, true).guides!
+              : sectionMeasure(tool, s, pins, this.scale, name, numeric, this.ws.settings.step).guides
       } catch {
         /* Show the requested columns even on an unusable line. */
       }
@@ -397,6 +401,14 @@ export class SeriesPanel {
     $('sStatus').style.color = outside || !g.state[i] ? '' : tone(g.state[i])
     $('sLocation').textContent = where
     $('sValid').textContent = outside ? '' : '有效 ' + fmt(s.coverage[i], 1) + '%'
+    if (!$('sMore').hidden) {
+      for (const el of all('[data-reading]', $('sMore'))) {
+        const k = Number(el.dataset.reading),
+          v = s.values[k][i]
+        el.textContent =
+          outside || !Number.isFinite(v) || s.failure[i] ? '—' : fmt(v, 5) + ' ' + s.fields[k].unit
+      }
+    }
     if ($('sMatch')) {
       const dx = s.offsets?.[i],
         score = s.matches?.[i]
@@ -500,6 +512,12 @@ export class SeriesPanel {
       if (dl.hidden) return
       const details = [
         ['通道', spec.channel === 'image' ? '灰度' : this.ws.ds.paired ? 'R / X' : '高度'],
+        ...(spec.seam
+          ? [
+              ['测宽高度', fmt(spec.seam.level, 6) + ' mm'],
+              ['凸起方向', spec.seam.sign === 1 ? '数值增大' : '数值减小'],
+            ]
+          : []),
         ['扫描行', spec.start + ' – ' + (spec.end - 1)],
         ['列', spec.pins.join('、')],
         ['可测行', comma(g.valid)],
@@ -528,7 +546,13 @@ export class SeriesPanel {
             ]
           : []),
       ]
-      dl.innerHTML = details.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')
+      const readings = s.fields
+        .map((f, k) =>
+          f.id === field.id ? '' : `<dt>本行${esc(f.name)}</dt><dd data-reading="${k}"></dd>`,
+        )
+        .join('')
+      dl.innerHTML = readings + details.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')
+      this.readout(this.line)
       dl.scrollIntoView({ block: 'nearest' })
     }
     $('sOver').onclick = () => {

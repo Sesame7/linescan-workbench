@@ -4,6 +4,7 @@ import { sourceAt, rowsForFrame, message, type Raster, type Section } from './mo
 import { measuredAxis, sectionMeasure } from './profile-tools.ts'
 import { checkSpec, fieldsFor, profileInfo, type Series, type SweepJob } from './series.ts'
 import { edgePair, tracker } from './locate.ts'
+import { seamScale, seamProfile } from './seam.ts'
 
 /** Evaluate one source row at a time. Buffers are bounded by the width of the
  * measurement and the output length. No tiles, display pitches or cloud samples. */
@@ -17,6 +18,7 @@ export async function sweep(
   const { tool, channel, start, end } = spec
   const { measured, numeric, name } = profileInfo(ds, channel)
   const fields = fieldsFor(ds, channel, tool, scale)
+  if (tool === 'seam') seamScale(scale, measured)
   const n = end - start
   const left = Math.min(...spec.pins),
     width = Math.max(...spec.pins) - left + 1
@@ -28,8 +30,9 @@ export async function sweep(
   const trace = () => new Float64Array(n).fill(NaN)
   const offsets = track ? trace() : undefined,
     matches = track ? trace() : undefined
-  const leftEdges = tool === 'edges' ? trace() : undefined,
-    rightEdges = tool === 'edges' ? trace() : undefined
+  const outlines = tool === 'edges' || tool === 'seam'
+  const leftEdges = outlines ? trace() : undefined,
+    rightEdges = outlines ? trace() : undefined
   const section: Section = {
     line: start,
     channel,
@@ -104,17 +107,33 @@ export async function sweep(
     }
     if (tool === 'band') return band(i)
     coverage[i] =
-      tool === 'step'
-        ? Math.min(percent(a, b), percent(c, d))
-        : tool === 'difference'
-          ? (valid[a] + valid[b]) * 50
-          : percent(a, b)
+      tool === 'seam'
+        ? Math.min(percent(a, b), percent(b, c), percent(c, d))
+        : tool === 'step'
+          ? Math.min(percent(a, b), percent(c, d))
+          : tool === 'difference'
+            ? (valid[a] + valid[b]) * 50
+            : percent(a, b)
     if (!coverage[i]) {
       failure[i] = reason('无有效点')
       return
     }
     if (pins.some(k => !valid[k])) {
       failure[i] = reason('测点无效')
+      return
+    }
+    if (tool === 'seam') {
+      const origin = left + (offsets?.[i] ?? 0)
+      const r = seamProfile(section, pins, spec.seam!, scale, origin)
+      values[0][i] = r.height
+      values[1][i] = r.width
+      values[2][i] = r.area
+      values[3][i] = r.dip
+      values[4][i] = r.center
+      values[5][i] = r.runs
+      values[6][i] = r.rms
+      leftEdges![i] = r.start + origin
+      rightEdges![i] = r.end + origin
       return
     }
     if (tool === 'edges') {

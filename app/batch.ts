@@ -158,7 +158,7 @@ export async function evaluate(
           (g.field.unit ? ' ' + g.field.unit : '')
         : '',
       g.over && g.over + ' 行超限',
-      g.invalid && g.invalid + ' 行缺测',
+      g.invalid && g.invalid + ' 行无法测量',
       g.brief && g.brief + ' 行短段',
     ])
     const canSave = details && g.count * 180 <= bytes
@@ -175,7 +175,16 @@ export async function evaluate(
       note: note || g.valid + ' 行',
       trend: trend(g),
       ...position(ds, line, a.spec.channel === 'height' ? settings.offset : 0),
-      col: i === undefined ? undefined : Math.min(...s.spec.pins) + (s.offsets?.[i] || 0),
+      col:
+        i === undefined
+          ? undefined
+          : s.spec.seam
+            ? Math.round(
+                Number.isFinite(s.leftEdges![i])
+                  ? (s.leftEdges![i] + s.rightEdges![i]) / 2
+                  : (s.spec.pins[1] + s.spec.pins[2]) / 2 + (s.offsets?.[i] || 0),
+              )
+            : Math.min(...s.spec.pins) + (s.offsets?.[i] || 0),
       csv: canSave
         ? await seriesCSV(ds, job, s, g, (d, t) => progress(0.8 * t + 0.2 * d, t))
         : undefined,

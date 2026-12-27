@@ -189,7 +189,8 @@ export function drawSeries(
 /** Map each range through the viewport, including reversed and transposed scans.
  * The compact screen mask is cached per zoom so pointer motion stays cheap. */
 export function seriesOverlay(spec: SweepSpec, g?: Grade, series?: Series) {
-  const { pins, start, end } = spec
+  const { start, end } = spec
+  const pins = spec.seam && series?.leftEdges ? spec.pins.slice(1, 3) : spec.pins
   const dynamic = !!(series?.offsets || series?.leftEdges)
   let columns: Uint32Array | undefined
   let key = '',

@@ -78,6 +78,9 @@ export function description(p: Plan) {
   if (a.kind === 'series')
     return [
       seriesTools[a.spec.tool],
+      a.spec.seam
+        ? (a.spec.seam.sign === 1 ? '正向' : '负向') + ' · 测宽高度 ' + a.spec.seam.level + ' mm'
+        : '',
       limits(a.rule.low, a.rule.high, p.unit),
       a.rule.consecutive > 1 ? '连续 ' + a.rule.consecutive + ' 行' : '',
       a.spec.tracking ? '跟踪 ±' + a.spec.tracking.radius + ' 列' : '',

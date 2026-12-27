@@ -132,6 +132,12 @@
   background: var(--paper);
   border-radius: 8px;
 }
+#sLiftField {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+}
 #sTracking,
 #laserScale {
   font-size: 12px;

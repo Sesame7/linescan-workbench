@@ -7,6 +7,7 @@ import { input, open } from './helpers.mjs'
 import { cloudSample } from '../scripts/cloud-sample.mjs'
 import { planeFrames } from '../scripts/laser-standards.mjs'
 import { motionSample } from '../scripts/motion-sample.mjs'
+import { seamSample } from '../scripts/seam-sample.mjs'
 import { npy } from '../app/numeric.ts'
 import { textureSample } from '../scripts/texture-sample.mjs'
 import { flatSample } from '../scripts/flat-sample.mjs'
@@ -24,6 +25,17 @@ const run = (args, expected = 0, input) => {
   return r
 }
 const sample = ['--sample', 'strip', '--plan', 'docs/plans/strip.lsw.json']
+const weld = join(tmp, 'weld.zip'),
+  seams = join(tmp, 'weld')
+await writeFile(weld, zipSync(seamSample(), { level: 1 }))
+run(['--plan', 'docs/plans/weld.lsw.json', '--strict', '--out', seams, weld], 2)
+const weldReport = JSON.parse(await readFile(join(seams, 'run.json'), 'utf8'))
+for (const [i, state] of ['ok', 'over', 'review'].entries()) {
+  assert.equal(weldReport.groups[i].items.length, 6)
+  assert.ok(weldReport.groups[i].items.every(item => item.status === state))
+}
+assert.equal(weldReport.groups[1].items[0].over, 80)
+assert.equal(weldReport.groups[2].items[0].valid, 948)
 const planes = join(tmp, 'planes.zip'),
   camera = join(tmp, 'camera')
 await writeFile(planes, zipSync(planeFrames(), { level: 1 }))

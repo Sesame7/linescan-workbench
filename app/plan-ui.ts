@@ -78,6 +78,11 @@ function summary(ws: Workspace, p: Plan) {
       pairs.push(['连续行数', String(consecutive)])
     pairs.push(['最低有效率', minValid + '%'])
     const { tracking, edges } = a.spec
+    if (a.spec.seam)
+      pairs.push(
+        ['凸起方向', a.spec.seam.sign === 1 ? '数值增大' : '数值减小'],
+        ['测宽高度', a.spec.seam.level + ' mm'],
+      )
     if (tracking)
       pairs.push(['横向跟踪', '±' + tracking.radius + ' 列 · ≥ ' + fmt(100 * tracking.minimum, 3) + '%'])
     if (edges)

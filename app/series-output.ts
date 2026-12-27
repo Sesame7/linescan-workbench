@@ -11,7 +11,7 @@ export async function seriesCSV(
   progress?: (done: number, total: number) => void,
 ) {
   const { channel, tool, pins, start } = series.spec
-  const { edges, tracking } = series.spec
+  const { edges, tracking, seam } = series.spec
   const { settings, scale } = job
   const { rule, field } = g
   const offset = channel === 'height' ? settings.offset : 0
@@ -45,6 +45,7 @@ export async function seriesCSV(
         'worst_scan_line',
         ...(tracking ? ['shift_columns', 'match_score', 'search_radius', 'min_match'] : []),
         ...(edges ? ['edge_a_column', 'edge_b_column', 'polarity', 'raw_level', 'min_contrast'] : []),
+        ...(seam ? ['edge_a_column', 'edge_b_column', 'protrusion_sign', 'width_level_mm'] : []),
         'channel',
         'tool',
         'col_a',
@@ -160,6 +161,8 @@ export async function seriesCSV(
           edges.level ?? '',
           edges.contrast,
         )
+      if (seam)
+        rowData.push(finite(series.leftEdges![i]), finite(series.rightEdges![i]), seam.sign, seam.level)
       chunk.push(rowData.join(',') + suffix)
     }
     parts.push(new Blob([chunk.join('')]))
