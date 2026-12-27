@@ -1,8 +1,8 @@
 import type { Client } from './client.ts'
 import type { Bounds, Dataset, Index, Methods, Options, Probe, View } from './model.ts'
-import { clamp, recordAt } from './model.ts'
+import { jumpMenu } from './jump.ts'
 import { GridView, busy, viewError, readout, sizeText } from './grid.ts'
-import { $, all, btn, q, pressed, fmt, input, icon, toast } from './ui.ts'
+import { $, all, btn, q, pressed, fmt, icon, toast } from './ui.ts'
 import { palettes } from './palette.ts'
 import { closeMenu, onDrawer } from './shell.ts'
 import { dataInfo, displayOptions } from './sidebar.ts'
@@ -89,8 +89,7 @@ export class Workspace {
       ds.kind !== 'points' || !index.groups.some(g => g.id !== ds.id && canBeCloud(g))
     $('dimensions').textContent = sizeText(ds)
     $('dimensions').hidden = ds.kind === 'points'
-    btn('frameButton').title = ds.kind === 'points' ? '按点号定位 (J)' : '定位原始帧 (J)'
-    btn('frameButton').classList.toggle('pointJump', ds.kind === 'points')
+    btn('frameButton').title = ds.kind === 'points' ? '按点号定位 (J)' : '按行列定位 (J)'
     $('panels').classList.remove('selecting')
     readout([])
     busy()
@@ -251,7 +250,7 @@ export class Workspace {
     $('zoomBar').hidden = false
     const jump = btn('frameButton')
     jump.hidden = this.ds.kind !== 'points'
-    if (!jump.hidden) jump.innerHTML = icon('locate') + '<span>' + sizeText(this.ds) + '  ⌄</span>'
+    $('jumpRange').textContent = jump.hidden ? '' : sizeText(this.ds) + '  ⌄'
     $('scene').hidden = !cloud
     const profile = this.ds.kind === 'profile'
     $('stage').hidden = profile
@@ -419,113 +418,38 @@ export class Workspace {
         this.scene?.loaded &&
         (this.ds.derived || this.ds.faces || this.scene.range!.sampled !== this.ds.totalPoints)
       $('saveNative').hidden = !native && !points
-      const pcd =
-        native &&
-        native.box.bottom - native.box.top > 1 &&
-        pcdUnit(this.ds, this.settings, this.ruler.scaleValues)
-      $('savePCD').hidden = !pcd
-      if (pcd) {
-        $('savePCD').innerHTML = icon('cloud') + '有序 PCD · ' + pcd
-        $('savePCD').title =
-          native!.label +
-          ' ' +
-          (native!.box.right - native!.box.left) +
-          ' × ' +
-          (native!.box.bottom - native!.box.top)
-      }
       $('saveSimulation').hidden = !native || !canSimulate(this.ds) || this.mode === 'passes'
+      $('savePCD').hidden = true
       if (points) {
         $('saveNative').innerHTML = icon('cloud') + '全部实测点 PLY'
         $('saveNative').title = '全部有限 XYZ 与源文件颜色'
-      }
-      if (native) {
-        $('saveNative').innerHTML = icon('roi') + native.label + '原值 NPZ'
+      } else if (native) {
         const { left, right, top, bottom } = native.box
-        $('saveNative').title = right - left + ' × ' + (bottom - top)
+        const dimensions = right - left + ' × ' + (bottom - top)
+        const source = native.label + ' · '
+        $('saveNative').innerHTML = icon('roi') + source + '原值 NPZ'
+        $('saveNative').title = dimensions
+        const unit = bottom - top > 1 && pcdUnit(this.ds, this.settings, this.ruler.scaleValues)
+        if (unit) {
+          $('savePCD').hidden = false
+          $('savePCD').innerHTML = icon('cloud') + source + '有序 PCD · ' + unit
+          $('savePCD').title = dimensions
+        }
       }
       $('savePlan').hidden = !this.hasCurrentPlan
       $('saveCloud').hidden = this.mode !== 'cloud'
-      $('saveCloud').innerHTML =
-        icon('cloud') + (this.scene?.mesh ? '导出三角网 PLY' : '导出当前点云 PLY')
+      $('saveCloud').innerHTML = icon('cloud') + (this.scene?.mesh ? '三角网 PLY' : '当前点云 PLY')
       btn('saveCloud').disabled = !this.scene?.loaded
       $('saveSection').hidden = !this.measure?.active && !this.slice?.active
       btn('saveSection').disabled = !this.measure?.ready && !this.slice?.ready
       $('saveSection').innerHTML =
         icon('wave') +
         (this.measure?.tool === 'region'
-          ? '导出选区 CSV'
+          ? '选区 CSV'
           : this.measure?.path.segment
-            ? '导出剖线 CSV'
-            : '导出截面 CSV')
-    } else if (id === 'jump' && this.ds.kind === 'points' && this.scene) {
-      const scene = this.scene,
-        page = this.ds.pointPage
-      const n = page?.total ?? this.ds.pointRecords ?? this.ds.totalPoints!
-      const measure = this.ruler.active && scene.loaded && !scene.presentation
-      $('locate').innerHTML =
-        `<label class="pair">点号<input id="goPoint" type="number" inputmode="numeric" min="0" step="1" max="${n - 1}" value="${scene.pinned?.id ?? page?.first ?? 0}"></label>
-       ${measure ? '<div class="pair"><button id="go">定位</button><button class="solid" id="takePoint">取点</button></div>' : '<button class="solid" id="go">定位</button>'}`
-      const locate = (pick = false) => {
-        const id = input('goPoint').valueAsNumber
-        if (!Number.isSafeInteger(id) || id < 0 || id >= n) {
-          toast('点号范围为 0 – ' + (n - 1))
-          return
-        }
-        const outside = page && (id < page.first || id >= page.first + page.count)
-        if (pick && outside) {
-          toast('取点限当前分段')
-          return
-        }
-        closeMenu()
-        if (outside) {
-          const target = this.index.groups.find(g => {
-            const p = g.pointPage
-            return p && p.file === page.file && id >= p.first && id < p.first + p.count
-          })
-          if (target) this.choose({ id: target.id, locatePoint: id })
-          else toast('找不到对应的实测点')
-          return
-        }
-        void scene.lookup(id, pick)
-      }
-      $('go').onclick = () => locate()
-      if (measure) $('takePoint').onclick = () => locate(true)
-      $('locate').onkeydown = e => {
-        if (e.key === 'Enter' && e.target === input('goPoint')) locate(measure)
-      }
-    } else if (id === 'jump' && this.grid) {
-      const grid = this.grid,
-        ds = this.ds
-      const lag = this.mode === 'height' ? this.settings.offset : 0
-      const loc = recordAt(ds, Math.floor(grid.view.line), lag)
-      const minFrame = recordAt(ds, 0, lag).frame,
-        maxFrame = recordAt(ds, grid.view.lines - 1, lag).frame
-      const rows = ds.streamLines ?? ds.rows
-      const frameBox = ds.streamLines
-        ? ''
-        : `<label class="pair">${lag ? '高度帧' : '原始帧'}<input type="number" id="goFrame" min="${minFrame}" max="${maxFrame}" value="${loc.frame}"></label>`
-      $('locate').innerHTML =
-        frameBox +
-        `<label class="pair">行<input type="number" id="goRow" min="0" max="${rows - 1}" value="${loc.row}"></label>
-        <button class="solid" id="go">定位</button>`
-      const locate = () => {
-        const frame = ds.streamLines
-          ? ds.first
-          : clamp(Math.round(input('goFrame').valueAsNumber || 0), minFrame, maxFrame)
-        const row = clamp(Math.round(input('goRow').valueAsNumber || 0), 0, rows - 1)
-        const line = (frame - ds.first) * ds.rows + row - lag
-        if (line < 0 || line >= grid.view.lines) {
-          toast('所选行不在当前配对范围内')
-          return
-        }
-        grid.go(line)
-        closeMenu()
-      }
-      $('go').onclick = locate
-      $('locate').onkeydown = e => {
-        if (e.key === 'Enter') locate()
-      }
-    }
+            ? '剖线 CSV'
+            : '截面 CSV')
+    } else if (id === 'jump') jumpMenu(this)
   }
   private bind() {
     const click = (id: string, f: () => void) =>

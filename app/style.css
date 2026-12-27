@@ -744,7 +744,11 @@ canvas {
   min-height: 24px;
   height: 24px;
 }
+#jumpRange:empty {
+  display: none;
+}
 #frameButton {
+  flex: none;
   margin-left: -7px;
   color: var(--accent);
   font-weight: 600;

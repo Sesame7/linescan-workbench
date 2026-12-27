@@ -192,16 +192,51 @@ export async function exerciseViewer(
   await click('#locateMissing')
   await waitText('#probe', '帧 3')
   await click('#frameButton')
+  for (const [id, value, problem] of [
+    ['goFrame', '5', '原始帧范围为 1 – 4'],
+    ['goRow', '', '帧内行范围为 0 – 31'],
+    ['goColumn', '17.5', '列号范围为 0 – 47'],
+  ]) {
+    await page.fill('#' + id, value)
+    await click('#go')
+    await waitText('#toast', problem)
+    await waitText('#probe', '帧 3')
+    await page.fill('#' + id, '1')
+  }
   await page.fill('#goFrame', '4')
   await page.fill('#goRow', '8')
-  await click('#go')
-  await waitText('#probe', '408'.slice(0, 1))
+  await page.fill('#goColumn', '12')
+  await page.selectOption('#goBasis', 'line')
+  assert.equal(await page.inputValue('#goLine'), '104')
+  await page.press('#goLine', 'Enter')
+  await waitText('#probe', '灰度 104')
+  assert.match(await content('#probe'), /帧 4.*行 8.*列 12/)
   await click('#display')
   await click('#drawer details summary')
   await click('[data-param=reverse]')
   await page.fill('[data-param=offset]', '1')
   await page.keyboard.press('Enter')
   await click('#closeDrawer')
+  await click('[data-view=height]')
+  await page.keyboard.press('j')
+  await page.fill('#goFrame', '1')
+  await page.fill('#goRow', '0')
+  await click('#go')
+  await waitText('#toast', '所选行不在当前配对范围内')
+  await page.selectOption('#goBasis', 'line')
+  assert.equal(await page.inputValue('#goLine'), '')
+  await page.fill('#goLine', '39')
+  await page.selectOption('#goBasis', 'frame')
+  assert.equal(await page.inputValue('#goFrame'), '2')
+  assert.equal(await page.inputValue('#goRow'), '8')
+  await page.fill('#goColumn', '0')
+  await click('#go')
+  await waitText('#probe', 'R 帧/行 2/8')
+  assert.match(await content('#probe'), /帧 2.*行 7.*列 0/)
+  await page.setViewportSize({ width: 320, height: 710 })
+  assert.equal(await visible('#frameButton'), true)
+  await click('#frameButton')
+  await page.keyboard.press('Escape')
   for (const [width, height] of [
     [320, 710],
     [390, 844],
@@ -306,7 +341,17 @@ export async function exerciseViewer(
   await waitText('#drawerBody', 'TIFF 页数')
   await click('details:has(#frameList) summary')
   await click('#frameList [data-frame="3"]')
-  await page.waitForFunction(() => document.querySelector('#frameButton').hidden)
+  await page.waitForFunction(
+    () =>
+      !document.querySelector('#frameButton').hidden &&
+      !document.querySelector('#jumpRange').textContent,
+  )
+  await click('#frameButton')
+  assert.equal(await page.locator('#goFrame').count(), 0)
+  await page.fill('#goRow', '0')
+  await page.fill('#goColumn', '0')
+  await page.press('#goColumn', 'Enter')
+  await waitText('#probe', '1999.5')
   await click('#togglePlot')
   await page.fill('#rowNumber', '0')
   await page.press('#rowNumber', 'Enter')

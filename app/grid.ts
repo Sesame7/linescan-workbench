@@ -61,6 +61,7 @@ export class GridView {
   private probing = false
   private queued?: Location
   private hoverRevision = 0
+  private located = false
   private dragging?: 'section' | 'box' | 'pan' | 'path'
   private origin?: Location
   private busySince = 0
@@ -119,6 +120,7 @@ export class GridView {
   show(layer: Scalar | 'compare' | 'passes', initial = false) {
     this.layer = layer
     this.running = true
+    btn('frameButton').hidden = false
     const peer = layer === 'passes',
       compare = layer === 'compare' || peer,
       image = layer !== 'height'
@@ -185,13 +187,13 @@ export class GridView {
         btn('zoomIn').disabled = this.view.scale >= this.view.maximum
         btn('zoomOut').disabled = this.view.scale <= this.view.minimum * 1.00001
       }
-      const fb = btn('frameButton')
-      fb.hidden = !this.ds.streamLines && (this.ds.frames < 2 || this.ds.solo != null)
-      if (!fb.hidden)
-        fb.textContent =
-          (this.ds.streamLines ? '行 ' : '帧 ') +
-          readableRange(this.view, this.layer === 'height' ? 'height' : 'image', this.settings) +
-          '  ⌄'
+      const range =
+        this.ds.streamLines || (this.ds.frames > 1 && this.ds.solo == null)
+          ? (this.ds.streamLines ? '行 ' : '帧 ') +
+            readableRange(this.view, this.jumpChannel, this.settings) +
+            '  ⌄'
+          : ''
+      if ($('jumpRange').textContent !== range) $('jumpRange').textContent = range
       const key = this.joint ? JSON.stringify(this.view.area) : ''
       if (key !== this.lastView) {
         this.lastView = key
@@ -228,15 +230,18 @@ export class GridView {
     this.overview()
     this.refresh()
   }
+  get jumpChannel(): Scalar {
+    return this.layer === 'height' ? 'height' : 'image'
+  }
   go(line: number, col?: number, autoZoom = true) {
     this.view.jump(line, autoZoom)
     if (col != null) {
-      this.view.col = col
+      this.view.col = col + 0.5
       this.view.constrain()
     }
     if (this.tool === 'section') this.select(line)
     this.clearHover()
-    this.hover({ line, col: col ?? Math.min(this.ds.cols - 1, Math.floor(this.view.col)) })
+    this.hover({ line, col: col ?? Math.min(this.ds.cols - 1, Math.floor(this.view.col)) }, true)
     this.refresh()
   }
   select(line: number) {
@@ -353,17 +358,19 @@ export class GridView {
       if (this.queued) void this.inspect()
     }
   }
-  hover(at: Location | undefined) {
+  hover(at: Location | undefined, located = false) {
     if (!at) {
       this.clearHover()
       return
     }
+    this.located = located
     this.overlays.cursor = at
     this.queued = at
     if (!this.probing) void this.inspect()
     this.refresh()
   }
   clearHover() {
+    this.located = false
     this.handlers.leave()
     this.hoverRevision++
     this.queued = undefined
@@ -444,7 +451,9 @@ export class GridView {
           }
           this.dragging = undefined
         },
-        leave: () => this.clearHover(),
+        leave: () => {
+          if (!this.located) this.clearHover()
+        },
         pinch: (ratio, pt, pan) => {
           this.dragging = 'pan'
           this.pan(pan.x, pan.y)

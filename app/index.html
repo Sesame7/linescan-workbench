@@ -306,7 +306,9 @@
         <div id="processBody"></div>
       </aside>
       <footer id="status">
-        <button id="frameButton" data-menu="jump" title="定位原始帧 (J)" hidden></button>
+        <button id="frameButton" data-menu="jump" title="按行列定位 (J)" hidden>
+          <i data-i="locate"></i><span id="jumpRange"></span>
+        </button>
         <span id="dimensions"></span>
         <span class="flex"></span>
         <output id="probe"></output>
@@ -356,11 +358,11 @@
     <div class="menu" id="saveMenu" role="menu" hidden>
       <button id="saveProject" title="保存工程 (Ctrl + S)"><i data-i="file"></i>保存工程</button>
       <button id="saveImage"><i data-i="image"></i>保存画面 PNG</button>
-      <button id="saveSection"><i data-i="wave"></i>导出截面 CSV</button>
-      <button id="saveNative"><i data-i="roi"></i>导出原值 NPZ</button>
+      <button id="saveSection" hidden></button>
+      <button id="saveNative" hidden></button>
       <button id="savePCD" hidden></button>
       <button id="saveSimulation"><i data-i="stream"></i>模拟采集</button>
-      <button id="saveCloud"><i data-i="cloud"></i>导出当前点云 PLY</button>
+      <button id="saveCloud" hidden></button>
       <button id="savePlan" hidden><i data-i="inspect"></i>保存检测方案</button>
     </div>
     <dialog id="rawDialog" aria-label="读取 RAW"></dialog>

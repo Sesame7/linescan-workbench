@@ -95,7 +95,7 @@
 导出区域尺寸 CSV	Export dimensions as CSV
 结束处理 (Esc)	End processing (Esc)
 结束处理	End processing
-定位原始帧 (J)	Locate source frame (J)
+按行列定位 (J)	Go to row and column (J)
 收起面板	Collapse panel
 采集回放	Scan playback
 载入检测方案	Load plan
@@ -111,9 +111,8 @@
 保存工程 (Ctrl + S)	Save project (Ctrl + S)
 保存工程	Save project
 保存画面 PNG	Save view as PNG
-导出截面 CSV	Export profile CSV
-导出原值 NPZ	Export raw values as NPZ
-导出当前点云 PLY	Export cloud as PLY
+截面 CSV	Profile CSV
+当前点云 PLY	Current cloud PLY
 保存检测方案	Save plan
 读取 RAW	Read RAW
 标注	Annotate
@@ -2620,9 +2619,7 @@ UTF-8，line 从 0 起算。时间列用 timestamp_us，encoder 为累计脉冲�
 全部实测点 PLY	All measured points PLY
 全部有限 XYZ 与源文件颜色	All finite XYZ and source colors
 原值 NPZ	Raw NPZ
-导出三角网 PLY	Export mesh PLY
-导出剖线 CSV	Export section CSV
-导出选区 CSV	Export region CSV
+三角网 PLY	Mesh PLY
 ZIP 内文件校验失败	ZIP entry failed validation
 ZIP 目录不完整或已损坏	ZIP directory incomplete or damaged
 请先合并分卷压缩包	Combine archive volumes first
@@ -2721,7 +2718,10 @@ mm · 有效率 ≥	mm · Coverage ≥
 该点在当前高度筛选范围之外	This point lies outside the height filter.
 点号	Point ID
 按点号定位 (J)	Go to point ID (J)
-点号范围为 0 –	Point IDs range from 0 –
+范围为	range
+扫描行号	Scan line
+行号	Row
+定位方式	Locate by
 取点限当前分段	Pick points within the current segment.
 强度	Intensity
 着色	Color by

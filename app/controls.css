@@ -134,6 +134,11 @@
 #locate input {
   width: 103px;
 }
+#locate select {
+  min-width: 0;
+  flex: 1;
+  padding-left: 5px;
+}
 #locate #goPoint {
   width: 134px;
 }
@@ -665,16 +670,15 @@ input[aria-invalid='true'] {
     min-height: 31px;
     height: 31px;
   }
-  #status:not(.empty-probe) #dimensions,
-  #status:not(.empty-probe) #frameButton {
+  #status:not(.empty-probe) #dimensions {
     display: none;
   }
-  #status:not(.empty-probe) #frameButton.pointJump {
+  #status:not(.empty-probe) #frameButton {
     display: flex;
     padding: 0 5px;
     flex: none;
   }
-  #status:not(.empty-probe) #frameButton.pointJump span {
+  #status:not(.empty-probe) #frameButton span {
     display: none;
   }
   #probe {
