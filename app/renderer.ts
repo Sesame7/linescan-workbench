@@ -107,6 +107,9 @@ function hardware(c: HTMLCanvasElement, gl: WebGL2RenderingContext): Renderer {
       gl.useProgram(null)
       gl.deleteProgram(program)
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+      // Disposed canvases are replaced, never reused. Release the browser's
+      // limited pool of WebGL contexts instead of waiting for garbage collection.
+      if (!gl.isContextLost()) gl.getExtension('WEBGL_lose_context')?.loseContext()
     },
   }
 }

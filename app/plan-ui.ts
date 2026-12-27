@@ -12,6 +12,8 @@ import { dimensions } from './part-rule.ts'
 import { names } from './suite.ts'
 import { patternDescription } from './pattern.ts'
 import { featureDescription, heightUnit } from './feature.ts'
+import { poses } from './point-pair.ts'
+import { registrationDialog } from './registration-ui.ts'
 import { laserDescription } from './laser.ts'
 export function currentPlan(ws: Workspace) {
   let action: PlanAction
@@ -39,7 +41,18 @@ function summary(ws: Workspace, p: Plan) {
   const a = p.action
   const pairs: [string, string][] = [['任务', names[a.kind]]]
   const { offset, missing, floor, ceiling } = p.settings
-  if (a.kind === 'series') {
+  if (a.kind === 'register') {
+    const q = a.spec
+    pairs.push(
+      ['参考点云', q.reference],
+      ['方式', poses[q.method] + (q.refine ? ' · 精配准' : '')],
+      ['范围', '全部实测点'],
+    )
+    if (q.anchors) pairs.push(['对应点', q.anchors.length + ' 对 · 仅原点云'])
+    if (q.keep) pairs.push(['拟合保留率', q.keep + '%'])
+    pairs.push(['距离限', q.tolerance === null ? '未设限' : q.tolerance + ' ' + p.unit])
+    if (q.tolerance !== null) pairs.push(['双向最低覆盖率', q.minCoverage + '%'])
+  } else if (a.kind === 'series') {
     const { channel, tool, pins, start, end } = a.spec
     const { metric, low, high, consecutive, minValid } = a.rule
     const m = metricsFor(fieldsFor(ws.ds, channel, tool, p.scale)).find(f => f.id === metric)!
@@ -214,6 +227,7 @@ export function applyPlan(
   locate?: number,
   audit?: import('./scores.ts').ReviewFilter,
 ) {
+  if (plan.action.kind === 'register') return registrationDialog(ws, plan)
   ws.closeTools()
   Object.assign(ws.settings, plan.settings)
   ws.ruler.setScale(plan.scale)

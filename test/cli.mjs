@@ -4,6 +4,7 @@ import { mkdir, readFile, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { unzipSync, zipSync } from 'fflate'
 import { input, open } from './helpers.mjs'
+import { cloudSample } from '../scripts/cloud-sample.mjs'
 import { textureSample } from '../scripts/texture-sample.mjs'
 import { flatSample } from '../scripts/flat-sample.mjs'
 import { inspectFlat } from '../app/flat-field.ts'
@@ -134,6 +135,18 @@ const evaluation = await readFile(join(score, 'evaluation.csv'), 'utf8')
 assert.match(evaluation, /training_excluded/)
 assert.match(evaluation, /像素模型,4,8,0,2,2,0,0,2,0,1353,6,0,.*?,8\s*$/)
 assert.match(await readFile(join(score, 'report.html'), 'utf8'), /已排除 8 张训练图/)
+const fixture = join(tmp, 'cloud-scenes.zip'),
+  fixtureOut = join(tmp, 'fixture')
+await writeFile(fixture, zipSync(await cloudSample()))
+run(['--plan', 'docs/plans/fixture.lsw.json', fixture, '--out', fixtureOut, '--strict'], 2)
+const fixtureLog = JSON.parse(await readFile(join(fixtureOut, 'run.json'), 'utf8'))
+assert.deepEqual(
+  fixtureLog.groups.map(g => g.items[0].status),
+  ['over', 'skip', 'ok'],
+)
+assert.equal(fixtureLog.groups[0].items[0].over, 1066)
+const report = unzipSync(await readFile(join(fixtureOut, 'report.zip')))
+assert.match(new TextDecoder().decode(report['details/0001-01.csv']), /current_to_reference/)
 console.log(
   'Standalone Node CLI, strict exits, legacy plan, frame mode, simulator, texture model, flat-field correction and historical reports OK',
 )

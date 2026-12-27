@@ -1,0 +1,326 @@
+#registerDialog {
+  width: min(1560px, 96vw);
+  height: min(1100px, 93dvh);
+  max-width: none;
+  max-height: none;
+  border: 0;
+  padding: 0;
+  border-radius: 14px;
+  color: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  overflow: auto;
+}
+#registerDialog::backdrop {
+  background: #06121cc4;
+}
+#registerDialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+#registerDialog .batchHead {
+  padding: 8px 14px 8px 20px;
+}
+#registerDialog .batchHead > strong {
+  flex: none;
+}
+#registerDialog .batchHead > button {
+  margin-left: auto;
+}
+#regStatus,
+.regBar,
+.regBar label,
+.regSwitch,
+.regSave,
+#regBusy,
+#regFooter,
+#regStats,
+#regAnchors,
+.pairHead,
+#regKey {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.regBar,
+#regFooter,
+#regStats,
+#regAnchors,
+#regStatus {
+  flex-wrap: wrap;
+}
+.regBar {
+  padding: 10px 16px;
+  gap: 12px;
+}
+.regBar label {
+  white-space: nowrap;
+  min-width: 0;
+  color: var(--muted);
+}
+.regBar label :is(select, input) {
+  color: var(--ink);
+}
+.regBar label:has(#regTarget) {
+  flex: 1 1 210px;
+  min-width: 100px;
+}
+#regTarget {
+  width: 100%;
+}
+#regSetup input[type='number'] {
+  width: 86px;
+}
+#regSetup #regScale {
+  width: 108px;
+}
+#regMore {
+  padding-top: 0;
+}
+#regActions {
+  padding: 7px 14px;
+}
+.regSwitch {
+  gap: 2px;
+}
+.regSave {
+  margin-left: auto;
+}
+#regUnit,
+#regCounts {
+  font-size: 12px;
+  color: var(--muted);
+}
+#regStatus {
+  margin-left: 12px;
+  font-size: 12px;
+}
+#regStatus .ok,
+#regWorst {
+  color: var(--accent);
+}
+#regStatus .review,
+.regWarning {
+  color: #83500d;
+}
+#regError,
+#regStatus .over {
+  color: #b43f1b;
+}
+#regError {
+  padding: 2px 18px 9px;
+  overflow-wrap: anywhere;
+}
+#regBusy {
+  padding: 2px 18px 8px;
+}
+#regBusy progress {
+  flex: 1;
+  accent-color: var(--accent);
+}
+#regViews {
+  flex: 1 0 150px;
+  position: relative;
+  background: #101c24;
+  display: grid;
+  gap: 1px;
+}
+#regViews.pairSplit {
+  grid-template-columns: 1fr 1fr;
+  background: #42525d;
+}
+.pairPane {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  background: radial-gradient(ellipse at 50% 45%, #192b35, #0c151c);
+}
+.pairPane canvas {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  cursor: grab;
+  outline-offset: -2px;
+}
+.pairPane canvas:active {
+  cursor: grabbing;
+}
+.pairPane .pairMarks {
+  pointer-events: none;
+}
+.pairHead {
+  position: absolute;
+  inset: 10px 12px auto;
+  color: #def0f5;
+  pointer-events: none;
+}
+.pairHead span {
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: #10222baf;
+  border-radius: 6px;
+  padding: 5px 10px;
+  margin-right: auto;
+}
+.pairHead button {
+  pointer-events: auto;
+  font-size: 12px;
+  min-height: 30px;
+  padding: 0 9px;
+  background: var(--glass);
+}
+.pairHead button:hover {
+  background: #324854;
+}
+#regKey,
+#regProbe {
+  position: absolute;
+  bottom: 12px;
+  left: 14px;
+  color: #f2f6f7;
+  background: var(--glass);
+  padding: 6px 11px;
+  border-radius: 6px;
+  font-size: 12px;
+  pointer-events: none;
+}
+#regProbe {
+  left: auto;
+  right: 14px;
+}
+.swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.swatch.current {
+  background: #3dccbd;
+}
+.swatch.reference {
+  background: #ff9e46;
+}
+.swatch.over {
+  background: #fd4f36;
+}
+#regKey .gradient {
+  width: 92px;
+  height: 6px;
+  background: linear-gradient(90deg, #2aaabf, #f7c150);
+  border-radius: 4px;
+}
+#regFooter {
+  padding: 8px 18px;
+  min-height: 50px;
+  justify-content: space-between;
+}
+#regDetails {
+  margin-left: auto;
+}
+#regStats,
+#regSummary {
+  gap: 16px;
+}
+#regSummary {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  overflow: auto;
+  max-height: 22dvh;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding: 8px 0;
+  font-size: 12px;
+  line-height: 1.8;
+}
+#regSummary summary {
+  cursor: pointer;
+}
+#regSummary pre {
+  margin: 0;
+  font: 12px/1.6 var(--mono);
+}
+@media (max-width: 790px) {
+  #registerDialog {
+    width: 100vw;
+    height: 100dvh;
+    border-radius: 0;
+  }
+  #registerDialog .batchHead {
+    padding: 4px 10px;
+  }
+  #registerDialog .regBar,
+  #regFooter {
+    padding: 6px 10px;
+    gap: 5px;
+  }
+  #regStats,
+  #regAnchors,
+  .regBar label {
+    gap: 5px;
+  }
+  #registerDialog button {
+    padding: 0 7px;
+    font-size: 12px;
+    min-height: 30px;
+  }
+  #regSetup #regTolerance,
+  #regSetup #regKeep,
+  #regSetup #regCoverage {
+    width: 66px;
+  }
+  #regSetup input[type='number'] {
+    padding: 0 5px;
+  }
+  .regBar label:has(#regTarget) {
+    flex-basis: 155px;
+  }
+  #regViews.pairSplit {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr 1fr;
+    flex-basis: 290px;
+  }
+  #regProbe {
+    bottom: 42px;
+    left: 8px;
+    right: auto;
+  }
+  #regKey {
+    left: 8px;
+    bottom: 6px;
+  }
+  #regFooter {
+    font-size: 12px;
+    min-height: 37px;
+  }
+  #regStatus {
+    margin-left: 0;
+  }
+  #regActions .regSwitch {
+    order: -1;
+  }
+}
+@media (max-width: 480px) {
+  #regSetup .regBar:first-child label:has(#regTarget) {
+    flex-basis: calc(100% - 122px);
+  }
+  #regSetup #regCoverage {
+    width: 59px;
+  }
+  #regSetup #regRun {
+    margin-left: auto;
+  }
+  #regMinRow {
+    order: 3;
+  }
+  #regFooter:has(#regAnchors:not([hidden])) #regCounts {
+    display: none;
+  }
+  #regSummary details {
+    width: 100%;
+    overflow: auto;
+  }
+}

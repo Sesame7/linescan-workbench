@@ -15,12 +15,15 @@ import { checkAlignment, type AlignmentSpec } from './alignment.ts'
 import { checkTiming, embeddedTiming, type TimingSpec } from './timing.ts'
 import { checkPattern, type PatternSpec } from './pattern.ts'
 import { checkedFeature, type FeatureSpec } from './feature.ts'
+import { checkedRegister, type RegisterSpec } from './point-pair.ts'
+import { distanceUnit } from './registration.ts'
 import { checkedLaser, type LaserSpec } from './laser.ts'
 
 const schema = 'linescan-workbench/plan-1'
 const extended = 'linescan-workbench/plan-2'
 const regional = 'linescan-workbench/plan-3'
 const formatFor = (a: PlanAction) =>
+  a.kind === 'register' ||
   a.kind === 'laser' ||
   (a.kind === 'surface' && (a.spec.peer?.pass || a.spec.peer?.block || a.spec.model)) ||
   (a.kind === 'series' && (a.rule.metric === 'zone' || a.rule.metric.endsWith('_zone')))
@@ -33,6 +36,7 @@ const formatFor = (a: PlanAction) =>
       ? extended
       : schema
 export type PlanAction =
+  | { kind: 'register'; spec: RegisterSpec }
   | { kind: 'laser'; spec: LaserSpec }
   | { kind: 'feature'; spec: FeatureSpec }
   | { kind: 'pattern'; spec: PatternSpec }
@@ -120,6 +124,13 @@ function readAction(
     const fields = fieldsFor(ds, channel, tool, scale)
     unit = checkRule(rule, fields).unit
     checked = { kind: 'series', spec, rule }
+  } else if (action.kind === 'register') {
+    check(
+      settings.floor === null && settings.ceiling === null,
+      '点云对照按全部实测点运行，请移除显示筛选',
+    )
+    checked = { kind: 'register', spec: checkedRegister(ds, action.spec) }
+    unit = distanceUnit(scale)
   } else if (action.kind === 'laser') {
     checked = { kind: 'laser', spec: checkedLaser(ds, action.spec) }
     unit = '%'

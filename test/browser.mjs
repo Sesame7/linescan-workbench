@@ -15,6 +15,7 @@ import { exerciseAdvanced } from './advanced-browser.mjs'
 import { exerciseBatch } from './batch-browser.mjs'
 import { exerciseCommission } from './commission-browser.mjs'
 import { exercisePatterns } from './pattern-browser.mjs'
+import { exerciseRegister } from './register-browser.mjs'
 import { exerciseTexture } from './texture-browser.mjs'
 import { exerciseLaser } from './laser-browser.mjs'
 import { exerciseMesh } from './mesh-browser.mjs'
@@ -147,6 +148,11 @@ try {
         '#syncBody',
         '#syncForm',
         '#dList',
+        '#registerDialog',
+        '#regFooter',
+        '#regSetup',
+        '#regActions',
+        '#trainDialog',
         '#batchDialog',
         '#batchMain',
         '#batchGroups',
@@ -502,6 +508,7 @@ try {
   await exerciseFlat(page, { click, open, visible, waitText, size, save, photograph, settle })
   await exerciseLaser(page, { click, open, visible, waitText, save, size, photograph, settle })
   await exerciseTexture(page, { click, open, visible, waitText, save, size, photograph, settle })
+  await exerciseRegister(page, { click, open, visible, waitText, save, size, photograph, settle })
   await exerciseProject(page, {
     click,
     open,

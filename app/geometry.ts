@@ -155,24 +155,24 @@ export function fitCircle(points: XY[]) {
   return { ...errors.result(), center: { x: center.x + cx, y: center.y + cy }, radius }
 }
 
-/** Orthogonal least squares. A symmetric Jacobi eigensolver handles vertical planes too. */
-function normalOf(a: number[][]): XYZ {
-  const v = [
-    [1, 0, 0],
-    [0, 1, 0],
-    [0, 0, 1],
-  ]
-  const trace = a[0][0] + a[1][1] + a[2][2]
-  check(Number.isFinite(trace) && trace > 0, '测点重合或超出计算范围')
-  for (let i = 0; i < 32; i++) {
+/** Orthogonal Jacobi rotations for the 3D covariance and 4D quaternion systems.
+ * Input is a small, symmetric scratch matrix. The eigenvectors are columns. */
+export function symmetric(a: number[][]) {
+  const n = a.length
+  const size = Math.max(...a.flat().map(Math.abs))
+  check(Number.isFinite(size), '坐标超出计算范围')
+  const v = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => Number(i === j)))
+  for (let iter = 0; iter < 64; iter++) {
     let p = 0,
       q = 1
-    for (let k = 0; k < 2; k++)
-      if (Math.abs(a[k][2]) > Math.abs(a[p][q])) {
-        p = k
-        q = 2
+    for (let i = 0; i < n - 1; i++)
+      for (let j = i + 1; j < n; j++) {
+        if (Math.abs(a[i][j]) > Math.abs(a[p][q])) {
+          p = i
+          q = j
+        }
       }
-    if (Math.abs(a[p][q]) < 1e-15 * trace) break
+    if (Math.abs(a[p][q]) <= 1e-15 * size) break
     const rad = Math.atan2(2 * a[p][q], a[q][q] - a[p][p]) / 2
     const c = Math.cos(rad),
       s = Math.sin(rad)
@@ -182,7 +182,7 @@ function normalOf(a: number[][]): XYZ {
     a[p][p] = c * c * pp - 2 * c * s * pq + s * s * qq
     a[q][q] = s * s * pp + 2 * c * s * pq + c * c * qq
     a[p][q] = a[q][p] = 0
-    for (let k = 0; k < 3; k++) {
+    for (let k = 0; k < n; k++) {
       if (k !== p && k !== q) {
         const u = a[k][p],
           w = a[k][q]
@@ -195,7 +195,17 @@ function normalOf(a: number[][]): XYZ {
       v[k][q] = s * u + c * w
     }
   }
-  const [i, j] = [0, 1, 2].sort((x, y) => a[x][x] - a[y][y])
+  const order = Array.from({ length: n }, (_, i) => i).sort((i, j) => a[i][i] - a[j][j])
+  return { v, order }
+}
+
+function normalOf(a: number[][]): XYZ {
+  const trace = a[0][0] + a[1][1] + a[2][2]
+  check(Number.isFinite(trace) && trace > 0, '测点重合或超出计算范围')
+  const {
+    v,
+    order: [i, j],
+  } = symmetric(a)
   check(a[j][j] - a[i][i] > 1e-12 * trace, '测点共线或平面方向不确定')
   const sign = Math.sign([v[2][i], v[1][i], v[0][i]].find(x => Math.abs(x) > 1e-10)!)
   return { x: v[0][i] * sign, y: v[1][i] * sign, z: v[2][i] * sign }

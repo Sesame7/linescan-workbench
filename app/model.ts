@@ -250,6 +250,15 @@ export function inputPoint(c: Pick<Cloud, 'sourceIds' | 'pointOffset'>, index: n
 export interface Methods {
   identity: { args: Record<string, never>; result: string }
   flat: { args: import('./flat-field.ts').FlatJob; result: import('./flat-field.ts').FlatPreview }
+  pairPreview: {
+    args: { reference: string }
+    result: Awaited<ReturnType<typeof import('./point-pair.ts').previewPair>>
+  }
+  register: {
+    args: import('./registration.ts').RegisterJob
+    result: import('./registration.ts').Registration
+  }
+  differenceFile: { args: import('./registration-output.ts').DifferenceFile; result: Blob }
   train: { args: { ids: number[] }; result: Awaited<ReturnType<typeof import('./training.ts').train>> }
   masks: { args: { all: boolean }; result: import('./masks.ts').Masks }
   evidence: { args: import('./notes.ts').Context; result: import('./notes.ts').Evidence }

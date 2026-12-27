@@ -15,6 +15,8 @@ import { SeriesPanel } from './series-ui.ts'
 import { SurfacePanel } from './surface-ui.ts'
 import { SyncPanel } from './sync-ui.ts'
 import { snapshot } from './capture.ts'
+import { canBeCloud } from './point-pair.ts'
+import { registrationDialog } from './registration-ui.ts'
 import { SliceView } from './slice-view.ts'
 
 export class Workspace {
@@ -34,6 +36,7 @@ export class Workspace {
   series: SeriesPanel
   surface: SurfacePanel
   sync: SyncPanel
+  batchRegistration?: import('./plan.ts').Plan
   cloudArea?: Bounds
   settings: Options
   mode: View
@@ -78,6 +81,8 @@ export class Workspace {
     $('togglePlot').hidden = true
     $('analyze').hidden = true
     $('passDiff').hidden = true
+    $('cloudDiff').hidden =
+      ds.kind !== 'points' || !index.groups.some(g => g.id !== ds.id && canBeCloud(g))
     $('dimensions').textContent = sizeText(ds)
     $('panels').classList.remove('selecting')
     readout([])
@@ -432,6 +437,7 @@ export class Workspace {
   private bind() {
     const click = (id: string, f: () => void) =>
       $(id).addEventListener('click', f, { signal: this.signal })
+    click('cloudDiff', () => registrationDialog(this))
     click('display', () => displayOptions(this))
     click('issues', () => this.info(true))
     click('zoomIn', () => this.zoom(1.35))
@@ -460,6 +466,7 @@ export class Workspace {
     else if (this.sync.active && key === 'escape') this.sync.escape()
     else if (key === 'l' && this.linkable) this.toggleLink()
     else if (key === 'c' && this.sync.available) this.sync.active ? this.sync.close() : this.sync.open()
+    else if (key === 'd' && !$('cloudDiff').hidden) $('cloudDiff').click()
     else if (key === 'd' && this.surface.available) this.surface.toggle()
     else if (key === 'b' && this.series.available) this.series.toggle()
     else if (key === 'g' && this.mode === 'cloud' && this.scene?.canSwitch) $('cloudStats').click()

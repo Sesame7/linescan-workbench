@@ -1,6 +1,7 @@
 import { pack } from './pack.ts'
 import { check } from './model.ts'
 import { row, csvBlob } from './csv.ts'
+import { poses } from './point-pair.ts'
 import { imageResult, scoreColumns, scoreCells } from './scores.ts'
 import { evaluationCSV, evaluationTable } from './mask-report.ts'
 import { esc, fmt } from './ui.ts'
@@ -33,6 +34,16 @@ export function limits(low: number | null, high: number | null, unit: string) {
 }
 export function description(p: Plan) {
   const a = p.action
+  if (a.kind === 'register') {
+    const q = a.spec
+    return [
+      q.reference,
+      poses[q.method],
+      q.tolerance === null
+        ? '未设限'
+        : '≤ ' + q.tolerance + ' ' + p.unit + ' · 双向 ≥ ' + q.minCoverage + '%',
+    ].join(' · ')
+  }
   if (a.kind === 'laser') return laserDescription(a.spec)
   if (a.kind === 'feature')
     return featureDescription(a.spec) + (a.spec.height ? ' ' + heightUnit(p.scale) : '')

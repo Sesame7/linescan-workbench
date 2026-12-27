@@ -20,6 +20,9 @@ export class Neighborhood {
   private stack?: Int32Array
   private classes?: Int8Array
   private write = 0
+  private boxes?: Float64Array
+  private found = -1
+  private best = Infinity
   private constructor(xyz: Float64Array, ids: Int32Array, dim: 2 | 3) {
     this.xyz = xyz
     this.ids = ids
@@ -31,11 +34,13 @@ export class Neighborhood {
     dim: 2 | 3 = 3,
     yieldWork: YieldWork = unpaced,
     include?: Int8Array,
+    boxes = false,
   ) {
     let count = 0
     const ids = new Int32Array(xyz.length / 3)
     for (let i = 0; i < ids.length; i++) if (!include || include[i]) ids[count++] = i
     const index = new Neighborhood(xyz, ids.subarray(0, count), dim)
+    if (boxes) index.boxes = new Float64Array(6 * Math.ceil(count / 16))
     // Split the top of the tree breadth-first so long builds can yield between blocks.
     let ranges = [0, count],
       done = 0
@@ -91,6 +96,18 @@ export class Neighborhood {
       this.dimensions === 3 && z1 - z0 > Math.max(x1 - x0, y1 - y0) ? 2 : x1 - x0 >= y1 - y0 ? 0 : 1
     const m = (a + b) >> 1
     this.axis[m] = d
+    if (this.boxes && b - a >= 32) {
+      // A subtree with >=32 points has its median at least 16 indices
+      // from either boundary pivot, so retained nodes have distinct slots.
+      const o = 6 * (m >> 4),
+        bb = this.boxes
+      bb[o] = x0
+      bb[o + 1] = x1
+      bb[o + 2] = y0
+      bb[o + 3] = y1
+      bb[o + 4] = z0
+      bb[o + 5] = z1
+    }
     // Three-way partition keeps grid lines and repeated coordinates balanced.
     for (let tries = 0; a + 1 < b; tries++) {
       if (tries > 32) {
@@ -185,6 +202,47 @@ export class Neighborhood {
     if (d * d < bins[k]) {
       if (d >= 0) this.nearest(m + 1, b)
       else this.nearest(a, m)
+    }
+  }
+  /** Exact nearest point to an arbitrary query, including zero distances.
+   * Bounding boxes prune entire sheets for points far outside the scan. */
+  closest(x: number, y: number, z: number) {
+    this.x = x
+    this.y = y
+    this.z = z
+    this.found = -1
+    this.best = Infinity
+    if (this.ids.length) this.findClosest(0, this.ids.length)
+    return this.found
+  }
+  get squared() {
+    return this.best
+  }
+  private findClosest(a: number, b: number) {
+    const m = (a + b) >> 1
+    const bb = this.boxes
+    if (bb && b - a >= 32) {
+      const o = 6 * (m >> 4)
+      const dx = Math.max(0, bb[o] - this.x, this.x - bb[o + 1])
+      const dy = Math.max(0, bb[o + 2] - this.y, this.y - bb[o + 3])
+      const dz = this.dimensions === 3 ? Math.max(0, bb[o + 4] - this.z, this.z - bb[o + 5]) : 0
+      if (dx * dx + dy * dy + dz * dz >= this.best) return
+    }
+    const id = this.ids[m],
+      i = 3 * id,
+      v = this.distance2(i)
+    if (v < this.best) {
+      this.best = v
+      this.found = id
+      if (v === 0) return
+    }
+    const d = this.gap(i, this.axis[m])
+    if (d >= 0) {
+      if (m > a) this.findClosest(a, m)
+      if (m + 1 < b && d * d < this.best) this.findClosest(m + 1, b)
+    } else {
+      if (m + 1 < b) this.findClosest(m + 1, b)
+      if (m > a && d * d < this.best) this.findClosest(a, m)
     }
   }
   /** Count neighbors of a source point, excluding itself. Avoid building neighbor arrays. */

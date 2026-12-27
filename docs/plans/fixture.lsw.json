@@ -1,0 +1,42 @@
+{
+  "schema": "linescan-workbench/plan-3",
+  "version": "0.28.0",
+  "input": {
+    "cols": 0,
+    "image": null,
+    "height": null,
+    "rgb": false,
+    "paired": false,
+    "axis": false,
+    "points": "PLY",
+    "ordinate": null,
+    "preset": "",
+    "raw": null
+  },
+  "settings": {
+    "reverse": false,
+    "scan": false,
+    "offset": 0,
+    "pitch": 1,
+    "step": 1,
+    "floor": null,
+    "ceiling": null,
+    "missing": null
+  },
+  "scale": {
+    "xyz": 1
+  },
+  "allLines": false,
+  "action": {
+    "kind": "register",
+    "spec": {
+      "reference": "B-master.ply",
+      "digest": "dfd1281e17d0f69258e0ce56c6b628350e7fd697997ba3948b7be866f4abf237",
+      "method": "auto",
+      "tolerance": 0.2,
+      "minCoverage": 99.5,
+      "keep": 80
+    }
+  },
+  "unit": "mm"
+}

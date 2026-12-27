@@ -1,4 +1,7 @@
 import { Engine, type Signatures } from './data.ts'
+import { previewPair } from './point-pair.ts'
+import { register } from './registration.ts'
+import { differenceFile } from './registration-output.ts'
 import { train } from './training.ts'
 import { inspectMasks } from './masks.ts'
 import { inspectFlat } from './flat-field.ts'
@@ -48,6 +51,24 @@ async function handle(req: RequestMessage) {
       const r = await inspectFlat(engine, req.args, progress)
       return send(r, [r.data.buffer])
     }
+    case 'pairPreview': {
+      const pair = await previewPair(engine, req.args.reference)
+      return send(pair, [
+        pair.current.xyz.buffer,
+        pair.current.ids.buffer,
+        pair.reference.xyz.buffer,
+        pair.reference.ids.buffer,
+      ])
+    }
+    case 'register': {
+      const result = await register(engine, req.args, progress)
+      return send(
+        result,
+        [result.current.view!, result.reference.view!].flatMap(v => Object.values(v).map(a => a.buffer)),
+      )
+    }
+    case 'differenceFile':
+      return send(await differenceFile(engine, req.args, progress))
     case 'train':
       return send(await train(engine, req.args.ids, progress))
     case 'masks': {
@@ -234,6 +255,9 @@ self.onmessage = ({ data }: { data: RequestMessage | { cancel: number } | { acce
       'align',
       'flat',
       'masks',
+      'pairPreview',
+      'register',
+      'differenceFile',
       'train',
       'extract',
       'timing',

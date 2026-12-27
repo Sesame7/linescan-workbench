@@ -12,6 +12,7 @@ export const maxTasks = 32
 export const maxCases = 5000
 const maxBytes = 512 * 1024
 export const names = {
+  register: '点云差异',
   laser: '激光线',
   feature: '部件定位',
   pattern: '周期判定',

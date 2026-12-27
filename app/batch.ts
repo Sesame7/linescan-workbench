@@ -1,5 +1,8 @@
 import { check, groupLabel, lineCount, message, recordAt, type Dataset, type Options } from './model.ts'
 import type { Engine } from './data.ts'
+import { register, registrationStatus } from './registration.ts'
+import { registrationCSV } from './registration-output.ts'
+import { measured, checkedRegister } from './point-pair.ts'
 import { readPlan, type Plan } from './plan.ts'
 import { sweep } from './sweep.ts'
 import { alignChannels, alignmentStatus, alignmentCSV } from './alignment.ts'
@@ -98,6 +101,12 @@ export async function evaluate(
 ): Promise<Summary> {
   const ds = e.active
   const q = candidate.action
+  if (q.kind === 'register' && q.spec.reference === groupLabel(ds) && e.points) {
+    const spec = checkedRegister(ds, q.spec)
+    const ref = await measured(e.points, groupLabel(ds))
+    check(ref.digest === spec.digest, '参考点云内容或点序已变化，请重新选取')
+    return { status: 'skip', note: '参考点云自身' }
+  }
   const peer = q.kind === 'surface' && q.spec.baseline === 'peer' ? q.spec.peer : undefined
   const own = peer && e.groups.filter(g => groupLabel(g) === peer.name)
   const reference = own?.length === 1 && own[0].id === ds.id
@@ -112,6 +121,28 @@ export async function evaluate(
   const { action: a, scale } = p,
     settings = { ...ds.defaults, ...p.settings }
   const details = bytes > 0
+  if (a.kind === 'register') {
+    const r = await register(e, { spec: a.spec, scale }, progress, false)
+    const { status, coverage, error } = registrationStatus(r)
+    const { current: x, reference: y } = r
+    return {
+      status,
+      metric: '双向最近点距离',
+      unit: r.unit,
+      max: Math.max(x.max, y.max),
+      mean: (x.mean * x.count + y.mean * y.count) / (x.count + y.count),
+      over: coverage !== undefined ? x.count - x.within! + y.count - y.within! : undefined,
+      valid: x.count + y.count,
+      total: x.count + x.omitted + y.count + y.omitted,
+      note: combined([
+        error,
+        coverage !== undefined && '较低覆盖率 ' + Number(coverage.toFixed(3)) + '%',
+        '当前最大 ' + Number(x.max.toPrecision(6)) + ' · 点 ' + x.worst.id,
+        '参考最大 ' + Number(y.max.toPrecision(6)) + ' · 点 ' + y.worst.id,
+      ]),
+      csv: details ? registrationCSV(r) : undefined,
+    }
+  }
   if (a.kind === 'series') {
     const job = { settings, spec: a.spec, scale }
     const s = await sweep(e, job, (d, t) => progress(0.8 * d, t))

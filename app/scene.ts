@@ -2,9 +2,10 @@ import { Camera, paintCloud, layout, type Preset } from './camera.ts'
 import { drawSection3D } from './section-path.ts'
 import { pinDots } from './tiles.ts'
 import { renderer } from './renderer.ts'
-import { gesture, clientPoint, type XY } from './view.ts'
+import { orbit } from './orbit.ts'
+import { clientPoint, type XY } from './view.ts'
 import type { Workspace } from './workspace.ts'
-import { check, clamp, message, recordAt, type Cloud, type Probe } from './model.ts'
+import { check, message, recordAt, type Cloud, type Probe } from './model.ts'
 import type { SceneView } from './project.ts'
 import type { RulerState } from './project-measure.ts'
 import { $, btn, all, canvas, fmt, comma, pressed, download, setupCanvas, toast } from './ui.ts'
@@ -363,7 +364,6 @@ export class Scene {
   private bind() {
     const signal = this.controller.signal,
       c = this.surface
-    let pan = false
     $('cloudStats').addEventListener(
       'click',
       () => {
@@ -373,61 +373,48 @@ export class Scene {
       },
       { signal },
     )
-    gesture(c, signal, {
-      start: (_, e) => {
-        pan = e.button !== 0 || e.shiftKey
-        readout([])
+    orbit(
+      c,
+      signal,
+      () => this.camera,
+      () => this.refresh(),
+      {
+        start: () => readout([]),
+        hover: p => this.requestPick(p),
+        finish: (p, click, moved) => {
+          if (
+            click &&
+            (this.ws.ruler.active ||
+              this.ws.process.active ||
+              this.ws.measure?.tool === 'section' ||
+              this.ws.slice?.active) &&
+            this.loaded &&
+            this.camera &&
+            this.lastPose &&
+            this.cloud
+          ) {
+            const k = this.camera.pick(p, this.lastPose)
+            if (this.ws.slice?.active) this.ws.slice.pick(k)
+            else if (this.ws.measure?.tool === 'section' && this.cloud.origin && k >= 0) {
+              this.ws.measure.path.pick({
+                line: this.cloud.origin[k * 2 + 1],
+                col: this.cloud.origin[k * 2],
+              })
+            } else if (!this.ws.ruler.active && this.ws.process.active) this.ws.process.pick(k)
+            else if (k >= 0 && this.ws.ruler.active) this.ws.ruler.pickCloud(k, this.range!)
+            else toast('未选中点云中的点')
+          }
+          if (!moved) this.requestPick(p)
+        },
+        leave: () => {
+          cancelAnimationFrame(this.pickId)
+          this.pickId = 0
+          this.ws.measure?.track()
+          this.pointMarker()
+          readout([])
+        },
       },
-      drag: (p, prev) => {
-        const dx = p.x - prev.x,
-          dy = p.y - prev.y
-        if (!this.camera) return
-        if (pan) this.camera.pan(dx, dy, c.clientWidth, c.clientHeight)
-        else this.camera.rotate(dx * 0.006, -dy * 0.006)
-        this.refresh()
-      },
-      wheel: (d, p) => this.zoom(Math.exp(-clamp(d, -420, 420) * 0.0017), p),
-      pinch: (ratio, p, delta) => {
-        if (!this.camera) return
-        this.camera.pan(delta.x, delta.y, c.clientWidth, c.clientHeight)
-        this.zoom(ratio, p)
-      },
-      hover: p => this.requestPick(p),
-      finish: (p, moved, e) => {
-        if (
-          !moved &&
-          e.button === 0 &&
-          !pan &&
-          (this.ws.ruler.active ||
-            this.ws.process.active ||
-            this.ws.measure?.tool === 'section' ||
-            this.ws.slice?.active) &&
-          this.loaded &&
-          this.camera &&
-          this.lastPose &&
-          this.cloud
-        ) {
-          const k = this.camera.pick(p, this.lastPose)
-          if (this.ws.slice?.active) this.ws.slice.pick(k)
-          else if (this.ws.measure?.tool === 'section' && this.cloud.origin && k >= 0) {
-            this.ws.measure.path.pick({
-              line: this.cloud.origin[k * 2 + 1],
-              col: this.cloud.origin[k * 2],
-            })
-          } else if (!this.ws.ruler.active && this.ws.process.active) this.ws.process.pick(k)
-          else if (k >= 0 && this.ws.ruler.active) this.ws.ruler.pickCloud(k, this.range!)
-          else toast('未选中点云中的点')
-        }
-        if (!moved) this.requestPick(p)
-      },
-      leave: () => {
-        cancelAnimationFrame(this.pickId)
-        this.pickId = 0
-        this.ws.measure?.track()
-        this.pointMarker()
-        readout([])
-      },
-    })
+    )
     c.addEventListener(
       'dblclick',
       e => {

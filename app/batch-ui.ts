@@ -136,6 +136,14 @@ export function openBatch(ws: Workspace, open: Follow, text?: string) {
   try {
     const saved = session(ws)
     state = text ? initial(ws, unpack(text, ws.ds)) : (saved.get() ?? initial(ws))
+    if (ws.batchRegistration) {
+      const plan = ws.batchRegistration
+      if (state.editingItem?.plan.action.kind === 'register') state.editingItem.plan = plan
+      else if (!state.tasks.some(t => JSON.stringify(t.plan) === JSON.stringify(plan)))
+        state.tasks = mergeTasks(state.tasks, [{ plan, name: titleOf(plan) }])
+      state.editingItem = undefined
+      state.editing = true
+    }
     saved.set(state)
   } catch (e) {
     toast(message(e))

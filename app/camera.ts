@@ -45,7 +45,7 @@ export function checkedCamera(raw: CameraView): CameraView {
 export function positions(cloud: Cloud, ds: Dataset, opts: Options) {
   return layout(cloud, ds, opts).vertices
 }
-export function layout(cloud: Cloud, ds: Dataset, opts: Options) {
+export function layout(cloud: Pick<Cloud, 'xyz'>, ds: Dataset, opts: Options) {
   const src = cloud.xyz,
     n = src.length
   const p = new Float32Array(n)
@@ -180,6 +180,15 @@ export class Camera {
     matrix.set([a, 0, b, s * b, c, -s * a, -b * c, s, a * c])
     this.centerX += project(0) - x
     this.centerY += project(3) - y
+  }
+  face(n?: { x: number; y: number; z: number }) {
+    this.preset('front')
+    if (n) {
+      this.yaw = -Math.atan2(n.x, n.z)
+      this.pitch = Math.asin(clamp(n.y, -1, 1))
+      this.rotate(0, 0, false)
+      this.fit()
+    }
   }
   preset(type: Preset) {
     this.yaw = type === 'angle' ? -0.36 : 0
