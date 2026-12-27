@@ -1,6 +1,10 @@
 import {
   check,
   lineCount,
+  MAX_PROJECT as limit,
+  groupLabel,
+  passAlias,
+  type Group,
   version,
   type Bounds,
   type Dataset,
@@ -9,7 +13,7 @@ import {
   type Stretch,
 } from './model.ts'
 import { checkedSettings, checkedScale, type Scale } from './scale.ts'
-import { checkedNotes, validateOrigin, type Note, type Origin } from './notes.ts'
+import { checkedNotes, choiceFor, validateOrigin, type Note, type Origin } from './notes.ts'
 import { calibrationFile, type StandardBook } from './standard-file.ts'
 import { checkedBox } from './window.ts'
 import { checkedMesh, gridLimit, type MeshOptions } from './mesh.ts'
@@ -20,7 +24,6 @@ import { checkedPlot, checkedRuler, type RulerState, type Plot } from './project
 import { readFlat, flatLimit, type FlatFile } from './flat-field.ts'
 
 export const projectSchema = 'linescan-workbench/project-1'
-const limit = 28 * 1024 * 1024
 const oversize = '工程文件超过 28 MiB'
 const invalid = '工程文件无效或版本不兼容'
 type Sample = 'demo' | 'strip' | 'reference' | 'gauge'
@@ -234,4 +237,32 @@ export function projectFile(value: Project) {
   const b = new Blob([JSON.stringify(value) + '\n'], { type: 'application/json' })
   check(b.size <= limit, oversize)
   return b
+}
+
+/** Include sources still referenced by rules, the pass view or reviewed
+ * annotations. Embedded calibration coefficients and templates stand alone. */
+export function linkedGroups(p: Project, groups: Group[], active: number) {
+  const ids = new Set([active])
+  const requireOne = (matches: Group[]) => {
+    check(matches.length === 1, '未能唯一匹配工程所需的参考数据')
+    ids.add(matches[0].id)
+  }
+  if (p.mode === 'passes') {
+    const other = passAlias(p.source.name) === 'OUT' ? 'IN' : 'OUT'
+    requireOne(groups.filter(g => passAlias(g.name) === other))
+  }
+  const plans = [p.plan, ...(p.batch?.tasks.map(t => t.plan) ?? [])]
+  for (const plan of plans) {
+    const a = plan?.action
+    const name =
+      a?.kind === 'register' ? a.spec.reference : a?.kind === 'surface' ? a.spec.peer?.name : undefined
+    if (name) requireOne(groups.filter(g => groupLabel(g) === name))
+  }
+  const seen = new Set<string>()
+  for (const { source } of p.notes) {
+    const key = JSON.stringify(source)
+    if (!seen.has(key)) ids.add(choiceFor(source, groups, '工程').id)
+    seen.add(key)
+  }
+  return ids
 }

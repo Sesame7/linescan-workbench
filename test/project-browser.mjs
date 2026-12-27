@@ -1,6 +1,8 @@
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { pgm } from './helpers.mjs'
+import { projectSample } from '../scripts/project-sample.mjs'
+import { unzipSync, zipSync, strFromU8 } from 'fflate'
 
 export async function exerciseProject(
   page,
@@ -54,7 +56,7 @@ export async function exerciseProject(
     name,
     pgm(384, 320, (x, y) => (x + 7 * y) % 251),
   )
-  await open(img, name)
+  await open([img, file('z-extra.pgm', pgm(14, 10)), file('readme.txt', 'not attached')], name)
   await press('r')
   await waitText('#plotStats', '均值')
   const data = await content('#plotStats')
@@ -67,7 +69,40 @@ export async function exerciseProject(
   const a = await checkpoint('crop')
   assert.equal(a.q.notes.length, 1)
   assert.equal(a.q.plot.kind, 'region')
+  await press('Control+s')
+  await page.waitForSelector('#packSources')
+  assert.equal(await page.isChecked('#packSources'), false)
+  await page.check('#packSources')
+  await click('#packChoices summary')
+  await waitText('#packCount', '1 / 2')
+  await page.waitForSelector('#packOptions [data-target]')
+  assert.equal(await page.locator('#packOptions [data-target]:checked:disabled').count(), 1)
+  await click('#packOptions [data-target]:enabled')
+  await waitText('#packCount', '2 / 2')
+  await click('#packOptions [data-target]:enabled')
+  await size(320, 710)
+  await size(1440, 900)
+  await photograph('project-packed')
+  const packed = await save('#projectAccept', 'crop.lsw-project.zip')
+  await ready()
+  const contents = unzipSync(await readFile(packed))
+  assert.deepEqual(Object.keys(contents).sort(), [
+    'data/' + name,
+    'manifest.json',
+    'project.lsw-project.json',
+  ])
+  assert.deepEqual(Buffer.from(contents['data/' + name]), img.buffer)
+  assert.equal(JSON.parse(strFromU8(contents['project.lsw-project.json'])).digest, a.q.digest)
   const encoded = q => file('test.lsw-project.json', JSON.stringify(q))
+  await sample('strip')
+  contents['data/' + name][80] ^= 1
+  await choose(file('changed.lsw-project.zip', zipSync(contents)))
+  await waitText('#toast', '工程包校验失败')
+  await waitText('#fileTitle', '偏差件')
+  await restore(packed)
+  await waitText('#plotStats', '均值')
+  assert.equal(await content('#plotStats'), data)
+  await waitText('#fileTitle', name)
   await sample('strip')
   // An equal-length, same-named image has different content at the very end.
   const other = file(name, img.buffer)
@@ -180,6 +215,38 @@ export async function exerciseProject(
   await waitText('#reviewFilter', '待复核 · 9')
   await size(1440, 900)
   await click('#reviewClose')
+  await restore(file('panel.lsw-project.zip', await (await projectSample()).arrayBuffer()))
+  await waitText('#fileTitle', '02-shift')
+  await waitText('#sOver', '82 行')
+  await press('a')
+  assert.equal(await page.locator('#batchItems input').count(), 3)
+  await click('#batchRun')
+  await waitText('#batchGroups', '73 行无法测量')
+  await click('[data-check="1-1"]')
+  await waitText('#sOver', '71 行')
+  await click('#seriesClose')
+  await open(
+    Array.from('abcdefgh', k => file('sensor-' + k + '.pgm', pgm(32, 20))),
+    'sensor-a.pgm',
+  )
+  await press('Control+s')
+  await page.check('#packSources')
+  await click('#packChoices summary')
+  await waitText('#packCount', '1 / 8')
+  await page.fill('#packSearch', 'sensor-b')
+  await click('#packAll')
+  await waitText('#packCount', '2 / 8')
+  await page.fill('#packSearch', '')
+  await click('#packAll')
+  await waitText('#packCount', '8 / 8')
+  await click('#packNone')
+  await waitText('#packCount', '1 / 8')
+  assert.equal(await page.locator('#packOptions input:checked:disabled').count(), 1)
+  await click('#projectCancel')
+  await ready()
+  console.log(
+    'Portable project with selected originals, saved plan, three-group suite and modified bytes OK',
+  )
   console.log(
     'Project restore, linked originals, failed verification rollback, deduplication, plans, camera and 2D/3D/profile rulers OK',
   )

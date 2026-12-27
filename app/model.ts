@@ -75,6 +75,8 @@ export function measuredZ(p: Points, i: number) {
 }
 export type Input = { path: string; file: File }
 export interface Group {
+  /** Container size can differ from the uncompressed channel byte count. */
+  containerBytes?: number
   pointPage?: { file: number; first: number; count: number; total: number }
   /** Built-in specimen label only. Names and captions remain portable keys. */
   displayName?: string
@@ -309,6 +311,8 @@ export interface Methods {
     result: Awaited<ReturnType<typeof import('./inventory.ts').inventory>>
   }
   identity: { args: Record<string, never>; result: string }
+  packProject: { args: { project: Blob; groups: number[] }; result: Blob }
+  unpackProject: { args: { file: File }; result: { project: Blob; index: Index } }
   flat: { args: import('./flat-field.ts').FlatJob; result: import('./flat-field.ts').FlatPreview }
   pairPreview: {
     args: { reference: string }
@@ -464,6 +468,8 @@ export function message(err: unknown) {
   return err instanceof Error ? err.message : String(err)
 }
 export const MAX_FILE = 256 * 1024 * 1024
+export const MAX_PROJECT = 28 * 1024 * 1024
+export const projectArchive = /\.lsw-project\.zip$/i
 export const MAX_SAMPLES = 64 * 1024 * 1024
 export const MAX_POINTS = 6_000_000
 export function shape(width: number, height: number, channels = 1) {

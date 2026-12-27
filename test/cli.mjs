@@ -9,6 +9,7 @@ import { planeFrames } from '../scripts/laser-standards.mjs'
 import { motionSample } from '../scripts/motion-sample.mjs'
 import { seamSample } from '../scripts/seam-sample.mjs'
 import { jointSample } from '../scripts/joint-sample.mjs'
+import { projectSample } from '../scripts/project-sample.mjs'
 import { flangeSet, flangePCD } from '../scripts/maps.mjs'
 import { profileSet } from '../scripts/extrusion.mjs'
 import { npy } from '../app/numeric.ts'
@@ -70,6 +71,16 @@ assert.equal(weldReport.groups[2].items[0].valid, 948)
     [82, 71, 45],
   )
   assert.equal(joint.groups[2].items[0].valid, 439)
+  const portable = join(tmp, 'panel.lsw-project.zip')
+  await writeFile(portable, (await projectSample()).stream())
+  assert.match(run(['--list', portable]).stdout, /02-shift/)
+  const replay = join(tmp, 'replay')
+  run(['--project', portable, '--strict', '--pictures', '--out', replay], 2)
+  const saved = JSON.parse(await readFile(join(replay, 'run.json'), 'utf8'))
+  assert.equal(saved.groups.length, 1)
+  assert.deepEqual(saved.groups[0].items, joint.groups[1].items)
+  run(['--inventory', '--verify-files', '--strict', '--out', join(tmp, 'panel-files'), portable])
+  run(['--project', portable, '--plan', 'docs/plans/joint.lsw.json', '--out', join(tmp, 'conflict')], 1)
   const html = await readFile(join(output, 'report.html'), 'utf8')
   assert.match(html, /测宽深度 0.2 mm/)
   assert.match(html, /交点列 80\.887 \/ 119\.387/)

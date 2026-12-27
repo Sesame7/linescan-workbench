@@ -6,6 +6,7 @@ import type { Input } from './model.ts'
 import { checkedScale } from './scale.ts'
 import { names } from './suite.ts'
 import { checkedNotes } from './notes.ts'
+import { offerAttachments, type Selection } from './project-attachments.ts'
 
 const axes = { column: '列', pitch: '行', x: 'X', z: 'Z', xyz: 'XYZ' }
 const modes = { passes: '两次过车', height: '高度', cloud: '三维', image: '图像', compare: '双通道' }
@@ -29,34 +30,31 @@ function summary(p: Project) {
   ].join('')
 }
 type Action = 'save' | 'locate' | 'restore'
-export function projectDialog(p: Project, action: Action, signal: AbortSignal) {
+export function projectDialog(p: Project, action: Action, signal: AbortSignal, data?: Selection) {
   const dialog = $<HTMLDialogElement>('projectDialog')
   const saving = action === 'save',
     pick = action === 'locate'
   const title = saving ? '保存工程' : pick ? '选择对应的原始数据' : '恢复工程'
   const primary = pick ? '选择文件' : saving ? '保存' : '核对并恢复'
-  const info =
-    saving && !p.sample
-      ? '工程不包含原始文件。'
-      : !saving && p.notes?.length
-        ? '标注将与当前记录合并。'
-        : ''
+  const info = !saving && p.notes?.length ? '标注将与当前记录合并。' : ''
   dialog.innerHTML = `<div class="drawerHead"><strong id="projectTitle">${title}</strong></div>
    <div class="rawOptions">
      <div class="rawTitle">${esc([p.source.folder, p.sample ? displayLabel(p.source.name) : p.source.name].filter(Boolean).join(' / '))}</div>
      <dl id="projectSummary">${summary(p)}</dl>
+     ${data ? '<div id="projectFiles"></div>' : ''}
      ${info ? '<p>' + info + '</p>' : ''}
      <div class="pair"><button id="projectCancel">取消</button>
        ${pick ? '<button id="projectFolder">文件夹</button>' : ''}
        <button class="solid" id="projectAccept">${primary}</button></div>
    </div>`
-  return new Promise<Input[] | undefined>((resolve, reject) => {
+  const attached = data ? offerAttachments(p, data) : undefined
+  return new Promise<{ items?: Input[]; groups?: number[] }>((resolve, reject) => {
     const close = (ok = false, items?: Input[]) => {
       signal.removeEventListener('abort', cancel)
       dialog.oncancel = null
       dialog.close()
       dialog.replaceChildren()
-      if (ok) resolve(items)
+      if (ok) resolve({ items, groups: attached?.() })
       else reject(canceled())
     }
     const cancel = () => close()

@@ -1,5 +1,6 @@
 import { Engine, type Signatures } from './data.ts'
 import { inventory } from './inventory.ts'
+import { packProject, unpackProject } from './project-pack.ts'
 import { previewPair } from './point-pair.ts'
 import { register } from './registration.ts'
 import { differenceFile } from './registration-output.ts'
@@ -60,6 +61,10 @@ async function handle(req: RequestMessage) {
       return send(await inventory(engine, req.args, progress))
     case 'identity':
       return send(await projectIdentity(engine, progress))
+    case 'packProject':
+      return send(await packProject(engine, req.args.project, req.args.groups, progress))
+    case 'unpackProject':
+      return send(await unpackProject(engine, req.args.file, progress))
     case 'flat': {
       const r = await inspectFlat(engine, req.args, progress)
       return send(r, [r.data.buffer])

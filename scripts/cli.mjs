@@ -7,7 +7,11 @@ import { correctFiles } from './flat.mjs'
 import { train } from '../app/training.ts'
 import { Engine } from '../app/data.ts'
 import { inventory } from '../app/inventory.ts'
-import { check, groupLabel, message, version } from '../app/model.ts'
+import { check, groupLabel, message, projectArchive, version } from '../app/model.ts'
+import { unpackProject } from '../app/project-pack.ts'
+import { checkedProject, linkedGroups, readProject } from '../app/project.ts'
+import { choiceFor } from '../app/notes.ts'
+import { projectIdentity } from '../app/evidence.ts'
 import {
   firstLayout,
   coordinateMode,
@@ -28,6 +32,7 @@ import { historyCSV, loadHistory } from '../app/history.ts'
 const usage = `LineScan Workbench ${version}
   node LineScan-CLI.mjs --train --out <new directory> <paired images and masks> [...]
   node LineScan-CLI.mjs --list <file or directory> [...]
+  node LineScan-CLI.mjs --project <archive.lsw-project.zip> --out <new directory>
   node LineScan-CLI.mjs --inventory [--verify-files] --out <new directory> <input> [...]
   node LineScan-CLI.mjs --plan item.lsw.json --out <new directory> <input> [...]
   node LineScan-CLI.mjs --flat file.lsw-flat.json --out <new directory> <input> [...]
@@ -76,6 +81,30 @@ async function sources(paths) {
   for (const p of paths) await add(resolve(p), basename(resolve(p)) || 'data')
   return files
 }
+async function inputIndex(engine, paths, sample, empty = false) {
+  if (sample)
+    return {
+      index: await engine.index(
+        [],
+        false,
+        sample === 'reference',
+        sample === 'gauge',
+        sample === 'strip',
+      ),
+    }
+  const files = await sources(paths)
+  const packed = files.find(i => i.path === i.file.name && projectArchive.test(i.path))
+  if (!packed) return { index: await engine.indexFiles(files, empty) }
+  check(files.length === 1, '请单独打开工程包')
+  const { project, index } = await unpackProject(engine, packed.file)
+  const doc = await readProject(project)
+  const choice = choiceFor(doc.source, index.groups, '工程')
+  const selected = await engine.select(choice)
+  check((await projectIdentity(selected)) === doc.digest, '工程与当前数据内容不一致')
+  const saved = checkedProject(doc, selected.active)
+  linkedGroups(saved, index.groups, choice.id)
+  return { index, choice, saved }
+}
 async function readSmall(path, limit) {
   const s = await lstat(path)
   check(s.isFile() && s.size <= limit, '参数或历史文件无效或过大')
@@ -92,6 +121,7 @@ async function outputDirectory(path) {
 const options = Object.fromEntries([
   ['simulate', { type: 'boolean' }],
   ['record', { type: 'boolean' }],
+  ['project', { type: 'string' }],
   ['rate', { type: 'string' }],
   ['lag', { type: 'string' }],
   ...['plan', 'inject', 'flat', 'sample', 'mode', 'interpret', 'out'].map(k => [k, { type: 'string' }]),
@@ -146,8 +176,11 @@ export async function cli({ signatures, alignment, ranges }, args = process.argv
         '文件清单需要输入数据和新目录，仅支持 --verify-files 和 --strict',
       )
       const engine = new Engine(signatures, alignment, ranges)
-      const index = await engine.indexFiles(await sources(paths), true)
-      const { csv, counts: c } = await inventory(engine, { verify: !!q['verify-files'] })
+      const { index, choice } = await inputIndex(engine, paths, undefined, true)
+      const { csv, counts: c } = await inventory(engine, {
+        verify: !!q['verify-files'],
+        current: choice,
+      })
       const { dir, save } = await outputDirectory(q.out)
       await save('inventory.csv', csv)
       console.log(index.groups.length + ' 组 · ' + index.total + ' 个文件')
@@ -164,6 +197,18 @@ export async function cli({ signatures, alignment, ranges }, args = process.argv
       return
     }
     check(!q['verify-files'], '--verify-files 仅适用于 --inventory')
+    if (q.project !== undefined) {
+      check(
+        q.out &&
+          !paths.length &&
+          projectArchive.test(q.project) &&
+          Object.keys(q).every(k =>
+            ['project', 'out', 'pictures', 'history', 'strict', 'compact'].includes(k),
+          ),
+        '工程复测需要独立的 .lsw-project.zip 与新输出目录',
+      )
+      paths.push(q.project)
+    }
     if (q.inject !== undefined)
       check(
         q.out &&
@@ -186,7 +231,7 @@ export async function cli({ signatures, alignment, ranges }, args = process.argv
         '训练需要新输出目录，仅支持 --group 选择训练组',
       )
     check(
-      q.list || ((q.inject || q.flat || q.plan || q.train) && q.out),
+      q.list || ((q.project || q.inject || q.flat || q.plan || q.train) && q.out),
       '请选择方案与新输出目录，使用 --help 查看用法',
     )
     check(!q.mode || ['auto', 'matrix', 'xz', 'xyz', 'map', 'map0'].includes(q.mode), '无效的数据布局')
@@ -196,14 +241,9 @@ export async function cli({ signatures, alignment, ranges }, args = process.argv
       '请指定输入数据或一组内置样件',
     )
     const engine = new Engine(signatures, alignment, ranges)
-    const items = q.sample ? [] : await sources(paths)
-    const index = await engine.index(
-      items,
-      false,
-      q.sample === 'reference',
-      q.sample === 'gauge',
-      q.sample === 'strip',
-    )
+    const { index, choice, saved } = await inputIndex(engine, paths, q.sample)
+    const recipe = q.project && (saved?.batch ?? saved?.plan)
+    if (q.project) check(recipe, '工程中没有检测任务')
     if (q.list) {
       for (const g of index.groups) console.log([g.id + 1, groupLabel(g), g.kind, g.files].join('\t'))
       console.log('忽略 ' + index.skipped + ' 个文件')
@@ -211,7 +251,9 @@ export async function cli({ signatures, alignment, ranges }, args = process.argv
     }
     const chosen = new Set((q.group ?? []).map(v => Number(v) - 1))
     for (const n of chosen) check(Number.isInteger(n) && index.groups[n], '组号超出范围')
-    const groups = index.groups.filter(g => !chosen.size || chosen.has(g.id))
+    const groups = index.groups.filter(g =>
+      recipe ? g.id === choice.id : !chosen.size || chosen.has(g.id),
+    )
     if (q.inject) {
       check(groups.length === 1, '模拟副本请用 --group 指定一组数据')
       const job = JSON.parse(await readSmall(q.inject, 65536)),
@@ -245,10 +287,11 @@ export async function cli({ signatures, alignment, ranges }, args = process.argv
       console.log(dir)
       return
     }
-    const text = await readSmall(q.plan, 512 * 1024)
+    const text = recipe ? JSON.stringify(recipe) : await readSmall(q.plan, 512 * 1024)
     const mode = q.mode ?? coordinateMode(text)
     check(!q.frames || groups.length === 1, '逐帧模式请用 --group 指定一组数据')
     const targets = groups.map(g => {
+      if (recipe) return { name: groupLabel(g), args: choice }
       const args = { id: g.id, mode, interpret: q.interpret, full: !!q.full }
       if (g.rawBytes)
         try {

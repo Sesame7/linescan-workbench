@@ -1,6 +1,6 @@
 import type { Acquisition } from './provenance.ts'
 import { Client, aborted, fromPicker, readDrop } from './client.ts'
-import { message, type Methods, type Index, type Input } from './model.ts'
+import { message, projectArchive, type Methods, type Index, type Input } from './model.ts'
 import { $, q, all, input, drawMark, setupIcons, toast, download } from './ui.ts'
 import { about, bindMenus, closeMenu, closeDrawer, listGroups, title } from './shell.ts'
 import { Workspace } from './workspace.ts'
@@ -271,29 +271,44 @@ async function open(
         : Array.isArray(source)
           ? source
           : await readDrop(source as DataTransfer, token.signal)
-    const projects = items.filter(i => /\.lsw-project\.json$/i.test(i.path) && i.path === i.file.name)
+    const projects = items.filter(
+      i =>
+        (projectArchive.test(i.path) || /\.lsw-project\.json$/i.test(i.path)) && i.path === i.file.name,
+    )
     if (projects.length) {
       if (projects.length > 1) throw Error('请一次打开一份工程')
-      const project = await readProject(projects[0].file)
+      const file = projects[0].file
+      let packed: { project: Blob; index: Index } | undefined
+      if (projectArchive.test(file.name)) {
+        if (items.length !== 1) throw Error('请单独打开工程包')
+        client = new Client()
+        packed = await client.call('unpackProject', { file }, token.signal, verification(token))
+      }
+      const project = await readProject(packed?.project ?? file)
       if (token.signal.aborted) return
       items = items.filter(i => i !== projects[0])
       if (items.some(i => /\.lsw(?:-[a-z]+)?\.json$/i.test(i.path) && i.path === i.file.name))
         throw Error('请将工程与其他配置文件分开打开')
       const sample = project.sample
-      if (sample && items.length) throw Error('内置样件的工程请单独打开')
+      if (sample && (items.length || packed)) throw Error('内置样件的工程请单独打开')
       let reuse: Workspace | undefined
-      if (current && !sample && !items.length) {
+      if (!packed && current && !sample && !items.length) {
         try {
           choiceFor(project.source, current.index.groups, '工程')
           reuse = current
         } catch {}
       }
-      const locate = !sample && !items.length && !reuse
-      const selected = await projectDialog(project, locate ? 'locate' : 'restore', token.signal)
+      const locate = !packed && !sample && !items.length && !reuse
+      const { items: selected } = await projectDialog(
+        project,
+        locate ? 'locate' : 'restore',
+        token.signal,
+      )
       if (token.signal.aborted) return
       if (selected) items = selected
-      client = reuse?.client ?? new Client(sample === 'demo')
+      client ??= reuse?.client ?? new Client(sample === 'demo')
       const index =
+        packed?.index ??
         reuse?.index ??
         (await client.call(
           'index',

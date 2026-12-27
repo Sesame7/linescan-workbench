@@ -289,6 +289,49 @@
   overflow-wrap: anywhere;
   text-align: right;
 }
+#projectFiles label {
+  justify-content: flex-start;
+  gap: 8px;
+  cursor: pointer;
+}
+#projectFiles label span {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+#projectFiles input[type='checkbox'] {
+  width: 15px;
+  flex: none;
+}
+#projectFiles summary {
+  padding: 8px 0 0 23px;
+}
+#packSelection {
+  margin: 6px 0 0;
+  padding: 0;
+}
+#packSelection label {
+  margin: 0;
+}
+#packChosen {
+  display: none;
+}
+#packSelection .batchLine {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 3px;
+}
+#packSearch {
+  width: 100%;
+}
+#packOptions {
+  grid-template-columns: minmax(0, 1fr);
+  max-height: min(28vh, 190px);
+  padding-right: 5px;
+}
+#packOptions small {
+  font-size: 11px;
+  color: var(--muted);
+}
 #planDialog p,
 #projectDialog p {
   font-size: 12px;

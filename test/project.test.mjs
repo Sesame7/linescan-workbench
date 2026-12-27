@@ -8,6 +8,9 @@ import { Camera } from '../app/camera.ts'
 import { defaultMesh } from '../app/mesh.ts'
 import { readFile } from 'node:fs/promises'
 import { Engine } from '../app/data.ts'
+import { packProject, unpackProject } from '../app/project-pack.ts'
+import { extract } from '../app/extract.ts'
+import { zipSync, unzipSync, strFromU8, strToU8 } from 'fflate'
 
 test('bundled strip project still locates its source, measurements and three checks', async () => {
   const b = new Blob([await readFile('docs/projects/strip.lsw-project.json')])
@@ -190,4 +193,132 @@ test('camera fits, rotation and pan survive reconstruction, and cloud bookmarks 
     change(copy)
     assert.throws(() => checkedProject(copy, a.ds))
   }
+})
+
+test('selected groups pack actual ZIP members, including masks and timing, and restore the same gaps', async () => {
+  const members = {
+    '测量/scan12.pgm': pgm(12, 17),
+    '测量/scan13.pgm': pgm(12, 17),
+    '测量/scan15.pgm': pgm(12, 17),
+    '测量/scan.timing.csv': strToU8(
+      'frame,row,timestamp_ns,encoder\n12,0,1000,1\n12,1,1200,2\n12,2,1300,3',
+    ),
+    'other/test.pgm': pgm(30, 32),
+    'other/test_mask.pgm': pgm(30, 32),
+    'readme.txt': strToU8('no'),
+    '.hidden.pgm': pgm(2, 2),
+  }
+  const scan = await open([input('接收.zip', zipSync(members)), input('skip.pgm', pgm(3, 4))])
+  const chosen = scan.index.groups.filter(g => g.path.startsWith('接收.zip'))
+  assert.equal(chosen.length, 2)
+  assert.ok(chosen.some(g => g.timing) && chosen.some(g => g.annotation))
+  const ids = chosen.map(g => g.id)
+  const a = await photo(scan)
+  const progress = []
+  const packed = await packProject(scan.engine, projectFile(a), ids, (i, total) =>
+    progress.push(i / total),
+  )
+  assert.equal(progress.at(-1), 1)
+  const decoded = unzipSync(new Uint8Array(await packed.arrayBuffer()))
+  const files = Object.keys(decoded).filter(k => k.startsWith('data/'))
+  assert.equal(files.length, 6)
+  for (const k of files) assert.deepEqual(decoded[k], members[k.slice('data/接收.zip/'.length)])
+  const next = new Engine()
+  const { project, index } = await unpackProject(next, packed)
+  assert.equal(index.groups.length, 2)
+  const draft = await readProject(project)
+  const ds = await next.open(choiceFor(draft.source, index.groups))
+  assert.deepEqual(checkedProject(draft, ds), a)
+  assert.equal(await projectIdentity(next), a.digest)
+  assert.equal(ds.last, 15)
+  assert.equal(ds.frames, 3)
+  assert.equal(ds.gaps, 1)
+  await assert.rejects(packProject(scan.engine, projectFile(a), [ids[1]]), /无效/)
+  await assert.rejects(
+    packProject(scan.engine, projectFile(a), ids, () => {
+      throw Error('cancel')
+    }),
+    /cancel/,
+  )
+})
+test('an NPZ is attached as its physical source and reopened with the original calibrated channel', async () => {
+  const a = await open(frames())
+  const crop = await extract(a.engine, {
+    box: { left: 0, top: 0, right: 12, bottom: 45 },
+    settings: a.settings,
+    scale: { column: 0.05, pitch: 0.1 },
+  })
+  const b = await open([input('segment.npz', crop)])
+  const project = projectFile(await photo(b))
+  const packed = await packProject(b.engine, project, [0])
+  const decoded = unzipSync(new Uint8Array(await packed.arrayBuffer()))
+  assert.deepEqual(decoded['data/segment.npz'], new Uint8Array(await crop.arrayBuffer()))
+  const next = new Engine()
+  const { index } = await unpackProject(next, packed)
+  const ds = await next.open({ id: 0 })
+  assert.equal(index.groups[0].containerBytes, crop.size)
+  assert.deepEqual(ds.cut.scale, { column: 0.05, pitch: 0.1 })
+  assert.equal(await projectIdentity(next), await projectIdentity(b.engine))
+})
+test('archive boundaries reject ambiguous names, modified members, absent sources and changed group definitions', async () => {
+  const a = await open(frames())
+  const p = projectFile(await photo(a))
+  const packed = await packProject(a.engine, p, [0])
+  const catalog = await new Engine().index([input('camera/backup.lsw-project.zip', packed), ...frames()])
+  assert.equal(catalog.groups.length, 1)
+  assert.equal(catalog.skipped, 1)
+  const edit = async mutate => {
+    const contents = unzipSync(new Uint8Array(await packed.arrayBuffer()))
+    const m = JSON.parse(strFromU8(contents['manifest.json']))
+    mutate(contents, m)
+    contents['manifest.json'] = strToU8(JSON.stringify(m))
+    return unpackProject(new Engine(), new Blob([zipSync(contents)]))
+  }
+  const first = 'data/camera/strip_1.pgm'
+  await assert.rejects(
+    edit(c => delete c[first]),
+    /无效/,
+  )
+  await assert.rejects(
+    edit(c => (c[first][12] ^= 1)),
+    /校验失败/,
+  )
+  await assert.rejects(
+    edit(c => (c['project.lsw-project.json'][10] ^= 1)),
+    /校验失败/,
+  )
+  await assert.rejects(
+    edit(c => (c['extra'] = strToU8('unlisted'))),
+    /无效/,
+  )
+  await assert.rejects(
+    edit((c, m) => (m.groups.length = 0)),
+    /分组/,
+  )
+  await assert.rejects(
+    edit((c, m) => (m.files[2] = m.files[1])),
+    /无效/,
+  )
+  for (const name of [
+    'data/../x.pgm',
+    'data/C:/hidden.pgm',
+    'data/CON',
+    'data/folder./image.pgm',
+    'data/camera/STRIP_2.PGM',
+  ]) {
+    await assert.rejects(
+      edit((c, m) => {
+        c[name] = c[first]
+        delete c[first]
+        m.files.find(r => r.name === first).name = name
+      }),
+      /文件名|重名/,
+    )
+  }
+  await assert.rejects(
+    unpackProject(new Engine(), packed, () => {
+      throw Error('cancel')
+    }),
+    /cancel/,
+  )
 })

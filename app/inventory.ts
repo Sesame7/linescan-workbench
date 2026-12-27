@@ -1,4 +1,5 @@
 import type { Channel, Entry, FileRef, RecordFile } from './catalog.ts'
+import type { Source } from './zip.ts'
 import { type Engine, readRecord } from './data.ts'
 import { check, groupLabel, lineCount, message, type Methods, type Raster } from './model.ts'
 import { readTimingFile } from './timing.ts'
@@ -19,7 +20,7 @@ type SourceRow = {
   file?: FileRef
   purpose?: string
 }
-function* sources(e: Entry): Generator<SourceRow> {
+export function* sources(e: Entry): Generator<SourceRow & { file?: Source }> {
   if (e.container) {
     yield { role: e.cut ? 'cut' : 'recording', file: e.container }
   } else {

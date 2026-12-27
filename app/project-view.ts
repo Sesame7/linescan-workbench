@@ -57,12 +57,21 @@ export async function saveProject(ws: Workspace, signal: AbortSignal, progress: 
     },
     ds,
   )
-  await projectDialog(draft, 'save', signal)
+  const { groups } = await projectDialog(
+    draft,
+    'save',
+    signal,
+    draft.sample ? undefined : { groups: ws.index.groups, active: ds.id },
+  )
   if (signal.aborted) return
   draft.digest = await ws.client.call('identity', {}, signal, progress)
   if (signal.aborted || ws.signal.aborted) return
-  const blob = projectFile(draft)
-  download(blob, ws.baseName + '.lsw-project.json')
+  const project = projectFile(draft)
+  const blob = groups
+    ? await ws.client.call('packProject', { project, groups }, signal, progress)
+    : project
+  if (signal.aborted || ws.signal.aborted) return
+  download(blob, ws.baseName + (groups ? '.lsw-project.zip' : '.lsw-project.json'))
   markNotesSaved(draft.notes)
 }
 export function restoreProject(ws: Workspace, p: Project) {

@@ -1,5 +1,5 @@
 import type { Frame, Group, Index, Input, Kind } from './model.ts'
-import { MAX_FILE, leaf, check, message, relativeNames } from './model.ts'
+import { MAX_FILE, leaf, check, message, projectArchive, relativeNames } from './model.ts'
 import { zipIndex, type Source } from './zip.ts'
 import { RAW } from './raw.ts'
 import { isTiff, independentTiff } from './tiff-pages.ts'
@@ -36,7 +36,7 @@ export interface Slot {
   x?: RecordFile
 }
 export interface Entry {
-  container?: FileRef
+  container?: FileRef & Source
   motion?: () => Promise<import('./motion.ts').Motion>
   recording?: () => Promise<{ slot: Slot } & NonNullable<import('./model.ts').Dataset['recording']>>
   annotation?: RecordFile
@@ -344,7 +344,7 @@ export async function catalog(
     total++
     const path = clean(source.path)
     if (streamSuffix.test(path) && source.size && source.size <= MAX_FILE) {
-      const container = { path, size: source.size, archive: source.archive }
+      const container = { ...source, path }
       containers.push({ ...recordingEntry(leaf(path), parent(path), source, file), container })
       return
     }
@@ -361,7 +361,10 @@ export async function catalog(
       file = item.file,
       suffix = ext(path)
     try {
-      if (!path || !file.size) {
+      if (projectArchive.test(path)) {
+        total++
+        skip({ path, size: file.size }, 'metadata')
+      } else if (!path || !file.size) {
         total++
         skip({ path: item.path, size: file.size }, path ? 'empty_file' : 'hidden_or_invalid_path')
       } else {
@@ -388,7 +391,7 @@ export async function catalog(
           if (members.some(m => m.path === cutName)) {
             containers.push({
               ...(await cutEntry(leaf(path), parent(path), members)),
-              container: { path, size: file.size },
+              container: { path, size: file.size, read: () => file.arrayBuffer() },
             })
             total++
           } else {
@@ -441,6 +444,7 @@ export async function catalog(
   const entries = groupFiles(files.filter(f => !sidecar.test(f.path)))
   for (const item of containers) {
     item.info.id = entries.length
+    item.info.containerBytes = item.container?.size
     entries.push(item)
   }
   if (logs.length) {

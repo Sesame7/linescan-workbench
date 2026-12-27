@@ -1654,7 +1654,7 @@ B 有效点	Valid B
 保存	Save
 选择文件	Choose files
 标注将与当前记录合并。	Annotations will merge with existing records.
-工程不包含原始文件。	Source files are separate from the project.
+附带原始文件	Include source files
 文件夹	Folder
 工程中的测量位置无效	Invalid measurement position in project
 工程文件超过 28 MiB	Project exceeds 28 MiB
@@ -2788,3 +2788,16 @@ mm · 有效率 ≥	mm · Coverage ≥
 历史记录时间重复	Duplicate run timestamp
 历次均值，末位为本次	Run means with the current run at right
 单组名称不同，请确认测量对象一致。	Single-group names differ. Check that the same subject was measured.
+请单独打开工程包	Open the project archive on its own
+最多附带 256 MiB 数据	256 MiB limit
+分段点云请另存原始文件。	Keep the original file for a segmented cloud.
+数据超过 256 MiB，请另存原始文件。	Data exceed 256 MiB. Keep the original files separately.
+保存 ZIP	Save ZIP
+工程包内容无效	Invalid project archive
+工程包最多附带 256 MiB 数据	Project archives can include up to 256 MiB of source files
+数据分组已变化，请保留原始目录和引用式工程	Grouping would change. Keep the original directory and the linked project.
+数据文件名不适合打包	File name is not portable
+工程包存在重名文件	Duplicate paths in project archive
+读取工程来源时文件大小发生变化	Source size changed while packing
+工程包校验失败 ·	Archive verification failed ·
+未能唯一匹配工程所需的参考数据	Project reference data do not have a unique match
