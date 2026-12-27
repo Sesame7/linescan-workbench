@@ -1,0 +1,193 @@
+{
+  "schema": "linescan-workbench/suite-1",
+  "version": "0.54.0",
+  "name": "板件接缝",
+  "tasks": [
+    {
+      "name": "板间间隙",
+      "plan": {
+        "schema": "linescan-workbench/plan-4",
+        "version": "0.54.0",
+        "input": {
+          "cols": 192,
+          "image": "PGM · 8",
+          "height": "PFM · 32F",
+          "rgb": false,
+          "paired": false,
+          "axis": false,
+          "points": null,
+          "ordinate": null,
+          "preset": "",
+          "raw": null
+        },
+        "settings": {
+          "reverse": false,
+          "scan": true,
+          "offset": 0,
+          "pitch": 0.15,
+          "step": 0.1,
+          "floor": null,
+          "ceiling": null,
+          "missing": null
+        },
+        "scale": {
+          "column": 0.1,
+          "pitch": 0.15,
+          "z": 1
+        },
+        "allLines": true,
+        "action": {
+          "kind": "series",
+          "spec": {
+            "start": 0,
+            "end": 512,
+            "channel": "height",
+            "tool": "joint",
+            "pins": [
+              16,
+              48,
+              144,
+              176
+            ],
+            "seam": {
+              "sign": 1,
+              "level": 0.2
+            }
+          },
+          "rule": {
+            "metric": "gap",
+            "low": 2.9,
+            "high": 3.5,
+            "consecutive": 3,
+            "minValid": 95
+          }
+        },
+        "unit": "mm"
+      }
+    },
+    {
+      "name": "右板面差",
+      "plan": {
+        "schema": "linescan-workbench/plan-4",
+        "version": "0.54.0",
+        "input": {
+          "cols": 192,
+          "image": "PGM · 8",
+          "height": "PFM · 32F",
+          "rgb": false,
+          "paired": false,
+          "axis": false,
+          "points": null,
+          "ordinate": null,
+          "preset": "",
+          "raw": null
+        },
+        "settings": {
+          "reverse": false,
+          "scan": true,
+          "offset": 0,
+          "pitch": 0.15,
+          "step": 0.1,
+          "floor": null,
+          "ceiling": null,
+          "missing": null
+        },
+        "scale": {
+          "column": 0.1,
+          "pitch": 0.15,
+          "z": 1
+        },
+        "allLines": true,
+        "action": {
+          "kind": "series",
+          "spec": {
+            "start": 0,
+            "end": 512,
+            "channel": "height",
+            "tool": "joint",
+            "pins": [
+              16,
+              48,
+              144,
+              176
+            ],
+            "seam": {
+              "sign": 1,
+              "level": 0.2
+            }
+          },
+          "rule": {
+            "metric": "flush",
+            "low": -0.25,
+            "high": 0.25,
+            "consecutive": 3,
+            "minValid": 95
+          }
+        },
+        "unit": "mm"
+      }
+    },
+    {
+      "name": "两侧夹角",
+      "plan": {
+        "schema": "linescan-workbench/plan-4",
+        "version": "0.54.0",
+        "input": {
+          "cols": 192,
+          "image": "PGM · 8",
+          "height": "PFM · 32F",
+          "rgb": false,
+          "paired": false,
+          "axis": false,
+          "points": null,
+          "ordinate": null,
+          "preset": "",
+          "raw": null
+        },
+        "settings": {
+          "reverse": false,
+          "scan": true,
+          "offset": 0,
+          "pitch": 0.15,
+          "step": 0.1,
+          "floor": null,
+          "ceiling": null,
+          "missing": null
+        },
+        "scale": {
+          "column": 0.1,
+          "pitch": 0.15,
+          "z": 1
+        },
+        "allLines": true,
+        "action": {
+          "kind": "series",
+          "spec": {
+            "start": 0,
+            "end": 512,
+            "channel": "height",
+            "tool": "joint",
+            "pins": [
+              16,
+              48,
+              144,
+              176
+            ],
+            "seam": {
+              "sign": 1,
+              "level": 0.2
+            }
+          },
+          "rule": {
+            "metric": "angle",
+            "low": null,
+            "high": 2,
+            "consecutive": 3,
+            "minValid": 95
+          }
+        },
+        "unit": "°"
+      }
+    }
+  ]
+}

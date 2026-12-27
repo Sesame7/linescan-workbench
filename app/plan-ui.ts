@@ -1,7 +1,7 @@
 import { displayLabel } from './locale.ts'
 import { $, btn, download, esc, fmt, toast, modalTask } from './ui.ts'
 import { message } from './model.ts'
-import { fieldsFor, seriesTools, metricsFor, zoneMetric } from './series.ts'
+import { fieldsFor, seriesTools, metricsFor, zoneMetric, levelLabel } from './series.ts'
 import { contourLabel } from './contour.ts'
 import { directions } from './process-options.ts'
 import { makePlan, readPlan, type Plan, type PlanAction } from './plan.ts'
@@ -85,7 +85,7 @@ function summary(ws: Workspace, p: Plan) {
     if (a.spec.seam)
       pairs.push(
         ['凸起方向', a.spec.seam.sign === 1 ? '数值增大' : '数值减小'],
-        ['测宽高度', a.spec.seam.level + ' mm'],
+        [levelLabel(a.spec.tool), a.spec.seam.level + ' mm'],
       )
     if (a.spec.contour)
       pairs.push(

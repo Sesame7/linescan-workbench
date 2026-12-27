@@ -8,6 +8,7 @@ import { cloudSample } from '../scripts/cloud-sample.mjs'
 import { planeFrames } from '../scripts/laser-standards.mjs'
 import { motionSample } from '../scripts/motion-sample.mjs'
 import { seamSample } from '../scripts/seam-sample.mjs'
+import { jointSample } from '../scripts/joint-sample.mjs'
 import { flangeSet, flangePCD } from '../scripts/maps.mjs'
 import { profileSet } from '../scripts/extrusion.mjs'
 import { npy } from '../app/numeric.ts'
@@ -58,6 +59,21 @@ for (const [i, state] of ['ok', 'over', 'review'].entries()) {
 }
 assert.equal(weldReport.groups[1].items[0].over, 80)
 assert.equal(weldReport.groups[2].items[0].valid, 948)
+{
+  const archive = join(tmp, 'joint.zip'),
+    output = join(tmp, 'joint')
+  await writeFile(archive, zipSync(jointSample(), { level: 1 }))
+  run(['--plan', 'docs/plans/joint.lsw.json', '--strict', '--pictures', '--out', output, archive], 2)
+  const joint = JSON.parse(await readFile(join(output, 'run.json'), 'utf8'))
+  assert.deepEqual(
+    joint.groups[1].items.map(t => t.over),
+    [82, 71, 45],
+  )
+  assert.equal(joint.groups[2].items[0].valid, 439)
+  const html = await readFile(join(output, 'report.html'), 'utf8')
+  assert.match(html, /测宽深度 0.2 mm/)
+  assert.match(html, /交点列 80\.887 \/ 119\.387/)
+}
 const pair = join(tmp, 'flange-pair.zip'),
   pairReport = join(tmp, 'flange')
 await writeFile(pair, flangeSet())

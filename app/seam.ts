@@ -4,14 +4,15 @@ import type { Scale } from './scale.ts'
 
 export interface Seam {
   sign: 1 | -1
-  /** Height above the fitted reference at which the width is measured, in mm. */
+  /** Positive normal offset in mm. Above the reference for a raised bead,
+   * below each independently fitted side for a panel gap. */
   level: number
 }
 
 export function seamOptions(q: Seam) {
   check(
     q && (q.sign === 1 || q.sign === -1) && Number.isFinite(q.level) && q.level > 0 && q.level <= 1e9,
-    '焊缝方向或测宽高度无效',
+    '凸起方向或测宽偏移无效',
   )
   return { sign: q.sign, level: q.level }
 }
@@ -23,26 +24,18 @@ export function seamScale(scale: Scale, measured: boolean) {
   return { x, z }
 }
 
-/** Fit z(x) on both flanks in millimetres. Cut the intervening profile at
- * a signed normal distance from this line. Integrate only the portion above
- * that cut, with fractional intersections on both sides of each lobe. */
-export function seamProfile(s: Section, pins: number[], q: Seam, scale: Scale, left = 0, draw = false) {
+export function flankAxes(s: Section, pins: number[], scale: Scale, left: number) {
   const [a, b, c, d] = pins
   check(a >= 0 && d < s.values.length && b - a >= 2 && d - c >= 2 && c - b >= 3, '两侧基面位置无效')
   check(
     pins.every(i => s.valid[i]),
     '基面端点无效',
   )
-  const { sign, level } = q
   const { x, z } = seamScale(scale, !!s.x)
   const X = (i: number) => (s.x ? s.x[i] : left + i) * x
   const Z = (i: number) => s.values[i] * z
   let sideA = 0,
-    n = 0,
-    xm = 0,
-    zm = 0,
-    xx = 0,
-    xz = 0,
+    sideB = 0,
     prevX = 0,
     ascending = 0
   for (let j = a; j <= d; j++) {
@@ -59,8 +52,33 @@ export function seamProfile(s: Section, pins: number[], q: Seam, scale: Scale, l
       ascending = side
     }
     prevX = u
-    if (j > b && j < c) continue
     if (j <= b) sideA++
+    if (j >= c) sideB++
+  }
+  check(sideA >= 3 && sideB >= 3, '基面有效点不足')
+  return { X, Z, z, ascending }
+}
+
+/** Centered vertical regression avoids using the absolute scanner origin
+ * to compute the slope. The optional open interval excludes the joint. */
+export function fitFlank(
+  s: Section,
+  X: (i: number) => number,
+  Z: (i: number) => number,
+  from: number,
+  to: number,
+  skipA = to,
+  skipB = to,
+) {
+  let n = 0,
+    xm = 0,
+    zm = 0,
+    xx = 0,
+    xz = 0
+  for (let j = from; j <= to; j++) {
+    if (!s.valid[j] || (j > skipA && j < skipB)) continue
+    const u = X(j),
+      v = Z(j)
     n++
     const dx = u - xm
     xm += dx / n
@@ -68,10 +86,21 @@ export function seamProfile(s: Section, pins: number[], q: Seam, scale: Scale, l
     xx += dx * (u - xm)
     xz += dx * (v - zm)
   }
-  check(sideA >= 3 && n - sideA >= 3 && xx > 0 && Number.isFinite(xz + xx), '基面有效点不足')
+  check(n >= 3 && xx > 0 && Number.isFinite(xz + xx), '基面有效点不足')
   const slope = xz / xx,
     norm = Math.hypot(1, slope)
   const base = (u: number) => zm + slope * (u - xm)
+  return { base, slope, norm, n }
+}
+
+/** Fit z(x) on both flanks in millimetres. Cut the intervening profile at
+ * a signed normal distance from this line. Integrate only the portion above
+ * that cut, with fractional intersections on both sides of each lobe. */
+export function seamProfile(s: Section, pins: number[], q: Seam, scale: Scale, left = 0, draw = false) {
+  const [a, b, c, d] = pins
+  const { sign, level } = q
+  const { X, Z, z } = flankAxes(s, pins, scale, left)
+  const { base, norm, n } = fitFlank(s, X, Z, a, d, b, c)
   const normal = (j: number) => (sign * (Z(j) - base(X(j)))) / norm
   let sum = 0
   for (let j = a; j <= d; j++)

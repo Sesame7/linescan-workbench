@@ -12,6 +12,8 @@ import {
   checkSpec,
   seriesTools,
   pairedBands,
+  usesFlanks,
+  levelLabel,
   type Rule,
   type SweepSpec,
   type SeriesTool,
@@ -95,7 +97,7 @@ export function seriesForm(
       ${referenceField}
       <div id="sSeam" class="sInset" hidden>
         <div class="sGroup"><span>凸起</span><select id="sSign" aria-label="凸起方向"><option value="1">数值增大</option><option value="-1">数值减小</option></select></div>
-        <label class="sGroup"><span>测宽高度</span><span id="sLiftField"><input id="sLift" aria-label="测宽高度" type="number" min="0" required step="any" value="${spec.seam?.level ?? 0.1}">mm</span></label>
+        <label class="sGroup"><span id="sLevelLabel"></span><span id="sLiftField"><input id="sLift" type="number" min="0" required step="any" value="${spec.seam?.level ?? 0.1}">mm</span></label>
       </div>
       <div id="sEdges" class="sInset" hidden>
         <div class="sGroup"><span>目标</span><select id="sPolarity" aria-label="边缘极性"><option value="light">亮带 / 凸起</option><option value="dark">暗带 / 凹槽</option></select></div>
@@ -141,7 +143,7 @@ export function seriesForm(
   function tools(key: SeriesTool) {
     const numeric = profileInfo(ds, channel()).numeric
     const keys = (Object.keys(seriesTools) as SeriesTool[]).filter(k =>
-      k === 'seam'
+      usesFlanks(k)
         ? numeric && channel() === 'height' && ds.cols >= 8
         : k === 'contour'
           ? numeric && channel() === 'height' && ds.cols >= 3
@@ -155,7 +157,7 @@ export function seriesForm(
     select('sMetric').innerHTML = choices.map(m => option(m.id, metricText(m))).join('')
     select('sMetric').value = key ?? (tool() === 'difference' ? 'delta' : choices[0].id)
     const step = pairedBands(tool())
-    const seam = tool() === 'seam'
+    const seam = usesFlanks(tool())
     const edge = tool() === 'edges'
     $('sEdges').hidden = !edge
     input('sLevel').disabled = input('sContrast').disabled = !edge
@@ -164,6 +166,8 @@ export function seriesForm(
     $('sColTitle').textContent = seam ? '左基面' : step ? '平台 A' : '列'
     $('sSecondTitle').textContent = seam ? '右基面' : '平台 B'
     $('sSeam').hidden = input('sLift').disabled = !seam
+    $('sLevelLabel').textContent = levelLabel(tool())
+    input('sLift').setAttribute('aria-label', levelLabel(tool()))
     input('sp2').disabled = input('sp3').disabled = !step
     if (!key) clearLimits()
   }
@@ -201,7 +205,7 @@ export function seriesForm(
       start: first.valueAsNumber,
       end: last.valueAsNumber + 1,
     }
-    if (spec.tool === 'seam')
+    if (usesFlanks(spec.tool))
       spec.seam = { sign: select('sSign').value === '1' ? 1 : -1, level: input('sLift').valueAsNumber }
     if (spec.tool === 'contour' && reference) {
       spec.contour = { ...reference, center: select('sCenter').value === 'median' }
@@ -314,7 +318,7 @@ export function seriesForm(
   select('sTool').onchange = () => {
     if (pairedBands(tool()) && input('sp2').value === input('sp3').value) {
       const [a, b] = pins()
-      const seam = tool() === 'seam',
+      const seam = usesFlanks(tool()),
         whole = seam && Math.abs(a - b) < 7
       const l = whole ? 0 : Math.min(a, b),
         h = whole ? ds.cols - 1 : Math.max(a, b),

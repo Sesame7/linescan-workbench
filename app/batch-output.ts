@@ -9,7 +9,7 @@ import { evaluationCSV, evaluationTable } from './mask-report.ts'
 import { esc, fmt } from './ui.ts'
 import { references, signs } from './surface.ts'
 import { dimensions } from './part-rule.ts'
-import { seriesTools } from './series.ts'
+import { seriesTools, levelLabel } from './series.ts'
 import { displayLabel } from './locale.ts'
 import { contourLabel } from './contour.ts'
 import { laserDescription } from './laser.ts'
@@ -97,7 +97,12 @@ function condition(p: Plan) {
         ? contourLabel(a.spec.contour) + (a.spec.contour.center ? ' · 扣除中位差' : ' · 直接比较')
         : '',
       a.spec.seam
-        ? (a.spec.seam.sign === 1 ? '正向' : '负向') + ' · 测宽高度 ' + a.spec.seam.level + ' mm'
+        ? (a.spec.seam.sign === 1 ? '正向' : '负向') +
+          ' · ' +
+          levelLabel(a.spec.tool) +
+          ' ' +
+          a.spec.seam.level +
+          ' mm'
         : '',
       limits(a.rule.low, a.rule.high, displayLabel(p.unit)),
       a.rule.consecutive > 1 ? '连续 ' + a.rule.consecutive + ' 行' : '',

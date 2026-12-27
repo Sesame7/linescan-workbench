@@ -1,10 +1,6 @@
-import { readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { zipSync } from 'fflate'
-import { Engine } from '../app/data.ts'
-import { makePlan } from '../app/plan.ts'
-import { suiteOf, toJSON } from '../app/suite.ts'
+import { pairedFrame, profileSuite, saveProfiles } from './profile-fixture.mjs'
 
 export const weldScale = { column: 0.1, pitch: 0.1, z: 1 }
 export const weldSpec = () => ({
@@ -71,46 +67,14 @@ export function seamSample(which) {
         }
       }
       const key = name + '/track_' + (101 + f)
-      const frame = (header, array) =>
-        new Uint8Array(Buffer.concat([Buffer.from(header), Buffer.from(array.buffer)]))
-      files[key + '_height.pfm'] = frame('Pf\n256 256\n-1.0\n', z)
-      files[key + '_gray.pgm'] = frame('P5\n256 256\n255\n', image)
+      pairedFrame(files, key, w, rows, z, image)
     }
   }
   return files
 }
 
 export function seamSuite(ds) {
-  return suiteOf(
-    '焊缝与凸筋',
-    seamLimits.map(([name, metric, low, high]) => ({
-      name,
-      plan: makePlan(ds, { ...ds.defaults, step: 0.1, pitch: 0.1 }, weldScale, {
-        kind: 'series',
-        spec: weldSpec(),
-        rule: { metric, low, high, minValid: 95, consecutive: 3 },
-      }),
-    })),
-  )
+  return profileSuite(ds, '焊缝与凸筋', seamLimits, weldSpec, weldScale)
 }
-
-if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
-  const data = zipSync(
-    { ...seamSample(), 'truth.json': new TextEncoder().encode(toJSON(weldTruth)) },
-    { level: 5 },
-  )
-  const path = process.argv[2] ?? 'work/weld-scenes.zip'
-  await writeFile(path, data)
-  const e = new Engine()
-  const index = await e.index([{ path: 'weld.zip', file: new Blob([data]) }])
-  const ds = await e.open({ id: 0 })
-  const suite = seamSuite(ds)
-  suite.version = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version
-  for (const t of suite.tasks) t.plan.version = suite.version
-  await writeFile(new URL('../docs/plans/weld.lsw.json', import.meta.url), toJSON(suite))
-  console.log(
-    path,
-    data.length,
-    index.groups.map(g => g.caption),
-  )
-}
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url)
+  await saveProfiles('weld', seamSample(), weldTruth, seamSuite)

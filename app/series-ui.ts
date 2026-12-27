@@ -7,6 +7,7 @@ import { closeDrawer, closeMenu, onDrawer } from './shell.ts'
 import { calibrate } from './calibrate.ts'
 import { guidesFor, sectionMeasure } from './profile-tools.ts'
 import { seamProfile } from './seam.ts'
+import { jointProfile } from './joint.ts'
 import { teachContour, comparator } from './contour.ts'
 import type { Workspace } from './workspace.ts'
 import type { Scale } from './scale.ts'
@@ -14,6 +15,8 @@ import {
   grade,
   contourColumn,
   seriesLocation,
+  usesFlanks,
+  levelLabel,
   profileInfo,
   interval,
   stateLabel,
@@ -348,8 +351,9 @@ export class SeriesPanel {
         guides =
           tool === 'edges'
             ? edgeGuides(s, pins, edges!)
-            : tool === 'seam'
-              ? seamProfile(s, pins, seam!, this.scale, 0, true).guides!
+            : usesFlanks(tool)
+              ? (tool === 'joint' ? jointProfile : seamProfile)(s, pins, seam!, this.scale, 0, true)
+                  .guides!
               : sectionMeasure(tool, s, pins, this.scale, name, numeric, this.ws.settings.step).guides
       } catch {
         /* Show the requested columns even on an unusable line. */
@@ -440,6 +444,7 @@ export class SeriesPanel {
     const status = outside ? '范围外' : g.state[i] === INVALID ? why(s, g.rule, i) : stateLabel(g, i)
     const result = outside || g.state[i] === INVALID ? '—' : fmt(g.values[i], 5)
     $('sCurrent').textContent = result
+    $('sCurrentUnit').textContent = result !== '—' && g.field.unit ? ' ' + g.field.unit : ''
     $('sStatus').textContent = status
     $('sStatus').style.color = outside || !g.state[i] ? '' : tone(g.state[i])
     const at = contourColumn(s, i, g.field.id)
@@ -522,7 +527,7 @@ export class SeriesPanel {
       <canvas id="sTrend" tabindex="0" aria-label="逐行趋势，左右方向键定位"></canvas>
       <div id="sAt">
         <span>扫描行 <input type="number" min="0" max="${lineCount(this.ws.ds) - 1}" id="sLine" aria-label="定位扫描行"></span>
-        <strong id="sCurrent"></strong><span id="sStatus"></span>
+        <strong><span id="sCurrent"></span><small id="sCurrentUnit"></small></strong><span id="sStatus"></span>
         ${this.ws.inspectSource ? '<button id="sLocation" title="回查原始采集"></button>' : '<span id="sLocation"></span>'}<span id="sValid"></span>
         ${s.offsets ? '<span id="sMatch"></span>' : ''}
       </div>
@@ -569,7 +574,7 @@ export class SeriesPanel {
         ['通道', spec.channel === 'image' ? '灰度' : this.ws.ds.paired ? 'R / X' : '高度'],
         ...(spec.seam
           ? [
-              ['测宽高度', fmt(spec.seam.level, 6) + ' mm'],
+              [levelLabel(spec.tool), fmt(spec.seam.level, 6) + ' mm'],
               ['凸起方向', spec.seam.sign === 1 ? '数值增大' : '数值减小'],
             ]
           : []),

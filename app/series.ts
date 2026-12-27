@@ -14,13 +14,17 @@ export const seriesTools = {
   step: '台阶',
   groove: '半高宽',
   seam: '焊缝 / 凸筋',
+  joint: '间隙 / 面差',
   contour: '参考截面',
   extrema: '峰谷',
   profileLine: '拟合直线',
   arc: '拟合圆弧',
 }
-export type SeriesTool = ProfileTool | 'band' | 'edges' | 'seam' | 'contour'
-export const pairedBands = (tool: SeriesTool) => tool === 'step' || tool === 'seam'
+export type SeriesTool = ProfileTool | 'band' | 'edges' | 'seam' | 'joint' | 'contour'
+export const usesFlanks = (tool: SeriesTool): tool is 'seam' | 'joint' =>
+  tool === 'seam' || tool === 'joint'
+export const levelLabel = (tool: SeriesTool) => (tool === 'joint' ? '测宽深度' : '测宽高度')
+export const pairedBands = (tool: SeriesTool) => tool === 'step' || usesFlanks(tool)
 /** Source columns inclusive. Scan lines [start,end) in acquisition order, never display order. */
 export interface SweepSpec {
   tool: SeriesTool
@@ -188,6 +192,15 @@ export function fieldsFor(ds: Dataset, channel: Scalar, tool: SeriesTool, scale:
         f('rms', '偏差 RMS'),
         f('bias', '原始中位差'),
       ]
+    case 'joint':
+      check(numeric && channel === 'height', '接缝测量需要高度通道')
+      return [
+        f('gap', '间隙', 'mm'),
+        f('flush', '面差', 'mm'),
+        f('angle', '基面夹角', '°'),
+        f('center', '中心位置', 'mm'),
+        f('rms', '基面 RMS', 'mm'),
+      ]
     case 'seam':
       check(numeric && channel === 'height', '焊缝测量需要高度通道')
       return [
@@ -241,10 +254,13 @@ export function checkSpec(ds: Dataset, spec: SweepSpec) {
     if (ref.axis === 'column')
       check(Math.min(a, b) >= ref.x[0] && Math.max(a, b) <= ref.x.at(-1)!, '待测列超出参考截面')
   } else check(spec.contour === undefined, '此工具不使用参考截面')
-  if (tool === 'seam') {
-    check(channel === 'height' && profileInfo(ds, channel).numeric, '焊缝测量需要高度通道')
+  if (usesFlanks(tool)) {
+    check(
+      channel === 'height' && profileInfo(ds, channel).numeric,
+      tool === 'joint' ? '接缝测量需要高度通道' : '焊缝测量需要高度通道',
+    )
     check(b - a >= 2 && d - c >= 2 && c - b >= 3, '两侧基面各需至少 3 列，中间保留至少 2 列')
-    check(spec.seam, '缺少焊缝测量参数')
+    check(spec.seam, tool === 'joint' ? '缺少接缝测量参数' : '缺少焊缝测量参数')
     seamOptions(spec.seam)
   } else check(spec.seam === undefined, '此工具不使用焊缝测量参数')
   if (tool === 'edges') {

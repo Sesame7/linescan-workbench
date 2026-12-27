@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { zipSync } from 'fflate'
 import { seamSample } from '../scripts/seam-sample.mjs'
+import { jointSample } from '../scripts/joint-sample.mjs'
 import { csvRows } from './process-browser.mjs'
 export async function exerciseSeams(page, { open, click, visible, save, waitText, photograph, size }) {
   const data = {
@@ -87,4 +88,58 @@ export async function exerciseSeams(page, { open, click, visible, save, waitText
   await waitText('#sStatus', '基面偏差')
   await click('#seriesClose')
   console.log('Weld reference, signed relief, width, area, split, dropout, limits and plan transfer OK')
+  await open(
+    {
+      name: 'joint.zip',
+      mimeType: 'application/zip',
+      buffer: Buffer.from(zipSync(jointSample(), { level: 1 })),
+    },
+    '01-fit',
+  )
+  await page.keyboard.press(']')
+  await waitText('#fileTitle', '02-shift')
+  await page.keyboard.press('b')
+  if (await visible('#sChannel')) await page.selectOption('#sChannel', 'height')
+  await page.selectOption('#sTool', 'joint')
+  await waitText('#sLevelLabel', '测宽深度')
+  await page.fill('#sLift', '.2')
+  for (const [i, n] of [16, 48, 144, 176].entries()) await page.fill('#sp' + i, String(n))
+  await click('#seriesScale')
+  await page.fill('#scale-column', '.1')
+  await page.fill('#scale-z', '1')
+  await page.fill('#scale-pitch', '.15')
+  await click('#scaleApply')
+  await page.selectOption('#sMetric', 'flush')
+  await page.fill('#sLow', '-.25')
+  await page.fill('#sHigh', '.25')
+  await page.fill('#sConsecutive', '3')
+  await click('#sStart')
+  await waitText('#sOver', '71 行')
+  await click('[data-interval="201"]')
+  await waitText('#sLocation', '帧 52')
+  await waitText('#sCurrent', '0.61')
+  await waitText('#sCurrentUnit', 'mm')
+  await click('#sDetails')
+  await waitText('#sMore', '间隙')
+  await waitText('#sMore', '测宽深度')
+  await size(380, 790)
+  await size(1440, 900)
+  await click('#sDetails')
+  await page.locator('#seriesBody').evaluate(el => (el.scrollTop = 0))
+  await photograph('panel-joint')
+  const rows = csvRows(await readFile(await save('#seriesExport', 'joint.csv'), 'utf8'))
+  assert.equal(+rows[111].width_depth_mm, 0.2)
+  assert.ok(Math.abs(+rows[111].gap_value - 3.85) < 0.002)
+  assert.ok(Math.abs(+rows[358].flush_value + 0.53) < 0.001)
+  await click('#seriesClose')
+  await page.setInputFiles('#planFile', 'docs/plans/joint.lsw.json')
+  await click('#batchRun')
+  await waitText('#batchGroups', '73 行无法测量')
+  await click('[data-check="2-0"]')
+  await waitText('#sStatus', '中间轮廓有缺测')
+  assert.equal(await page.textContent('#sCurrentUnit'), '')
+  await click('[data-interval="198"]')
+  await waitText('#sStatus', '多处凹入')
+  await click('#seriesClose')
+  console.log('Panel gap, signed flush, depth setting, CSV, combined checks and missing data review OK')
 }

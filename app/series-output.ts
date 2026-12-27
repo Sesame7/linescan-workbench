@@ -58,7 +58,14 @@ export async function seriesCSV(
         'worst_scan_line',
         ...(tracking ? ['shift_columns', 'match_score', 'search_radius', 'min_match'] : []),
         ...(edges ? ['edge_a_column', 'edge_b_column', 'polarity', 'raw_level', 'min_contrast'] : []),
-        ...(seam ? ['edge_a_column', 'edge_b_column', 'protrusion_sign', 'width_level_mm'] : []),
+        ...(seam
+          ? [
+              'edge_a_column',
+              'edge_b_column',
+              'protrusion_sign',
+              tool === 'joint' ? 'width_depth_mm' : 'width_level_mm',
+            ]
+          : []),
         ...(tool === 'groove' ? ['half_a_column', 'half_b_column'] : []),
         ...(contour
           ? [

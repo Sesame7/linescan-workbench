@@ -5,6 +5,7 @@ import { measuredAxis, sectionMeasure } from './profile-tools.ts'
 import { checkSpec, fieldsFor, profileInfo, type Series, type SweepJob } from './series.ts'
 import { edgePair, tracker } from './locate.ts'
 import { seamScale, seamProfile } from './seam.ts'
+import { jointProfile } from './joint.ts'
 import { comparator } from './contour.ts'
 
 /** Evaluate one source row at a time. Buffers are bounded by the width of the
@@ -19,7 +20,7 @@ export async function sweep(
   const { tool, channel, start, end } = spec
   const { measured, numeric, name } = profileInfo(ds, channel)
   const fields = fieldsFor(ds, channel, tool, scale)
-  if (tool === 'seam') seamScale(scale, measured)
+  if (spec.seam) seamScale(scale, measured)
   const n = end - start
   const left = Math.min(...spec.pins),
     width = Math.max(...spec.pins) - left + 1
@@ -35,7 +36,7 @@ export async function sweep(
   const trace = () => new Float64Array(n).fill(NaN)
   const offsets = track ? trace() : undefined,
     matches = track ? trace() : undefined
-  const outlines = tool === 'edges' || tool === 'seam' || tool === 'groove'
+  const outlines = tool === 'edges' || spec.seam || tool === 'groove'
   const leftEdges = outlines ? trace() : undefined,
     rightEdges = outlines ? trace() : undefined
   const section: Section = {
@@ -124,20 +125,31 @@ export async function sweep(
       extremeCols!.high[i] = origin + r.highIndex
       return
     }
-    coverage[i] =
-      tool === 'seam'
-        ? Math.min(percent(a, b), percent(b, c), percent(c, d))
-        : tool === 'step'
-          ? Math.min(percent(a, b), percent(c, d))
-          : tool === 'difference'
-            ? (valid[a] + valid[b]) * 50
-            : percent(a, b)
+    coverage[i] = spec.seam
+      ? Math.min(percent(a, b), percent(b, c), percent(c, d))
+      : tool === 'step'
+        ? Math.min(percent(a, b), percent(c, d))
+        : tool === 'difference'
+          ? (valid[a] + valid[b]) * 50
+          : percent(a, b)
     if (!coverage[i]) {
       failure[i] = reason('无有效点')
       return
     }
     if (pins.some(k => !valid[k])) {
       failure[i] = reason('测点无效')
+      return
+    }
+    if (tool === 'joint') {
+      const origin = left + (offsets?.[i] ?? 0)
+      const r = jointProfile(section, pins, spec.seam!, scale, origin)
+      values[0][i] = r.width
+      values[1][i] = r.flush
+      values[2][i] = r.angle
+      values[3][i] = r.center
+      values[4][i] = r.rms
+      leftEdges![i] = r.start + origin
+      rightEdges![i] = r.end + origin
       return
     }
     if (tool === 'seam') {
