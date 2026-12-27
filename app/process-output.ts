@@ -287,6 +287,7 @@ export function processedPLY(v: Preview, context: OutputContext) {
   const out = new PlyWriter(
     [
       ...rgbFields,
+      ...(c.intensity ? (['double intensity'] as const) : []),
       'uint region_id',
       c.pointOffset != null ? 'double input_index' : 'uint input_index',
       ...(stage === 'rejects' ? (['uchar kept'] as const) : []),
@@ -299,6 +300,7 @@ export function processedPLY(v: Preview, context: OutputContext) {
     const src = ids[i]
     out.vertex(cloud.xyz[3 * i], cloud.xyz[3 * i + 1], cloud.xyz[3 * i + 2])
     out.rgb(colors, 3 * i)
+    if (c.intensity) out.double(c.intensity[src])
     out.uint(Math.max(0, r.labels[src]))
     if (c.pointOffset != null) out.double(inputPoint(c, src))
     else out.uint(inputPoint(c, src))

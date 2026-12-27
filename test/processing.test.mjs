@@ -403,6 +403,14 @@ test('a calibrated raster uses each input scale exactly once including user disp
   const buf = Buffer.from(data)
   const start = buf.indexOf('end_header\n') + 'end_header\n'.length
   assert.equal(buf.length - start, 75 * part.count)
+  const intensity = Float64Array.from({ length: p.length }, (_, i) => 5000.25 + i)
+  const augmented = ply(
+    await processedPLY(view, { ...context, source: { ...source, intensity } }).arrayBuffer(),
+  )
+  assert.deepEqual(
+    augmented.intensity,
+    Float64Array.from(view.ids, id => intensity[id]),
+  )
   const vertices = new DataView(data, start)
   for (let j = 0; j < part.count; j++) {
     const o = 75 * j

@@ -40,6 +40,12 @@ function listCloud(p: Points, options: Options, mesh: boolean): Cloud {
   const xyz = new Float64Array(sampled * 3)
   const sourceIds = new Uint32Array(sampled)
   const rgb = p.rgb ? new Uint8Array(xyz.length) : undefined
+  const intensity =
+    p.intensity instanceof Uint16Array
+      ? new Uint16Array(sampled)
+      : p.intensity
+        ? new Float64Array(sampled)
+        : undefined
   let j = 0,
     count = 0
   for (let i = 0; i < values.length && j < sampled; i += 3) {
@@ -47,6 +53,7 @@ function listCloud(p: Points, options: Options, mesh: boolean): Cloud {
     if (!rangeOK(z, options)) continue
     if (count++ < Math.floor((j * filtered) / sampled)) continue
     sourceIds[j] = i / 3
+    if (intensity) intensity[j] = p.intensity![i / 3]
     xyz[j * 3] = values[i]
     xyz[j * 3 + 1] = values[i + 1]
     xyz[j * 3 + 2] = z
@@ -60,6 +67,7 @@ function listCloud(p: Points, options: Options, mesh: boolean): Cloud {
   const result: Cloud = {
     xyz,
     rgb,
+    intensity,
     sourceIds,
     trace: p.trace && filterTrace(p.trace, sourceIds),
     pointOffset: p.pointOffset,

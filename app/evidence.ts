@@ -14,6 +14,7 @@ async function signature(source: Raster | Points) {
       ? [source.xyz, source.rgb, source.mesh?.faces, source.mesh?.edits?.codes, source.mesh?.edits?.raw]
       : [source.data, source.axis, source.mask, source.absent, ...(source.worldY ? [source.worldY] : [])]
   const chunks: unknown[] = [source.kind, source.format]
+  if (source.kind === 'points' && source.intensity) values.push(source.intensity)
   if (source.kind === 'points' && source.sourceIds) {
     chunks.push(source.total)
     values.push(source.sourceIds)

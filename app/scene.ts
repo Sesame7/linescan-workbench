@@ -94,6 +94,7 @@ export class Scene {
         ? [
             pair('点号', p.id),
             ...p.xyz.map((v, i) => pair('XYZ'[i], fmt(v, 6))),
+            p.intensity !== undefined ? pair('强度', fmt(p.intensity, 5)) : undefined,
             p.acquisition ? pair('脉冲', p.acquisition.pulse!) : undefined,
           ]
         : [],
@@ -126,7 +127,30 @@ export class Scene {
     this.pinReadout()
     this.refresh()
   }
-  rgb: boolean
+  color: 'height' | 'intensity' | 'rgb'
+  get rgb() {
+    return this.color === 'rgb'
+  }
+  get intensity() {
+    return this.color === 'intensity'
+  }
+  continuePage(previous: Scene) {
+    const from = previous.ws.settings,
+      to = this.ws.settings
+    this.size = previous.size
+    to.palette = from.palette
+    to.shade = from.shade
+    this.color =
+      previous.rgb && this.ws.ds.hasColors
+        ? 'rgb'
+        : previous.intensity && to.intensity
+          ? 'intensity'
+          : 'height'
+    if (from.intensity && to.intensity) {
+      const { low, high, gamma } = from.intensity
+      Object.assign(to.intensity, { low, high, gamma })
+    }
+  }
   mesh = false
   recipe = defaultMesh()
   private recovered?: { state: SceneView; ruler?: RulerState }
@@ -137,6 +161,7 @@ export class Scene {
       area: this.ws.grid ? this.scope : undefined,
       joint: !!this.ws.grid?.joint,
       rgb: this.rgb,
+      ...(this.intensity && { intensity: true }),
       mesh: this.mesh,
       recipe: this.recipe,
       size: this.size,
@@ -144,7 +169,7 @@ export class Scene {
     }
   }
   prepare(state: SceneView, ruler?: RulerState) {
-    this.rgb = state.rgb
+    this.color = state.intensity ? 'intensity' : state.rgb ? 'rgb' : 'height'
     this.mesh = state.mesh
     this.recipe = state.recipe
     this.size = state.size
@@ -171,7 +196,7 @@ export class Scene {
   size = 1
   constructor(ws: Workspace) {
     this.ws = ws
-    this.rgb = !!ws.ds.hasColors
+    this.color = ws.ds.hasColors ? 'rgb' : 'height'
     this.mesh = !!ws.ds.faces && (ws.ds.totalPoints ?? 0) <= meshCapacity
     // A fresh canvas also permits switching between hardware and software after a context loss.
     const old = canvas('sceneCanvas')
@@ -381,7 +406,12 @@ export class Scene {
   }
   recolor() {
     if (!this.cloud || !this.camera) return
-    this.colors = paintCloud(this.cloud, this.ws.settings, this.rgb)
+    this.colors = paintCloud(
+      this.cloud,
+      this.ws.settings,
+      this.rgb,
+      this.intensity ? this.ws.settings.intensity : undefined,
+    )
     const edits = this.cloud.mesh?.edits
     if (edits?.filled) {
       if (this.colors === this.cloud.rgb) this.colors = this.colors.slice()
@@ -610,6 +640,7 @@ export class Scene {
         }
       readout([
         ds.kind === 'points' && !trace ? pair('点号', inputPoint(this.cloud, i)) : undefined,
+        this.cloud.intensity ? pair('强度', fmt(this.cloud.intensity[i], 5)) : undefined,
         edits?.codes[k] === 2
           ? '<em>插补点</em>'
           : edits?.codes[k] === 1

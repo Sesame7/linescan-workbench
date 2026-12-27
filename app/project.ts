@@ -45,6 +45,7 @@ export interface SceneView {
   area?: Bounds
   joint: boolean
   rgb: boolean
+  intensity?: boolean
   mesh: boolean
   recipe: MeshOptions
   size: number
@@ -89,6 +90,7 @@ function display(ds: Dataset, q: Options): Options {
     shade,
     image: stretch(q.image, ds.defaults.image),
     height: stretch(q.height, ds.defaults.height),
+    intensity: stretch(q.intensity ?? ds.defaults.intensity, ds.defaults.intensity),
   }
 }
 function page(q: PageView, ds: Dataset): PageView {
@@ -113,8 +115,12 @@ function scene(q: SceneView, ds: Dataset): SceneView {
   check(q, '缺少三维视图')
   const { joint, rgb, mesh, size } = q
   const cloud = ds.kind === 'points'
+  const intensity = q.intensity
   check(
     [joint, rgb, mesh].every(v => typeof v === 'boolean') &&
+      (intensity === undefined ||
+        intensity === false ||
+        (intensity === true && !!ds.defaults.intensity && !rgb)) &&
       Number.isFinite(size) &&
       size >= 0.3 &&
       size <= 3 &&
@@ -122,7 +128,16 @@ function scene(q: SceneView, ds: Dataset): SceneView {
     '三维视图参数无效',
   )
   const area = cloud ? undefined : checkedBox(ds, q.area!, mesh ? gridLimit : Infinity)
-  return { area, joint, rgb, mesh, size, camera: checkedCamera(q.camera), recipe: checkedMesh(q.recipe) }
+  return {
+    area,
+    joint,
+    rgb,
+    ...(intensity && { intensity }),
+    mesh,
+    size,
+    camera: checkedCamera(q.camera),
+    recipe: checkedMesh(q.recipe),
+  }
 }
 
 function header(q: Project) {

@@ -76,7 +76,9 @@ test('LAS segment selection reads one header and exactly the selected points abo
           const data = new ArrayBuffer(b - a),
             v = new DataView(data)
           v.setInt32(0, (a - start) / size, true)
+          v.setUint16(12, 65432, true)
           v.setInt32(b - a - size, (b - start) / size - 1, true)
+          v.setUint16(b - a - size + 12, 234, true)
           return data
         },
       }
@@ -91,6 +93,7 @@ test('LAS segment selection reads one header and exactly the selected points abo
   assert.equal(last.totalPoints, 7)
   assert.equal(last.name, 'large.las · 216000001–216000007 / 216000007')
   assert.equal(engine.points.xyz[0], 216000000)
+  assert.deepEqual([...engine.points.intensity], [65432, 0, 0, 0, 0, 0, 234])
   assert.equal(engine.points.xyz.at(-3), count - 1)
   await engine.open({ id: 107 })
   assert.equal(engine.points.xyz[0], 214000000)
@@ -134,8 +137,15 @@ test('LAZ reads the last compressed chunk directly, preserving source indices in
   assert.match(await s.csv.text(), /6000006,0,750000.75,0,1.5,measured_point/)
   const data = await originals(engine.points).arrayBuffer()
   const start = Buffer.from(data).indexOf('end_header\n') + 11
-  assert.equal(new DataView(data).getFloat64(start + 24 + 6 * 32, true), 6000006)
-  assert.deepEqual(ply(data).xyz, engine.points.xyz)
+  assert.match(
+    Buffer.from(data, 0, start).toString(),
+    /property double input_index\nproperty double intensity\n/,
+  )
+  assert.equal(data.byteLength - start, 7 * 40)
+  assert.equal(new DataView(data).getFloat64(start + 24 + 6 * 40, true), 6000006)
+  const restored = ply(data)
+  assert.deepEqual(restored.xyz, engine.points.xyz)
+  assert.deepEqual([...restored.intensity], [...engine.points.intensity])
   const mid = await engine.open({ id: 2 })
   assert.equal(mid.totalPoints, 2000000)
   assert.equal(engine.points.xyz[0], 500000)

@@ -262,6 +262,21 @@ function stretch(st: Stretch, name: string, title: string) {
    ${row('亮度', `<input type="range" data-param="${name}.gamma" min="0.35" max="3" step="0.05" value="${st.gamma}"><output>${fmt(st.gamma, 2)}</output>`)}
    </fieldset>`
 }
+function colorField(ws: Workspace) {
+  const { ds, settings, scene } = ws
+  if (!scene) return ''
+  if (settings.intensity) {
+    const modes: Record<string, string> = { height: '高度', intensity: '强度' }
+    if (ds.hasColors) modes.rgb = '原始颜色'
+    return row('着色', `<select id="cloudColor">${options(modes)}</select>`)
+  }
+  if (ds.hasColors || settings.image)
+    return row(
+      ds.kind === 'points' ? '原始颜色' : '原图着色',
+      `<input type="checkbox" id="useRGB" ${scene.rgb ? 'checked' : ''}>`,
+    )
+  return ''
+}
 export function displayOptions(ws: Workspace, force = false) {
   const opts = ws.settings,
     ds = ws.ds
@@ -274,6 +289,7 @@ export function displayOptions(ws: Workspace, force = false) {
     isPoint = ds.kind === 'points'
   const form = `${!$('syncMix') && (ws.mode === 'compare' || ws.mode === 'passes') ? mixForm('display') : ''}${img ? stretch(img, 'image', img.rgb ? '图像' : '灰度') : ''}
     ${!processed && depth && !scene?.rgb && ds.kind !== 'profile' ? stretch(depth, 'height', ds.paired ? 'R 相对高度' : '高度') : ''}
+    ${!processed && scene?.intensity && opts.intensity ? stretch(opts.intensity, 'intensity', '强度') : ''}
     ${
       (depth && ds.kind !== 'profile') || isPoint
         ? `<fieldset>
@@ -296,7 +312,7 @@ export function displayOptions(ws: Workspace, force = false) {
              : '')
          : ''
      }
-     ${!processed && scene && (ds.hasColors || opts.image) ? row(isPoint ? '原始颜色' : '原图着色', `<input type="checkbox" id="useRGB" ${scene.rgb ? 'checked' : ''}>`) : ''}
+     ${!processed && scene ? colorField(ws) : ''}
      ${stage === 'level' || (!processed && !scene?.rgb) ? row('配色', '<select id="palette" data-param="palette"><option value="lagoon">青橙</option><option value="heat">热力</option><option value="mono">灰阶</option></select>') : ''}
      ${stage === 'parts' || (!processed && (depth || displayMesh || isPoint) && !scene?.rgb) ? row('表面明暗', checkBox('shade', opts.shade)) : ''}
      ${isPoint && scene ? row('绕 Z 轴', `<select id="cloudTurn">${[0, 1, 2, 3].map(i => `<option value="${i}" ${scene.turn === i ? 'selected' : ''}>${90 * i}°</option>`).join('')}</select>`) : ''}
@@ -364,18 +380,26 @@ export function displayOptions(ws: Workspace, force = false) {
       $('meshJump').onchange = apply
       if ($('meshFill')) $('meshFill').onchange = apply
     }
-    if ($('useRGB'))
-      $('useRGB').onchange = () => {
-        scene.rgb = $<HTMLInputElement>('useRGB').checked
+    const color = $<HTMLSelectElement | HTMLInputElement>('cloudColor') ?? $<HTMLInputElement>('useRGB')
+    if (color) {
+      if (color instanceof HTMLSelectElement) color.value = scene.color
+      color.onchange = () => {
+        scene.color =
+          color instanceof HTMLSelectElement
+            ? (color.value as typeof scene.color)
+            : color.checked
+              ? 'rgb'
+              : 'height'
         scene.update()
         displayOptions(ws, true)
-        $('useRGB').focus({ preventScroll: true })
+        $(color.id).focus({ preventScroll: true })
       }
+    }
   }
   function change(target: HTMLInputElement | HTMLSelectElement) {
     const key = target.dataset.param!
     const [kind, field] = key.split('.')
-    const owner = field ? opts[kind as 'image' | 'height']! : opts
+    const owner = field ? opts[kind as 'image' | 'height' | 'intensity']! : opts
     let value: string | boolean | number | null = target.value
     if (target instanceof HTMLInputElement) {
       if (target.type === 'checkbox') value = target.checked
@@ -386,7 +410,7 @@ export function displayOptions(ws: Workspace, force = false) {
         for (const input of fields) {
           if (input.value === input.defaultValue) continue
           const [group, param] = input.dataset.param!.split('.')
-          const next = param ? candidate[group as 'image' | 'height']! : candidate
+          const next = param ? candidate[group as 'image' | 'height' | 'intensity']! : candidate
           Reflect.set(next, param || group, input.value === '' ? null : input.valueAsNumber)
         }
         let error = ''
@@ -428,7 +452,7 @@ export function displayOptions(ws: Workspace, force = false) {
   $('resetOptions').onclick = () => {
     if (scene) {
       scene.size = 1
-      scene.rgb = !!ds.hasColors
+      scene.color = ds.hasColors ? 'rgb' : 'height'
       scene.recipe = defaultMesh()
       if (!isPoint) scene.mesh = false
     }
@@ -451,7 +475,7 @@ function validate(key: string, n: number | null, opts: Options) {
   )
     return '有效值下限不能超过上限'
   const [which, field] = key.split('.')
-  const st = opts[which as 'image' | 'height']
+  const st = opts[which as 'image' | 'height' | 'intensity']
   if ((field === 'low' && n >= st!.high) || (field === 'high' && n <= st!.low))
     return '色阶下限应小于上限'
   return ''

@@ -12,7 +12,7 @@ import { ScanPLY } from './scan-vertices.ts'
 
 type OutputCloud = Pick<
   Cloud,
-  'xyz' | 'step' | 'origin' | 'mesh' | 'sourceIds' | 'pointOffset' | 'trace'
+  'xyz' | 'step' | 'origin' | 'mesh' | 'sourceIds' | 'pointOffset' | 'trace' | 'intensity'
 >
 type Context = { ds: Dataset; settings: Options }
 export function plyBlob(cloud: OutputCloud, colors?: Uint8Array, ws?: Context) {
@@ -23,7 +23,7 @@ function writeCloud(cloud: OutputCloud, colors?: Uint8Array, ws?: Context, origi
     n = xyz.length / 3
   if (cloud.trace) {
     const { basis, pixels, pulses } = cloud.trace
-    const out = new ScanPLY(basis, !!colors)
+    const out = new ScanPLY(basis, !!colors, !!cloud.intensity)
     for (let i = 0; i < n; i++)
       out.add(
         xyz[3 * i],
@@ -33,6 +33,7 @@ function writeCloud(cloud: OutputCloud, colors?: Uint8Array, ws?: Context, origi
         pixels[2 * i + 1],
         pulses[i],
         colors,
+        cloud.intensity?.[i],
       )
     return out.finish()
   }
@@ -86,6 +87,7 @@ function writeCloud(cloud: OutputCloud, colors?: Uint8Array, ws?: Context, origi
     [
       ...(paged ? (['double input_index'] as const) : []),
       ...(colors ? rgbFields : []),
+      ...(cloud.intensity ? (['double intensity'] as const) : []),
       ...(source ? rangeFields : origin ? pixelFields : []),
       ...(edits ? (['uchar lsw_edit', 'double lsw_original_z'] as const) : []),
     ],
@@ -97,6 +99,7 @@ function writeCloud(cloud: OutputCloud, colors?: Uint8Array, ws?: Context, origi
     out.vertex(xyz[3 * i], xyz[3 * i + 1], z)
     if (paged) out.double(inputPoint(cloud, i))
     if (colors) out.rgb(colors, 3 * i)
+    if (cloud.intensity) out.double(cloud.intensity[i])
     if (origin) out.source(origin, i, source?.ds, source?.settings.offset)
     if (edits) {
       out.byte(edits.codes[i])
@@ -110,7 +113,14 @@ export function originals(p: Points) {
   // Do not build a second full-size cloud to skip inferred vertices.
   const original = p.mesh?.edits ? p : undefined
   return writeCloud(
-    { xyz: p.xyz, step: 1, pointOffset: p.pointOffset, sourceIds: p.sourceIds, trace: p.trace },
+    {
+      xyz: p.xyz,
+      step: 1,
+      pointOffset: p.pointOffset,
+      sourceIds: p.sourceIds,
+      trace: p.trace,
+      intensity: p.intensity,
+    },
     p.rgb,
     undefined,
     original,

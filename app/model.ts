@@ -54,6 +54,7 @@ export interface Raster {
 }
 export interface Points {
   organized?: PointGrid
+  intensity?: Uint16Array | Float64Array
   /** Local record numbers when a binary page contains invalid coordinates. */
   sourceIds?: Uint32Array
   trace?: import('./scan-vertices.ts').ScanTrace
@@ -140,6 +141,7 @@ export interface Options extends Limits {
   shade: boolean
   image?: Stretch
   height?: Stretch
+  intensity?: Stretch
 }
 export interface Dataset extends Group {
   pointRecords?: number
@@ -260,6 +262,7 @@ export interface Triangles {
   }
 }
 export interface Cloud {
+  intensity?: Points['intensity']
   trace?: import('./scan-vertices.ts').ScanTrace
   /** First record of a paged point file (zero based). */
   pointOffset?: number
@@ -434,6 +437,7 @@ export function rangeOK(value: number, opts: Limits) {
 export interface PointReading {
   id: number
   xyz: [number, number, number]
+  intensity?: number
   acquisition?: import('./provenance.ts').Acquisition
 }
 export function readPoint(p: Points | undefined, id: number): PointReading {
@@ -441,7 +445,11 @@ export function readPoint(p: Points | undefined, id: number): PointReading {
   const i = localPoint(p, id)
   const z = measuredZ(p, i)
   check(Number.isFinite(z), '该点没有原始测量值')
-  return { id, xyz: [p.xyz[3 * i], p.xyz[3 * i + 1], z] }
+  return {
+    id,
+    xyz: [p.xyz[3 * i], p.xyz[3 * i + 1], z],
+    ...(p.intensity && { intensity: p.intensity[i] }),
+  }
 }
 export const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v))
 export function check(ok: unknown, message: string): asserts ok {

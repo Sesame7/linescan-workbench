@@ -47,6 +47,7 @@ export class PointWriter {
     this.format = format
     this.values = new Float64Array(expected * 3)
   }
+  /** Return the compacted slot so optional sensor channels share the exact same point mask. */
   add(x: number, y: number, z: number, r?: number, g?: number, b?: number) {
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) {
       if (this.page && !this.ids) {
@@ -55,7 +56,7 @@ export class PointWriter {
         for (let i = 0; i < this.count; i++) this.ids[i] = i
       }
       this.skipped++
-      return
+      return -1
     }
     const off = this.count * 3
     if (off === this.values.length) {
@@ -77,7 +78,7 @@ export class PointWriter {
       putColor(this.colors, off, r, g, b)
     }
     if (this.ids) this.ids[this.count] = this.count + this.skipped
-    this.count++
+    return this.count++
   }
   finish(note?: string): Points {
     check(this.count > 0, '没有可用的三维坐标')
@@ -224,6 +225,11 @@ function vertices(
       : undefined
   let colors: Uint8Array | undefined
   const writer = map ? undefined : new PointWriter(kind, n, page)
+  const strength = field('intensity')
+  const intensity =
+    strength?.count === 1 && !(map && (packed || (red && green && blue)))
+      ? new Float64Array(n)
+      : undefined
   const code = kind === 'PLY' ? field('lsw_edit') : undefined,
     raw = field('lsw_original_z')
   let edits: Triangles['edits']
@@ -347,13 +353,15 @@ function vertices(
       if (state === 2) edits.filled++
     }
     storeSource?.()
+    const slot = map ? i : writer!.add(get(x), get(y), get(z), r, g, b)
+    if (intensity && slot >= 0) intensity[slot] = get(strength!)
     if (map) {
       map.set(i, get(x), get(y), get(z))
       if (r !== undefined && g !== undefined && b !== undefined && Number.isFinite(r + g + b)) {
         colors ??= new Uint8Array(n * 3)
         putColor(colors, i * 3, r, g, b)
       }
-    } else writer!.add(get(x), get(y), get(z), r, g, b)
+    }
   }
   if (map) {
     const grid = map.raster
@@ -368,9 +376,20 @@ function vertices(
         format: 'PCD · RGB',
         data: colors,
       }
+    else if (intensity && strength)
+      grid.embeddedImage = {
+        kind: 'raster',
+        width: grid.width,
+        height: grid.height,
+        channels: 1,
+        mode: 'image',
+        format: 'PCD · ' + strength.size * 8 + strength.type[0].toUpperCase() + ' · I',
+        data: intensity,
+      }
     return grid
   }
   const points = writer!.finish(note)
+  if (intensity) points.intensity = intensity.subarray(0, points.xyz.length / 3)
   if (organized && !page) points.organized = organized
   if (trace) {
     check(!points.rejected, '编码器点云含有无效坐标')

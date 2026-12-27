@@ -19,6 +19,8 @@
 
 支持 ASCII、binary 和 binary_compressed。需要完整文件且 `WIDTH × HEIGHT` 等于点记录数，单边不超过 100 万，全图不超过 600 万点。以设备提供的 X、Y、Z 为准，不自动应用 VIEWPOINT，也不推测毫米比例。独立点云模式的有效点号会跳过缺失点，不能直接拿它除以图宽推算原始行号。
 
+没有 RGB 时，单值 `intensity` 会成为与高度配对的灰度通道。图像和深度分别保留有效记录。两者都有时坐标图使用 RGB，切回独立点云可查看[原始强度](viewer.md#回波强度)。
+
 用 `node scripts/maps.mjs --pcd` 生成 `work/flange.pcd`。将它和[平面度方案](plans/flatness-pcd.lsw.json)一起拖入，点「应用」复测。命令行运行 `node dist/LineScan-CLI.mjs --plan docs/plans/flatness-pcd.lsw.json --out work/pcd-report work/flange.pcd`。该模拟件与下方配对样本 002 使用相同的测量值和颜色，980 点均有效，最小区域宽度 0.8183 mm。不同格式可比较数值，载入方案时仍会校验原通道和数据类型。
 
 ## 保存与迁移

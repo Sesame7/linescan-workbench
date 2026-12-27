@@ -50,7 +50,7 @@ export class ScanPLY {
   private basis: ScanBasis
   private writer: PlyWriter
   private count = 0
-  constructor(basis: ScanBasis, color = false) {
+  constructor(basis: ScanBasis, color = false, intensity = false) {
     this.basis = basis
     this.writer = new PlyWriter([
       ...pixelFields,
@@ -58,9 +58,19 @@ export class ScanPLY {
       'uint height_row',
       'double source_encoder',
       ...(color ? rgbFields : []),
+      ...(intensity ? (['double intensity'] as const) : []),
     ])
   }
-  add(x: number, y: number, z: number, col: number, line: number, pulse: number, rgb?: Uint8Array) {
+  add(
+    x: number,
+    y: number,
+    z: number,
+    col: number,
+    line: number,
+    pulse: number,
+    rgb?: Uint8Array,
+    intensity?: number,
+  ) {
     const { frame, row } = scanRecord(this.basis, line)
     const out = this.writer
     out.vertex(x, y, z)
@@ -70,6 +80,7 @@ export class ScanPLY {
     out.uint(row)
     out.double(pulse)
     if (rgb) out.rgb(rgb, 3 * this.count)
+    if (intensity !== undefined) out.double(intensity)
     this.count++
   }
   finish() {

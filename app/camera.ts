@@ -99,17 +99,23 @@ export function layout(cloud: Pick<Cloud, 'xyz'>, ds: Dataset, opts: Options) {
   }
   return { vertices: p, point }
 }
-export function paintCloud(cloud: Cloud, opts: Options, useRGB: boolean) {
+export function paintCloud(
+  cloud: Cloud,
+  opts: Options,
+  useRGB: boolean,
+  intensity?: Options['intensity'],
+) {
   const palette = colorTable(opts.palette)
-  const st = opts.height ?? {
-    low: cloud.low,
-    high: cloud.high,
-    gamma: 1,
-    type: 'Z',
-    rgb: false,
-    min: cloud.low,
-    max: cloud.high,
-  }
+  const st = intensity ??
+    opts.height ?? {
+      low: cloud.low,
+      high: cloud.high,
+      gamma: 1,
+      type: 'Z',
+      rgb: false,
+      min: cloud.low,
+      max: cloud.high,
+    }
   if (cloud.rgb && useRGB) return cloud.rgb
   const colors = new Uint8ClampedArray(cloud.xyz.length)
   if (useRGB && cloud.texture && opts.image) {
@@ -131,7 +137,14 @@ export function paintCloud(cloud: Cloud, opts: Options, useRGB: boolean) {
     return new Uint8Array(colors.buffer)
   }
   for (let i = 0; i < colors.length; i += 3) {
-    const k = colorIndex(cloud.xyz[i + 2], st) * 3
+    const value = intensity ? cloud.intensity![i / 3] : cloud.xyz[i + 2]
+    if (!Number.isFinite(value)) {
+      colors[i] = 73
+      colors[i + 1] = 101
+      colors[i + 2] = 118
+      continue
+    }
+    const k = colorIndex(value, st) * 3
     const l = cloud.light && opts.shade ? cloud.light[i / 3] / 160 : 1
     colors[i] = palette[k] * l
     colors[i + 1] = palette[k + 1] * l

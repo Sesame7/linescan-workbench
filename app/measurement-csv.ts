@@ -17,6 +17,7 @@ export interface Mark {
   line?: number
   index?: number
   inputIndex?: number
+  intensity?: number
 }
 export function measurementCSV(
   tool: string,
@@ -63,6 +64,8 @@ export function measurementCSV(
   }
   const includeIndex = !processed && marks.some(m => m.inputIndex != null)
   if (includeIndex) header += ',input_index'
+  const hasIntensity = !!ds.defaults?.intensity
+  if (hasIntensity) header += ',intensity'
   const provenanceFields = ds.cut || trace ? sourceFields : []
   if (provenanceFields.length) header += ',' + provenanceFields.join(',')
   const out = [header]
@@ -93,13 +96,14 @@ export function measurementCSV(
         ...Array(10).fill(null),
         ...opts,
         ...(processed ? Array(5) : includeIndex ? [null] : []),
+        ...(hasIntensity ? [null] : []),
         ...Array(provenanceFields.length),
       ].join(','),
     )
   const contacts: Mark[] = (result.plane?.slab?.contacts ?? []).map(p => ({ ...p, channel: 'height' }))
   marks
     .concat(contacts)
-    .forEach(({ raw, channel, col, line, index, record, inputIndex, acquisition }, i) => {
+    .forEach(({ raw, channel, col, line, index, record, inputIndex, acquisition, intensity }, i) => {
       const contact = i >= marks.length
       const pos =
         record ??
@@ -150,6 +154,7 @@ export function measurementCSV(
           ...opts,
           ...provenance,
           ...(includeIndex ? [inputIndex] : []),
+          ...(hasIntensity ? [Number.isFinite(intensity) ? intensity : null] : []),
           ...source,
         ].join(','),
       )

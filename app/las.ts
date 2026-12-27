@@ -54,6 +54,7 @@ export type LasHeader = ReturnType<typeof lasHeader>
 export function recordStream(h: LasHeader, count: number) {
   const { minor, format, size, sx, sy, sz, ox, oy, oz, compressed } = h
   const colors = colorByte[format]
+  const intensity = new Uint16Array(count)
   const out = new PointWriter((compressed ? 'LAZ' : 'LAS') + ' 1.' + minor + ' · ' + format, count)
   return {
     push(view: DataView) {
@@ -63,14 +64,16 @@ export function recordStream(h: LasHeader, count: number) {
         const x = view.getInt32(p, true) * sx + ox
         const y = view.getInt32(p + 4, true) * sy + oy
         const z = view.getInt32(p + 8, true) * sz + oz
-        if (colors)
-          out.add(x, y, z, u16(p + colors) / 257, u16(p + colors + 2) / 257, u16(p + colors + 4) / 257)
-        else out.add(x, y, z)
+        const slot = colors
+          ? out.add(x, y, z, u16(p + colors) / 257, u16(p + colors + 2) / 257, u16(p + colors + 4) / 257)
+          : out.add(x, y, z)
+        if (slot >= 0) intensity[slot] = u16(p + 12)
       }
     },
     finish() {
       const result = out.finish()
       check(!result.rejected && result.total === count, 'LAS 有效点数与文件头不符')
+      result.intensity = intensity
       return result
     },
   }

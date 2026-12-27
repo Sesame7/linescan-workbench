@@ -282,7 +282,9 @@ export class Workspace {
     const converted = this.mode === 'cloud' && this.scene?.transformed
     const scale = this.ruler?.scaleValues ?? {}
     const laser = !!this.ds.cut?.laser && !converted
-    const st = converted ? this.scene?.range : (this.settings.height ?? this.scene?.range)
+    const intensity =
+      this.mode === 'cloud' && !converted && this.scene?.intensity ? this.settings.intensity : undefined
+    const st = intensity ?? (converted ? this.scene?.range : (this.settings.height ?? this.scene?.range))
     const el = $('legend')
     const owner = this.mode === 'compare' ? $('panelB') : $('stage')
     if (el.parentElement !== owner) owner.append(el)
@@ -295,9 +297,10 @@ export class Workspace {
     if (!el.hidden && st) {
       const spans = all('span', el)
       const factor = laser ? (scale.z ?? 1) : 1
-      spans[0].textContent = fmt(st.low * factor)
+      spans[0].textContent = (intensity ? 'I ' : '') + fmt(st.low * factor)
       spans[1].textContent =
-        fmt(st.high * factor) + (laser ? (scale.z ? ' mm' : ' px') : this.ds.encoderScan ? ' mm' : '')
+        fmt(st.high * factor) +
+        (intensity ? '' : laser ? (scale.z ? ' mm' : ' px') : this.ds.encoderScan ? ' mm' : '')
       q('b', el).style.background =
         'linear-gradient(to right,' +
         palettes[this.settings.palette].map(c => 'rgb(' + c.join(',') + ')').join(',') +

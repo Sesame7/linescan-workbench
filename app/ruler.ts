@@ -440,10 +440,10 @@ export class Ruler {
       channel: s.channel,
     })
   }
-  pickReading({ id, xyz: [x, y, z], acquisition }: PointReading) {
+  pickReading({ id, xyz: [x, y, z], acquisition, intensity }: PointReading) {
     if (!this.active || !this.cloud || this.ws.scene?.presentation || this.ws.ds.kind !== 'points')
       return
-    this.add({ raw: { x, y, z }, inputIndex: id, channel: 'points', acquisition })
+    this.add({ raw: { x, y, z }, inputIndex: id, channel: 'points', acquisition, intensity })
   }
   pickCloud(index: number, c: Cloud) {
     if (!this.active || !this.cloud) return
@@ -456,7 +456,16 @@ export class Ruler {
       z: c.xyz[3 * index + 2],
     }
     const inputIndex = c.sourceIds ? inputPoint(c, index) : undefined
-    this.add({ raw, index, line, col, inputIndex, channel: line == null ? 'points' : 'height' })
+    const intensity = scene?.source?.intensity?.[scene.presentation?.ids[index] ?? index]
+    this.add({
+      raw,
+      index,
+      line,
+      col,
+      inputIndex,
+      intensity,
+      channel: line == null ? 'points' : 'height',
+    })
   }
   private mark({ col, line }: Location): Mark {
     return {

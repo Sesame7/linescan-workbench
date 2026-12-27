@@ -236,6 +236,7 @@ async function handle(req: RequestMessage) {
       if (cloud.trace) transfer.push(cloud.trace.pixels.buffer, cloud.trace.pulses.buffer)
       if (cloud.sourceIds) transfer.push(cloud.sourceIds.buffer)
       if (cloud.rgb) transfer.push(cloud.rgb.buffer)
+      if (cloud.intensity) transfer.push(cloud.intensity.buffer)
       if (cloud.light) transfer.push(cloud.light.buffer)
       if (cloud.texture) transfer.push(cloud.texture.samples.buffer)
       return send(cloud, transfer)

@@ -104,6 +104,14 @@ async function choose(
     },
   )
   if (token.signal.aborted) return
+  const pageStyle =
+    !project &&
+    !args.verifyNote &&
+    current?.client === client &&
+    ds.pointPage &&
+    ds.pointPage.file === current.ds.pointPage?.file
+      ? current.scene
+      : undefined
   if (current) {
     current.destroy()
     if (current.client !== client) {
@@ -122,6 +130,7 @@ async function choose(
     a => void change(a),
     project,
   )
+  if (pageStyle) current.scene?.continuePage(pageStyle)
   if (ds.locatedPoint) current.scene?.pin(ds.locatedPoint)
   if (returnPath) {
     const origin = returnPath,

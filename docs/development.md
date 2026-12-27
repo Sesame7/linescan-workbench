@@ -33,5 +33,5 @@ npm run verify
 - `--only=` 只运行列出的场景，使用最近一次构建。全部名称见 `test/browser.mjs` 的 `cases`。结果和截图保存在 `work/browser/`。建议修复后同时做单独启动和完整运行，避免测试依赖前一个场景的状态。
 - `npm run verify` 包括类型检查、单元测试、构建、独立命令行和离线浏览器测试。默认走软件渲染。设置环境变量 `LINESCAN_WEBGL=1` 后重跑浏览器场景，检查 WebGL 路径。
 - 已恢复车侧数据时，运行 `npm run test:sample` 和 `npm run test:sample:browser`。也可只运行 `npm run test:browser -- --only=sample`。这些测试需要较多内存和时间。外部样本的获取、授权及限制见各功能文档。
-- 已有[铁路 LAZ](viewer.md#大型点云分段)时可运行 `node test/sample-pages.mjs data/external/RAILDATA.laz`。取前 12,137,519 点生成两份临时点云，验证二进制 PLY 和 PCD 的七段坐标逐字节一致。工作目录需约 600 MB 空间，结束后清理这两份临时文件。
+- 已有[铁路 LAZ](viewer.md#大型点云分段)时可运行 `node test/sample-las.mjs data/external/RAILDATA.laz`，比对全部 XYZ 和回波强度与独立解码结果的摘要。运行 `node test/sample-pages.mjs data/external/RAILDATA.laz` 会取前 12,137,519 点生成两份临时点云，验证二进制 PLY 和 PCD 的七段坐标逐字节一致。工作目录需约 600 MB 空间，结束后清理这两份临时文件。
 - 代码和模拟样本可以重建。现场数据、第三方参考数据、工作目录、依赖和构建文件各自保存，验证打包清单时应避免混入测试缓存。

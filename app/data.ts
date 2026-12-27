@@ -393,6 +393,21 @@ export class Engine {
       check(!mapMode(mode), mapIssue)
       this.points = parsed
       this.slots.clear()
+      if (parsed.intensity)
+        base.intensity = scaleFor(
+          {
+            kind: 'raster',
+            data: parsed.intensity,
+            width: parsed.intensity.length,
+            height: 1,
+            channels: 1,
+            mode: 'image',
+            format: 'I',
+          },
+          'image',
+          false,
+          null,
+        )
       if (parsed.rejected) issues.push(`已跳过 ${parsed.rejected.toLocaleString()} 个无效点`)
       return (this.active = {
         ...common,
@@ -561,7 +576,7 @@ export class Engine {
       other,
       otherId,
       otherHeight,
-      linearGray: hasImage && image.channels === 1 && !image.inverted,
+      linearGray: hasImage && !parsed.organized && image.channels === 1 && !image.inverted,
       imageWhite: hasImage ? whiteOf(image) : undefined,
       format: coordinates && hasImage ? image.format + ' + XYZ' : parsed.format,
       organized: parsed.organized,

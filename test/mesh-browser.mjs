@@ -109,6 +109,13 @@ export async function exerciseMesh(
   await page.keyboard.press('Escape')
   await open({ name: 'long.laz', mimeType, buffer: longRamp() }, 'long.laz')
   await waitText('#cloudStats', '1,100,000')
+  await click('#display')
+  await page.selectOption('#cloudColor', 'intensity')
+  await page.fill('[data-param="intensity.high"]', '125')
+  await page.press('[data-param="intensity.high"]', 'Tab')
+  await waitText('#legend', '125')
+  await click('#display')
+  await waitText('#legend', 'I ')
   const locate = async (id, text) => {
     await click('#frameButton')
     await page.fill('#goPoint', String(id))
@@ -117,6 +124,7 @@ export async function exerciseMesh(
     await waitText('#probe', 'X ' + text)
   }
   await locate(1999999, '249999.875')
+  await waitText('#probe', '强度 0')
   await page.keyboard.press('n')
   await click('#noteAdd')
   await page.fill('#noteLabel', '原始点')
@@ -150,6 +158,11 @@ export async function exerciseMesh(
   await page.keyboard.press('Control+s')
   const pathPoint = await save('#projectAccept', 'by-id.lsw-project.json')
   const snapshot = await readFile(pathPoint)
+  assert.equal(JSON.parse(snapshot).scene.intensity, true)
+  assert.deepEqual(
+    picks.map(r => r.intensity),
+    ['0', '0'],
+  )
   assert.deepEqual(JSON.parse(snapshot).ruler.pins, [{ source: 1999999 }, { source: 1999997 }])
   await page.locator('#fileDialog').setInputFiles([
     { name: 'long.laz', mimeType, buffer: longRamp() },
@@ -160,7 +173,10 @@ export async function exerciseMesh(
   await page.waitForSelector('#loading', { state: 'hidden' })
   await waitText('#rulerValue', '距离 0.25')
   await click('#rulerClose')
+  await waitText('#legend', 'I ')
   await locate(2000000, '250000')
+  await waitText('#legend', 'I ')
+  await waitText('#legend', '125')
   await waitText('#fileTitle', '2000001–4000000')
   await page.keyboard.press('n')
   await click('[data-locate-note="0"]')

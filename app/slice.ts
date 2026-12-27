@@ -62,6 +62,7 @@ export async function slice(points: Points, job: SliceJob, progress?: Progress):
   let bytes = 0
   const rows: string[] = []
   const detail = job.exportCSV
+  const intensity = mesh ? undefined : points.intensity
   const common = [
     mesh ? 'mesh_intersection' : 'measured_point',
     axisNames[normal],
@@ -74,7 +75,8 @@ export async function slice(points: Points, job: SliceJob, progress?: Progress):
   ].join(',')
   if (detail)
     rows.push(
-      'source_index,endpoint,x,y,z,method,normal_axis,center,thickness,missing_value,minimum,maximum,version',
+      'source_index,endpoint,x,y,z,method,normal_axis,center,thickness,missing_value,minimum,maximum,version' +
+        (intensity ? ',intensity' : ''),
     )
   function flush() {
     if (!rows.length) return
@@ -85,9 +87,19 @@ export async function slice(points: Points, job: SliceJob, progress?: Progress):
     rows.length = 0
   }
   const buf = new Float64Array(6)
-  function emit(id: number) {
+  function emit(id: number, value?: number) {
     if (detail) {
-      rows.push([id, 0, buf[0], buf[1], buf[2], common].join(','))
+      rows.push(
+        [
+          id,
+          0,
+          buf[0],
+          buf[1],
+          buf[2],
+          common,
+          ...(intensity ? [Number.isFinite(value) ? value : null] : []),
+        ].join(','),
+      )
       if (mesh) rows.push([id, 1, buf[3], buf[4], buf[5], common].join(','))
       if (rows.length >= 4096) flush()
     }
@@ -112,7 +124,7 @@ export async function slice(points: Points, job: SliceJob, progress?: Progress):
       buf[0] = xyz[i * 3]
       buf[1] = xyz[i * 3 + 1]
       buf[2] = z(i)
-      emit(inputPoint(points, i))
+      emit(inputPoint(points, i), intensity?.[i])
     }
   } else {
     let count = 0

@@ -54,7 +54,7 @@ scan/
 | RAW、BIN、R16、F32 | [整字节和打包像素](raw.md)，8/16/32 位整数、32/64 位浮点、Mono10p/12p/14p、Mono10Packed/12Packed、Y10P/12P/14P、高位先行位流。可设文件头、行步长及多字节数值字节序。 |
 | CSV、TSV、TXT、ASC | UTF-8，支持逗号、制表符、分号、空白分隔和小数点。带表头时可用 X、Y、Z 或 X、Z 指定坐标。空测点建议用空字段或 NaN。另支持样本所用的 Profile CSV 及两行式 XZ。 |
 | PLY、PCD | PLY 支持文本、大小端二进制、常用标量顶点字段和面。PCD 支持 ASCII、binary 和 binary_compressed。读取 XYZ 和可识别的 RGB。[有序 PCD](xyz.md#有序-pcd) 可按 `I` 切换为 XYZ 坐标图。 |
-| LAS、LAZ | 读取 1.2–1.4 的 XYZ 和可用的 RGB。按头部缩放和偏移还原坐标，不转换坐标系。分块 LAZ 支持点格式 0–3、6–8。大文件可按段切换。 |
+| LAS、LAZ | 读取 1.2–1.4 的 XYZ、强度和可用的 RGB。按头部缩放和偏移还原坐标，不转换坐标系。分块 LAZ 支持点格式 0–3、6–8。大文件可按段切换。 |
 | XYZ、XYZRGB、PTS、OBJ、STL | 顶点坐标，可选颜色。OBJ 和 STL 可查看网格与[剖切面](sections.md)，不加载外部材质或贴图。 |
 | ZIP、ZIP64 | 单卷，支持存储和 Deflate，按需解压并核对长度及 CRC。ZIP64 可寻址超过 4 GiB 的归档，中央目录上限 32 MiB，每个解压成员仍限 256 MiB。加密、分卷和嵌套压缩包请先解压。公开的 26 个车侧分包可同时多选。 |
 
@@ -73,7 +73,13 @@ scan/
 
 - 对于多段文件，将外层 ZIP 解压后再打开。LAZ 读取压缩块目录，仅解码选中范围。支持常用的分块与分层压缩，波形格式、非分块压缩或单块过大的文件请先转换成 LAS。单文件最多 4,096 段，单个 LAZ 块的压缩与展开上限分别为 64 MiB 和 128 MiB。
 - 读取依据为 [LAS 规范](https://www.asprs.org/wp-content/uploads/2021/04/LAS_latest.pdf)和 [LAZ 1.4 第 11 节](https://downloads.rapidlasso.de/doc/LAZ_Specification_1.4_R1.pdf#page=47)。块表与点记录分别由 [las-reader](https://github.com/qgustavor/las-reader) 和 [laz-perf](https://github.com/hobuinc/laz-perf) 解码。程序内嵌 WebAssembly，无需联网。
-- 验证使用 Kononen 等的 [Railroad Environment Mobile Laser Scanning Data](https://zenodo.org/records/14415639)，仅在本地读取。22 段、42,895,117 点的三轴坐标与 laspy 和 lazrs 的解码结果逐段一致。该数据按原站 CC BY-NC-ND 4.0 条款提供，未包含在发布包中。
+- 验证使用 Kononen 等的 [Railroad Environment Mobile Laser Scanning Data](https://zenodo.org/records/14415639)，仅在本地读取。22 段、42,895,117 点的三轴坐标和强度与 laspy 和 lazrs 的解码结果逐段一致。该数据按原站 CC BY-NC-ND 4.0 条款提供，未包含在发布包中。
+
+### 回波强度
+
+对于 [LAS、LAZ 的 Intensity 字段](https://www.asprs.org/wp-content/uploads/2019/03/LAS_1_4_r14.pdf#page=19)和 PLY、PCD 的标量 `intensity`，按 **S** 在「着色」中选「强度」。图例 `I` 后显示色阶范围。可以调整色阶和亮度。移到点上或按 `J` 查原值。切换同一文件的分段会沿用配色和色阶，重置显示设置可按当前段重新取值。
+
+独立点云的 PLY、测量 CSV 和实测点切片 CSV 保留 `intensity`。没有有效强度时仍保留其 XYZ。着色不参与高度筛选或尺寸判定。不同设备、距离、入射角和采集参数下的强度可能不可比，零值也可能表示设备没有提供强度。
 
 ## 有效值、坐标与尺度
 

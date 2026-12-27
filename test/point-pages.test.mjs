@@ -18,7 +18,7 @@ function large(suffix, total, extra = '') {
       '\r\nDATA binary\r\n'
     : 'ply\nformat binary_big_endian 1.0\nelement vertex ' +
       total +
-      '\nproperty double x\nproperty float y\nproperty float z\nproperty uint rgb\nproperty float padding\n' +
+      '\nproperty double x\nproperty float y\nproperty float z\nproperty uint rgb\nproperty float intensity\n' +
       extra +
       'end_header\n'
   const bytes = new TextEncoder().encode(head)
@@ -43,6 +43,7 @@ function large(suffix, total, extra = '') {
             out.setFloat32(k + 8, 11, pcd)
             out.setFloat32(k + 12, i === 0 || i === 3 ? NaN : 20 + i, pcd)
             out.setUint32(k + 16, 0x6677aa, pcd)
+            if (!pcd) out.setFloat32(k + 20, i + 9.25, false)
           }
           return out.buffer
         },
@@ -74,6 +75,10 @@ for (const ext of ['pcd', 'ply'])
       assert.deepEqual([...p.rgb.slice(0, 3)], [102, 119, 170])
       const cloud = await makeCloud(engine, {}, { ...settings, floor: 22 })
       assert.deepEqual([...cloud.sourceIds], [2, 4, 5, 6])
+      if (ext === 'ply') {
+        assert.deepEqual([...p.intensity], [10.25, 11.25, 13.25, 14.25, 15.25])
+        assert.deepEqual([...cloud.intensity], [11.25, 13.25, 14.25, 15.25])
+      }
       assert.equal(inputPoint(cloud, 2), first + 5)
       assert.equal(localPoint(p, first + 5), 3)
       assert.throws(() => localPoint(p, first + 3), /实测点/)
@@ -105,7 +110,16 @@ for (const ext of ['pcd', 'ply'])
       const body = await originals(p).arrayBuffer()
       const k = Buffer.from(body).indexOf('end_header\n') + 11
       const v = new DataView(body, k)
-      assert.equal(v.getFloat64(24 + 4 * 35, true), first + 6)
+      assert.equal(v.getFloat64(24 + 4 * (ext === 'ply' ? 43 : 35), true), first + 6)
+      if (ext === 'ply') {
+        assert.deepEqual(ply(body).intensity, p.intensity)
+        const rows = (await section.csv.text()).trim().split('\n')
+        assert.equal(rows[0].trim().split(',').at(-1), 'intensity')
+        assert.deepEqual(
+          rows.slice(1).map(row => Number(row.split(',').at(-1))),
+          [...p.intensity],
+        )
+      }
       assert.deepEqual(ply(body).xyz, p.xyz)
       assert.deepEqual(reads, [
         [0, 262144],

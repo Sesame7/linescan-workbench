@@ -14,9 +14,60 @@ import { layout, compatible } from '../app/source-layout.ts'
 import { extract } from '../app/extract.ts'
 import { plyBlob } from '../app/ply-output.ts'
 import { ply } from '../app/points.ts'
+import { paintCloud } from '../app/camera.ts'
+import { readPoint } from '../app/model.ts'
+import { projectIdentity } from '../app/evidence.ts'
 
 const sample = [0, 0, 0, 2, 5, -3, -4, 7, 12, 9, NaN, 6, 3, 4, 8, 2, 4, 0]
 const box = { left: 0, top: 0, right: 3, bottom: 2 }
+test('PCD intensity stays registered across sparse readings, pseudocolor, direct lookup and image mode', async () => {
+  const file = (value = 4095) =>
+    input(
+      'intensity.pcd',
+      [
+        'FIELDS intensity x y z',
+        'SIZE 4 4 4 4',
+        'TYPE F F F F',
+        'WIDTH 3',
+        'HEIGHT 2',
+        'DATA ascii',
+        '0 0 0 0',
+        '1.25 1 0 0',
+        '220 2 0 nan',
+        value + ' 0 1 0',
+        'NaN 1 1 0',
+        '-1.5 2 1 0',
+      ].join('\n'),
+    )
+  const { ds, engine, settings } = await open([file()])
+  assert.equal(ds.totalPoints, 5)
+  assert.equal(ds.defaults.intensity.max, 4095)
+  const points = engine.points
+  assert.deepEqual([...points.intensity], [0, 1.25, 4095, NaN, -1.5])
+  assert.equal(readPoint(points, 2).intensity, 4095)
+  const cloud = await makeCloud(engine, {}, settings)
+  const normal = paintCloud(cloud, settings, false)
+  const colors = paintCloud(cloud, settings, false, settings.intensity)
+  assert.notDeepEqual(normal, colors)
+  assert.deepEqual([...colors.slice(9, 12)], [73, 101, 118])
+  assert.equal(new Set([0, 6, 9].map(k => String(colors.slice(k, k + 3)))).size, 3)
+  const out = ply(await plyBlob(cloud, colors, { ds, settings }).arrayBuffer())
+  assert.deepEqual(out.intensity, points.intensity)
+  assert.deepEqual(out.rgb, colors)
+  const mapped = await engine.select({ id: 0, mode: 'map' })
+  assert.equal(mapped.active.defaults.image.type, 'PCD · 32F · I')
+  assert.equal(mapped.active.linearGray, false)
+  const grey = await mapped.layer(1, 'image')
+  assert.deepEqual([...grey.data], [0, 1.25, 220, 4095, NaN, -1.5])
+  const texture = await makeCloud(mapped, box, mapped.active.defaults)
+  assert.deepEqual([...texture.xyz], [...points.xyz])
+  assert.deepEqual([...texture.texture.samples], [...points.intensity])
+  assert.equal(texture.texture.unmatched, 1)
+  assert.notEqual(
+    await projectIdentity(engine),
+    await projectIdentity((await open([file(4094)])).engine),
+  )
+})
 test('ASCII organized PCD is opt-in and distinguishes a missing triplet from a real origin', async () => {
   const header =
     'VERSION .7\nFIELDS x y z\nSIZE 4 4 8\nTYPE F F F\nWIDTH 3\nHEIGHT 2\nPOINTS 6\nDATA ascii\n'
