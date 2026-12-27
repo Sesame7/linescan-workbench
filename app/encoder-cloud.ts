@@ -1,6 +1,6 @@
 import type { Engine } from './data.ts'
 import { check, sourceAt, type Raster } from './model.ts'
-import { channelAt, validAt } from './raster.ts'
+import { axisX, channelAt, validAt } from './raster.ts'
 import { pace, type Progress } from './window.ts'
 import type { ExtractJob } from './extract.ts'
 import { displacement, scanScale, type Travel } from './motion.ts'
@@ -58,7 +58,7 @@ export async function encoderCloud(
       for (let col = left; col < right; col++) {
         const i = p.row * ds.cols + col
         if (!validAt(depth, lateral, i, settings, ds)) continue
-        const source = lateral ? channelAt(lateral, i) : depth.axis ? depth.axis[col] : col
+        const source = lateral ? channelAt(lateral, i) : (axisX(depth, i, col) ?? col)
         if (!Number.isFinite(source)) continue
         const u = x * source,
           h = z * channelAt(depth, i)

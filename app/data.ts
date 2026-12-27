@@ -500,7 +500,10 @@ export class Engine {
     }
     if (
       !firstHeight &&
-      (!firstImage || parsed.coordinates || (!asScalar && !entry.explicit && parsed.mode === 'height'))
+      (!firstImage ||
+        parsed.coordinates ||
+        parsed.embeddedImage ||
+        (!asScalar && !entry.explicit && parsed.mode === 'height'))
     ) {
       for (const s of slots) {
         s.height = s.image ?? s.x
@@ -508,7 +511,7 @@ export class Engine {
         delete s.x
       }
     }
-    // Both channels of an organized PCD use the same file and decode cache.
+    // Paired channels in a PCD or scan table share one file and decode cache.
     if (parsed.embeddedImage) for (const s of slots) s.image = s.height
     const image = parsed.embeddedImage ?? parsed
     const hasImage = slots.some(s => s.image)
@@ -625,7 +628,8 @@ export class Engine {
           : undefined,
       canReinterpret,
       coordinates,
-      canMap: !entry.cut && (coordinates !== undefined || (canMap(parsed) && !hasHeight)),
+      canMap:
+        !entry.cut && !entry.info.text && (coordinates !== undefined || (canMap(parsed) && !hasHeight)),
       ordinate: hasImage && coordinates ? undefined : parsed.ordinate,
       record: parsed.record,
       name: isLR && passAlias(common.name) ? presets.toUpperCase() : common.name,

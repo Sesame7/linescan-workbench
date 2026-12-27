@@ -22,13 +22,13 @@ export type TextMode = (typeof textModes)[number]
 export type Kind = 'sequence' | 'image' | 'height' | 'points' | 'table' | 'profile'
 export const rejection = { absent: 1, invalid: 2, x: 4, missing: 8, range: 16 } as const
 export interface Raster {
-  /** Grid geometry and a registered image can arrive together in a PCD file. */
+  /** Grid geometry and a registered image can arrive together in a PCD or scan table. */
   organized?: PointGrid
   embeddedImage?: Raster
   flat?: { raw: Float64Array; rawFlags: Uint8Array; bias: Float64Array; gain: Float64Array }
   clockUs?: boolean
   transect?: import('./transect.ts').SavedPath
-  /** Vendor Profile CSV keeps a camera counter and a raw clock without guessing its units. */
+  /** Row-level metadata, preserving the device clock's original units. */
   acquisition?: { counter?: Float64Array; clock?: Float64Array; encoder?: Float64Array }
   kind: 'raster'
   width: number
@@ -38,8 +38,9 @@ export interface Raster {
   channels: number
   mode: Scalar
   format: string
+  /** X may be shared across rows (width values) or measured per pixel. */
   axis?: Float64Array
-  /** With a Y map, axis contains per-pixel X rather than one X per column. */
+  /** A measured Y map always has a matching per-pixel X map. */
   worldY?: Float64Array
   coordinates?: MapMode
   mask?: Uint8Array

@@ -11,7 +11,7 @@ export function channelAt(data: Raster, at: number) {
   return data.data[pos]
 }
 export function axisX(r: Raster, k: number, col: number) {
-  return r.axis?.[r.worldY ? k : col]
+  return r.axis?.[r.axis.length > r.width ? k : col]
 }
 export function rejectionAt(r: Raster, x: Raster | undefined, k: number, options: Options, ds: Dataset) {
   const v = channelAt(r, k)

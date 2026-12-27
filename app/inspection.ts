@@ -144,7 +144,10 @@ function same(a: Raster, b: Raster, row = 0, other = 0, n = a.width * a.height) 
     !!a.worldY === !!b.worldY &&
     (!a.worldY || equalRange(a.worldY, ai, b.worldY!, bi, n)) &&
     (!a.axis ||
-      (a.worldY ? equalRange(a.axis, ai, b.axis!, bi, n) : equalRange(a.axis, 0, b.axis!, 0, a.width)))
+      (a.axis.length === b.axis!.length &&
+        (a.axis.length > a.width
+          ? equalRange(a.axis, ai, b.axis!, bi, n)
+          : equalRange(a.axis, 0, b.axis!, 0, a.width))))
   )
 }
 // Cheap candidate lookup only. Every match is verified against all decoded samples.

@@ -79,7 +79,7 @@ scan/
 | PGM、PFM | P2、P5 灰度及单通道 Pf。按文件的字节序和 PFM 比例读取。 |
 | NPY、NPZ | 一维或二维数值数组、通道在最后一维的图像和 [XYZ 坐标图](xyz.md)，支持 C 和 Fortran 顺序。包括 8/16/32 位整数、位于安全整数范围内的 64 位整数、16/32/64 位浮点数和布尔值。对象数组不会执行或加载。NPZ 按内部 NPY 文件组织。独立的 N × 2、N × 3、N × 4、N × 6 数组可手动指定为 XZ、XYZ、XYZI、XYZRGB，RGB 用 0 到 255。 |
 | RAW、BIN、R16、F32 | [整字节和打包像素](raw.md)，8/16/32 位整数、32/64 位浮点、Mono10p/12p/14p、Mono10Packed/12Packed、Y10P/12P/14P、高位先行位流。可设文件头、行步长及多字节数值字节序。 |
-| CSV、TSV、TXT、ASC | UTF-8，支持逗号、制表符、分号、空白分隔和小数点。带表头时可用 X、Y、Z 或 X、Z 指定坐标。空测点建议用空字段或 NaN。另支持样本所用的 Profile CSV 及两行式 XZ。 |
+| CSV、TSV、TXT、ASC | UTF-8，支持逗号、制表符、分号、空白分隔和小数点。带表头时可用 X、Y、Z 或 X、Z 指定坐标。空测点用空字段或 NaN。支持 [逐点扫描表](tables.md)、Profile CSV 及两行式 XZ。 |
 | PLY、PCD | PLY 支持文本、大小端二进制、常用标量顶点字段和面。PCD 支持 ASCII、binary 和 binary_compressed。读取 XYZ 和可识别的 RGB。[有序 PCD](xyz.md#有序-pcd) 可按 `I` 切换为 XYZ 坐标图。 |
 | LAS、LAZ | 读取 1.2–1.4 的 XYZ、强度和可用的 RGB。按头部缩放和偏移还原坐标，不转换坐标系。分块 LAZ 支持点格式 0–3、6–8。大文件可按段切换。 |
 | XYZ、XYZI、XYZRGB、PTS、OBJ、STL | 顶点坐标，可选颜色或强度。OBJ 和 STL 可查看网格与[剖切面](sections.md)，不加载外部材质或贴图。 |

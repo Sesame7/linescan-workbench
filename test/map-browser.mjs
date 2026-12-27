@@ -9,6 +9,24 @@ export async function exerciseMap(page, { open, click, waitText, visible, save, 
   await size(1440, 900)
   await open(
     {
+      name: 'scan-table.csv',
+      mimeType: 'text/csv',
+      buffer: await readFile('docs/samples/scan-table.csv'),
+    },
+    'scan-table.csv',
+  )
+  await click('#frameButton')
+  await page.fill('#goRow', '4')
+  await page.fill('#goColumn', '3')
+  await click('#go')
+  await waitText('#probe', '灰度 43')
+  await waitText('#probe', 'X 0.64')
+  await waitText('#probe', '12.4')
+  await click('#info')
+  await waitText('#drawer', '扫描表')
+  await click('#info')
+  await open(
+    {
       name: 'readings.csv',
       mimeType: 'text/csv',
       buffer: Buffer.from('12,2,3,2\n10,1,7,4\n11,2,4,-5.5\n13,4,1,50\n'),

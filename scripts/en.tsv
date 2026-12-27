@@ -2124,8 +2124,7 @@ TIFF 页数	TIFF pages
 向下	Down
 向左	Left
 向右	Right
-Profile 内置	Embedded profile
-逐行记录	Line log
+扫描表	Scan table
 设备行号	Device line ID
 原始时钟	Source clock
 时间戳 · µs	Timestamp · µs
@@ -2813,3 +2812,13 @@ RAW 行记录	RAW line records
 行前缀字节数无效	Invalid line prefix length
 XYZI · 强度	XYZI · Intensity
 XYZI 需要四列数据	XYZI needs four columns
+逐点 Y 坐标需要 X 和 Z	Per-point Y requires X and Z
+实测 X 需要高度列	Measured X requires a height column
+扫描表有重复或歧义字段	Duplicate or ambiguous scan fields
+扫描表最多 400 万条记录	Scan table limit is 4 million records
+扫描表行列号无效，记录	Invalid scan line or column at record
+扫描表展开后过大，请核对行列号或分段打开	Expanded scan too large. Check the indices or split the file.
+扫描表时序字段须为安全整数	Timing fields must be exact integers
+同一扫描行的时序值不一致，行	Conflicting timing data on line
+扫描表位置重复，记录	Duplicate scan position at records
+有效标志须为 0 或 1	Valid flag must be 0 or 1

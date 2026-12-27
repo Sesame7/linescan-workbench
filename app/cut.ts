@@ -350,13 +350,19 @@ export async function cutEntry(name: string, path: string, files: Source[]): Pro
                 r.mask[i] = 0
             }
           } else if (axis) {
-            check(axis.size <= w * 8 + 512, issue)
-            const a = npy(await axis.read()).data
-            check(a instanceof Float64Array && a.length === w, issue)
-            r.axis = a
+            check(axis.size <= w * h * 8 + 512, issue)
+            const a = npy(await axis.read())
+            check(
+              a.data instanceof Float64Array &&
+                a.width === w &&
+                (a.height === 1 || a.height === h) &&
+                a.channels === 1,
+              issue,
+            )
+            r.axis = a.data
           }
         }
-        if (ch === ((microseconds || !height) && image ? 'image' : 'height')) {
+        if (ch === (image ? 'image' : 'height')) {
           if (microseconds) r.clockUs = true
           const acq: NonNullable<Raster['acquisition']> = {}
           for (const k of clocks) {

@@ -13,11 +13,11 @@
 | NumPy 字段 | 含义 |
 | --- | --- |
 | `image` | 灰度或颜色值，行 × 列，彩色和带透明度的数据末轴为通道 |
-| `height`、`x`、`x_axis` | 原始高度，逐点 X 或固定的单行横坐标轴。均为双精度 |
+| `height`、`x`、`x_axis` | 原始高度、独立 X 通道或内置横坐标轴。内置轴各行相同时为一维，否则与高度同尺寸。均为双精度 |
 | `image_flags`、`height_flags` | 每像素一字节，零表示通过。多个原因可以叠加 |
 | `line`、`column` | 在首次打开的采集范围内的扫描行和传感器列。保持采集顺序 |
 | `frame`、`row`、`height_frame`、`height_row` | 每行的图像与高度源帧号、帧内行号。缺帧位置也保留索引 |
-| `counter`、`clock`、`encoder` | 如果 Profile 文件有内置时序，保留原始数值。时钟刻度单位由设备定义 |
+| `counter`、`clock`、`encoder` | Profile、[逐点扫描表](tables.md)、行记录和带时序的 RAW 保留原始数值。`clockUs` 为 true 表示微秒，其余时钟单位由设备定义 |
 | `source_encoder`、`y_mm`、`error_mm` | [等距取样](motion.md)后改用源脉冲、目标位置和有符号偏差。`line` 可重复或为 NaN |
 | `linescan_workbench_v1` | UTF-8 JSON 字节，含范围、行偏移、标定、筛选条件和标志位定义 |
 

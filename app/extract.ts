@@ -151,7 +151,18 @@ export async function extract(engine: Engine, job: ExtractJob, progress?: Progre
           check(depth.axis && depth.worldY, '缺少逐点坐标')
           u.set(depth.axis.subarray(start, start + w), dest)
           y.set(depth.worldY.subarray(start, start + w), dest)
-        } else if (ds.axis && !ds.paired && depth.axis && !axis) axis = depth.axis.slice(left, right)
+        } else if (ds.axis && !ds.paired && depth.axis) {
+          const off = depth.axis.length > ds.cols ? start : left
+          const row = depth.axis.subarray(off, off + w)
+          if (!axis) axis = row.slice()
+          else if (axis.length === w && row.some((x, k) => !Object.is(x, axis![k]))) {
+            // Promote a shared column axis to per-sample X only when rows actually differ.
+            const grid = floats(n)
+            for (let k = 0; k < dest; k += w) grid.set(axis, k)
+            axis = grid
+          }
+          if (axis.length > w) axis.set(row, dest)
+        }
         z.set(depth.data.subarray(start, start + w), dest)
         for (let j = 0; j < w; j++) flags[dest + j] = rejectionAt(depth, x, start + j, settings, ds)
         for (const key of clocks) {
@@ -212,7 +223,8 @@ export async function extract(engine: Engine, job: ExtractJob, progress?: Progre
   save('height_flags', flags, [h, w])
   save('x', u, [h, w])
   save('y', y, [h, w])
-  if (ds.axis && !ds.paired && !ds.coordinates) save('x_axis', axis ?? floats(w))
+  if (ds.axis && !ds.paired && !ds.coordinates)
+    save('x_axis', axis ?? floats(w), axis && axis.length > w ? [h, w] : undefined)
   if (!motion) for (const key of clocks) save(key, sensor[key])
   save(
     'column',

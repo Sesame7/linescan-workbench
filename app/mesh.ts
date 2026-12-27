@@ -1,4 +1,5 @@
 import { makeCloud, meshCapacity } from './cloud.ts'
+import { axisX } from './raster.ts'
 import type { Engine } from './data.ts'
 import { meshLight } from './faces.ts'
 import { check, sourceAt, type Bounds, type Cloud, type Options, type Triangles } from './model.ts'
@@ -141,7 +142,7 @@ async function fillHoles(
       )
         continue
       if (Number.isFinite(z) && z !== settings.missing && z !== layer.invalid) continue
-      const x = layer.axis?.[col] ?? (ds.axis ? NaN : col * settings.step)
+      const x = axisX(layer, at, col) ?? (ds.axis ? NaN : col * settings.step)
       const u = xyz[(grid[k - 1] - 1) * 3],
         v = xyz[(grid[k + 1] - 1) * 3]
       if (

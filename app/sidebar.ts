@@ -1,4 +1,5 @@
 import { simulationLabel } from './line-stream.ts'
+import { embeddedSource } from './timing.ts'
 import { options } from './box-fields.ts'
 import { displayFormat } from './locale.ts'
 import type { Workspace } from './workspace.ts'
@@ -148,7 +149,7 @@ export function dataInfo(ws: Workspace, force = false) {
            (motion || (Object.keys(ds.cut.scale).length ? data('标定来源', '原值包') : ''))
          : ''
    }
-   ${ds.timing || ds.embedded ? data('时序', ds.timing ? leaf(ds.timing) : ds.cut ? '原值包' : ds.raw?.fields ? 'RAW 行记录' : ds.recording ? (ds.recording.simulated ? simulationLabel(ds.recording.simulated) : '逐行记录') : 'Profile 内置') : ''}
+   ${ds.timing || ds.embedded ? data('时序', ds.timing ? leaf(ds.timing) : ds.recording?.simulated ? simulationLabel(ds.recording.simulated) : embeddedSource(ds)) : ''}
    ${ds.recording ? data('设备行号', ds.recording.first + ' – ' + ds.recording.end) : ''}
    ${Number.isFinite(ws.latest?.sensor?.clock) ? data(ds.embedded?.us ? '时间戳 · µs' : '原始时钟', String(ws.latest?.sensor?.clock)) : ''}
    ${Number.isFinite(ws.latest?.sensor?.encoder) ? data('编码器', String(ws.latest?.sensor?.encoder)) : ''}

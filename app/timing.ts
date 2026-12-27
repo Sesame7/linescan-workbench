@@ -55,6 +55,12 @@ export function checkTiming(q: TimingSpec, ds?: Dataset): TimingSpec {
 }
 export const embeddedTiming = (ds: Dataset): TimingSpec['native'] =>
   ds.embedded ? (ds.embedded.us ? 'us' : true) : undefined
+export function embeddedSource(ds: Dataset) {
+  if (ds.cut) return '原值包'
+  if (ds.raw?.fields) return 'RAW 行记录'
+  if (ds.recording) return '采集记录内置时序'
+  return ds.format === 'Profile CSV' ? 'Profile 内置时序' : '扫描表'
+}
 export const periodUnit = (s: TimingSpec) => (s.native === true ? '刻度' : 'µs')
 export interface TimingJob {
   source?: Pick<ExtractJob, 'settings' | 'scale'>
@@ -302,7 +308,14 @@ async function timingRecords(engine: Engine, job: TimingJob, tick: Pace): Promis
         '缺少内置时序',
       )
       for (let i = 0; i < r.height; i++) {
-        if (meta.us && a.counter && !Number.isFinite(a.counter[i])) continue
+        // A real line may still have a time or encoder if its counter is absent.
+        if (
+          !Number.isFinite(a.clock?.[i]) &&
+          !Number.isFinite(a.encoder?.[i]) &&
+          !Number.isFinite(a.counter?.[i]) &&
+          ((meta.us && a.counter) || r.absent?.subarray(i * r.width, (i + 1) * r.width).every(Boolean))
+        )
+          continue
         index[length] = start + i
         if (time) time[length] = a.clock![i]
         if (encoder) encoder[length] = a.encoder![i]
