@@ -375,7 +375,7 @@ export interface Methods {
     }
     result: Dataset & { locatedPoint?: PointReading }
   }
-  point: { args: { id: number }; result: PointReading }
+  readings: { args: { ids: number[] }; result: PointReading[] }
   tile: { args: { job: TileJob; settings: Options }; result: ImageBitmap }
   section: { args: { line: number; channel: Scalar; settings: Options }; result: Section }
   region: {
@@ -428,6 +428,7 @@ export function rangeOK(value: number, opts: Limits) {
 export interface PointReading {
   id: number
   xyz: [number, number, number]
+  acquisition?: import('./provenance.ts').Acquisition
 }
 export function readPoint(p: Points | undefined, id: number): PointReading {
   check(p, '需要独立点云')

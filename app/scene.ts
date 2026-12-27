@@ -54,6 +54,20 @@ export class Scene {
   private lastPose?: ReturnType<Camera['pose']>
   notePoints?: number[]
   pinned?: PointReading
+  private lookupId = 0
+  async lookup(id: number, pick = false) {
+    const { ws } = this
+    const turn = ++this.lookupId
+    try {
+      const [point] = await ws.client.call('readings', { ids: [id] }, ws.signal)
+      if (ws.signal.aborted || turn !== this.lookupId) return
+      if (pick && (!this.loaded || !ws.ruler.active || this.preview)) return
+      this.pin(point)
+      if (pick && this.pinned === point) ws.ruler.pickReading(point)
+    } catch (e) {
+      if (!ws.signal.aborted && turn === this.lookupId) toast(message(e))
+    }
+  }
   pin(point: PointReading) {
     if (!rangeOK(point.xyz[2], this.ws.settings)) {
       toast('该点在当前高度筛选范围之外')
@@ -66,6 +80,7 @@ export class Scene {
     else if (this.loaded) this.centerPin()
   }
   unpin() {
+    this.lookupId++
     if (!this.pinned) return
     this.pinned = undefined
     if (this.camera) this.camera.pivot = undefined
@@ -74,7 +89,20 @@ export class Scene {
   }
   private pinReadout() {
     const p = this.pinned
-    readout(p ? [pair('点号', p.id), ...p.xyz.map((v, i) => pair('XYZ'[i], fmt(v, 6)))] : [])
+    readout(
+      p
+        ? [
+            pair('点号', p.id),
+            ...p.xyz.map((v, i) => pair('XYZ'[i], fmt(v, 6))),
+            p.acquisition ? pair('脉冲', p.acquisition.pulse!) : undefined,
+          ]
+        : [],
+    )
+  }
+  private hitPin(at: XY) {
+    if (!this.pinned || this.preview || !this.camera || !this.project || !this.lastPose) return
+    const p = this.camera.projectPoint(this.project(...this.pinned.xyz), this.lastPose)
+    if (Math.hypot(p.x - at.x, p.y - at.y) <= 10) return this.pinned
   }
   private centerPin() {
     const cam = this.camera,
@@ -266,7 +294,19 @@ export class Scene {
       this.surface.style.visibility = 'visible'
       $('triad').hidden = false
       this.recolor()
-      if (resume?.ruler?.domain === 'cloud' && !ws.ruler.active) ws.ruler.restore(resume.ruler)
+      if (resume?.ruler?.domain === 'cloud' && !ws.ruler.active) {
+        const ids = resume.ruler.pins.filter(p => p.index === undefined).map(p => p.source!)
+        let direct: PointReading[] = []
+        if (ids.length) {
+          try {
+            direct = await ws.client.call('readings', { ids }, token.signal)
+          } catch {
+            // Missing source records invalidate the whole measurement, never a subset.
+          }
+          if (token.signal.aborted) return
+        }
+        if (!ws.ruler.active) ws.ruler.restore(resume.ruler, undefined, direct)
+      }
       if (this.pinned) this.centerPin()
     } catch (err) {
       if (!aborted(err) && !token.signal.aborted) {
@@ -463,8 +503,10 @@ export class Scene {
             this.lastPose &&
             this.cloud
           ) {
-            const k = this.camera.pick(p, this.lastPose)
-            if (this.ws.slice?.active) this.ws.slice.pick(k)
+            const pin = this.ws.ruler.active && this.hitPin(p)
+            const k = pin ? -1 : this.camera.pick(p, this.lastPose)
+            if (pin) this.ws.ruler.pickReading(pin)
+            else if (this.ws.slice?.active) this.ws.slice.pick(k)
             else if (this.ws.measure?.tool === 'section' && this.cloud.origin && k >= 0) {
               this.ws.measure.path.pick({
                 line: this.cloud.origin[k * 2 + 1],
@@ -533,6 +575,7 @@ export class Scene {
     this.pickId = requestAnimationFrame(() => {
       this.pickId = 0
       if (!this.active || !this.lastPose || !this.cloud || !this.camera) return
+      if (this.hitPin(p)) return this.pinReadout()
       const k = this.camera.pick(p, this.lastPose)
       if (k < 0) {
         this.pointMarker()
@@ -607,7 +650,12 @@ export class Scene {
     if (surface.hidden || !camera || !pose) return
     const { ctx, w, h } = setupCanvas(surface)
     ctx.clearRect(0, 0, w, h)
-    if (this.ws.ruler.active) this.ws.ruler.paintCloud(ctx, i => camera.project(i, pose))
+    if (this.ws.ruler.active)
+      this.ws.ruler.paintCloud(ctx, ({ index, raw }) =>
+        index === undefined
+          ? camera.projectPoint(this.project!(raw.x, raw.y, raw.z), pose)
+          : camera.project(index, pose),
+      )
     else if (this.ws.slice?.active && this.project) this.ws.slice.draw(ctx, this.project, camera, pose)
     else if (section && this.project) drawSection3D(ctx, this.ws, section, this.project, camera, pose)
     else this.ws.process.draw(ctx, camera, pose)

@@ -4,6 +4,8 @@ import {
   check,
   inputPoint,
   message,
+  rangeOK,
+  type PointReading,
   type Bounds,
   type Cloud,
   type Location,
@@ -101,14 +103,15 @@ export class Ruler {
       domain,
       tool,
       pins: marks.map(m => {
-        const index = m.index!
+        const index = m.index
+        if (index === undefined) return { source: m.inputIndex }
         return m.line == null
           ? { index, source: inputPoint(scene.source!, index) }
           : { index, pixel: { line: m.line, col: m.col! } }
       }),
     }
   }
-  restore(state: RulerState, plot?: Plot) {
+  restore(state: RulerState, plot?: Plot, readings: PointReading[] = []) {
     this.choose(state.tool)
     if (state.domain === 'profile' && plot?.kind === 'section') {
       this.pendingProfile = { pins: state.pins, plot }
@@ -117,18 +120,23 @@ export class Ruler {
       else for (const p of state.pins) this.pickGrid(p, p.channel)
     } else if (state.domain === 'cloud') {
       const c = this.ws.scene!.source!
-      const matches = state.pins.every(
-        ({ index, pixel, source }) =>
-          index < c.xyz.length / 3 &&
-          (pixel
-            ? c.origin?.[index * 2] === pixel.col && c.origin[index * 2 + 1] === pixel.line
-            : inputPoint(c, index) === source),
+      const originals = new Map(readings.map(p => [p.id, p]))
+      const matches = state.pins.every(({ index, pixel, source }) =>
+        index === undefined
+          ? originals.has(source!) && rangeOK(originals.get(source!)!.xyz[2], this.ws.settings)
+          : index < c.xyz.length / 3 &&
+            (pixel
+              ? c.origin?.[index * 2] === pixel.col && c.origin[index * 2 + 1] === pixel.line
+              : inputPoint(c, index) === source),
       )
       if (!matches) {
         toast('当前采样点与工程不一致，未恢复点云测量')
         return
       }
-      for (const p of state.pins) this.pickCloud(p.index, c)
+      for (const p of state.pins) {
+        if (p.index === undefined) this.pickReading(originals.get(p.source!)!)
+        else this.pickCloud(p.index, c)
+      }
     }
   }
   setScale(scale: Scale) {
@@ -407,7 +415,10 @@ export class Ruler {
       toast('一次最多选择 256 个点')
       return
     }
-    const same = (p: Mark) => p.col === mark.col && p.line === mark.line && p.index === mark.index
+    const same = (p: Mark) =>
+      mark.inputIndex !== undefined
+        ? p.inputIndex === mark.inputIndex
+        : p.col === mark.col && p.line === mark.line && p.index === mark.index
     if (this.multi ? this.marks.some(same) : this.marks.length && same(this.marks.at(-1)!)) return
     this.marks.push(mark)
     this.calculate()
@@ -428,6 +439,11 @@ export class Ruler {
       record: s.path?.frame && s.path.row ? { frame: s.path.frame[i], row: s.path.row[i] } : undefined,
       channel: s.channel,
     })
+  }
+  pickReading({ id, xyz: [x, y, z], acquisition }: PointReading) {
+    if (!this.active || !this.cloud || this.ws.scene?.presentation || this.ws.ds.kind !== 'points')
+      return
+    this.add({ raw: { x, y, z }, inputIndex: id, channel: 'points', acquisition })
   }
   pickCloud(index: number, c: Cloud) {
     if (!this.active || !this.cloud) return
@@ -736,13 +752,8 @@ export class Ruler {
     paintMarks(ctx, this.profile ? 'line' : (this.tool as GeometryTool), pts, preview)
     if (this.result?.assessment && this.result.plane?.slab) paintContacts(ctx, v, this.result.plane.slab)
   }
-  paintCloud(ctx: CanvasRenderingContext2D, project: (i: number) => XY) {
-    if (this.active && this.cloud)
-      paintMarks(
-        ctx,
-        this.tool as GeometryTool,
-        this.marks.map(m => project(m.index!)),
-      )
+  paintCloud(ctx: CanvasRenderingContext2D, project: (m: Mark) => XY) {
+    if (this.active && this.cloud) paintMarks(ctx, this.tool as GeometryTool, this.marks.map(project))
   }
   private save() {
     if (!this.result) return

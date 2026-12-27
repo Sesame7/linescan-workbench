@@ -30,7 +30,8 @@ export type Plot =
   | { kind: 'section'; channel: Scalar; line: number; path?: Segment }
 
 type GridPin = Location & { channel: Scalar }
-type CloudPin = { index: number; source?: number; pixel?: Location }
+// A source-only pin may refer to an original point omitted from the display sample.
+type CloudPin = { index?: number; source?: number; pixel?: Location }
 export type RulerState =
   | { domain: 'grid'; tool: Tool; pins: GridPin[] }
   | { domain: 'profile'; tool: Tool; pins: number[] }
@@ -98,15 +99,16 @@ export function checkedRuler(r: RulerState, ds: Dataset, mode: View, plot?: Plot
   if (domain === 'cloud') {
     check(mode === 'cloud' && !plot && cloudTools.includes(tool as GeometryTool), error)
     const pins = r.pins.map(p => {
-      check(valid(p.index), error)
       if (ds.kind === 'points') {
         check(
-          typeof p.source === 'number' &&
+          (p.index === undefined || valid(p.index)) &&
+            typeof p.source === 'number' &&
             valid(p.source - (ds.pointOffset ?? 0), ds.pointRecords ?? ds.totalPoints),
           error,
         )
         return { index: p.index, source: p.source }
       }
+      check(p.index !== undefined && valid(p.index), error)
       return { index: p.index, pixel: location(p.pixel!, ds) }
     })
     return { domain, tool, pins }

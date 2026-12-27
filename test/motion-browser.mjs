@@ -139,6 +139,16 @@ export async function exerciseMotion(
     assert.equal(+p.travel_mm, (+p.source_encoder - 8501) * 0.01)
     assert.equal(+p.travel_mm, +p.y_input)
   }
+  const distance = await content('#rulerValue')
+  await page.keyboard.press('Backspace')
+  await click('#frameButton')
+  await page.fill('#goPoint', measured[1].input_index)
+  await click('#takePoint')
+  await waitText('#rulerValue', distance)
+  const restored = csvRows(await readFile(await save('#rulerSave', 'mixed-picks.csv'), 'utf8')).filter(
+    r => r.type === 'point',
+  )
+  assert.deepEqual(restored, [measured[0], { ...measured[1], display_index: '' }])
   await open(data, '01-feed')
   await page.keyboard.press(']')
   await waitText('#fileTitle', '02-reverse')

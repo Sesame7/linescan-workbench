@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { pgm } from './helpers.mjs'
+import { csvRows } from './process-browser.mjs'
 import { ply } from '../app/points.ts'
 import { lazFixture, longRamp } from './laz-fixture.mjs'
 
@@ -125,6 +126,40 @@ export async function exerciseMesh(
   assert.deepEqual(doc.notes[0].focus, { kind: 'cloud', ids: [1999999] })
   assert.equal(doc.notes[0].coordinates[0], 249999.875)
   await click('#closeDrawer')
+  await page.waitForSelector('#scene[aria-busy=false]')
+  await click('#ruler')
+  await click('#sceneCanvas')
+  await click('#frameButton')
+  await page.fill('#goPoint', '2000000')
+  await click('#takePoint')
+  await waitText('#toast', '取点限当前分段')
+  await page.fill('#goPoint', '1999997')
+  await page.press('#goPoint', 'Enter')
+  await waitText('#rulerValue', '距离 0.25')
+  const picks = csvRows(await readFile(await save('#rulerSave', 'by-id.csv'), 'utf8')).filter(
+    r => r.type === 'point',
+  )
+  assert.deepEqual(
+    picks.map(r => r.input_index),
+    ['1999999', '1999997'],
+  )
+  assert.deepEqual(
+    picks.map(r => r.display_index),
+    ['', ''],
+  )
+  await page.keyboard.press('Control+s')
+  const pathPoint = await save('#projectAccept', 'by-id.lsw-project.json')
+  const snapshot = await readFile(pathPoint)
+  assert.deepEqual(JSON.parse(snapshot).ruler.pins, [{ source: 1999999 }, { source: 1999997 }])
+  await page.locator('#fileDialog').setInputFiles([
+    { name: 'long.laz', mimeType, buffer: longRamp() },
+    { name: 'by-id.lsw-project.json', mimeType: 'application/json', buffer: snapshot },
+  ])
+  await click('#projectAccept')
+  await page.waitForSelector('#projectDialog', { state: 'hidden' })
+  await page.waitForSelector('#loading', { state: 'hidden' })
+  await waitText('#rulerValue', '距离 0.25')
+  await click('#rulerClose')
   await locate(2000000, '250000')
   await waitText('#fileTitle', '2000001–4000000')
   await page.keyboard.press('n')

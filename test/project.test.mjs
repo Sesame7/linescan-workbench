@@ -168,8 +168,18 @@ test('camera fits, rotation and pan survive reconstruction, and cloud bookmarks 
   const rebuilt = new Camera(vertices)
   rebuilt.restore(p.scene.camera)
   assert.deepEqual(rebuilt.pose(300, 320), cam.pose(300, 320))
+  const direct = structuredClone(state)
+  direct.ruler.pins[1] = { source: 0, xyz: [100, 200, 300] }
+  const point = checkedProject(direct, a.ds).ruler.pins[1]
+  assert.equal(point.source, 0)
+  assert.equal(point.index, undefined)
+  assert.equal(point.xyz, undefined)
   for (const change of [
     s => (s.ruler.pins[1].source = 3),
+    s => (s.ruler.pins[0] = { source: -1 }),
+    s => (s.ruler.pins[0] = { source: null }),
+    s => (s.ruler.pins[0] = { source: 1, index: null }),
+    s => (s.ruler.pins[0] = { source: 1.5 }),
     s => (s.scene.joint = true),
     s => (s.scene.camera.zoom = 0),
     s => (s.scene.camera.fitW = 0.00001),

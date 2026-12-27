@@ -1,6 +1,6 @@
 import type { Client } from './client.ts'
 import type { Bounds, Dataset, Index, Methods, Options, Probe, View } from './model.ts'
-import { clamp, recordAt, message } from './model.ts'
+import { clamp, recordAt } from './model.ts'
 import { GridView, busy, viewError, readout, sizeText } from './grid.ts'
 import { $, all, btn, q, pressed, fmt, input, icon, toast } from './ui.ts'
 import { palettes } from './palette.ts'
@@ -443,17 +443,23 @@ export class Workspace {
       const scene = this.scene,
         page = this.ds.pointPage
       const n = page?.total ?? this.ds.pointRecords ?? this.ds.totalPoints!
+      const measure = this.ruler.active && scene.loaded && !scene.presentation
       $('locate').innerHTML =
         `<label class="pair">点号<input id="goPoint" type="number" inputmode="numeric" min="0" step="1" max="${n - 1}" value="${scene.pinned?.id ?? page?.first ?? 0}"></label>
-       <button class="solid" id="go">定位</button>`
-      const locate = async () => {
+       ${measure ? '<div class="pair"><button id="go">定位</button><button class="solid" id="takePoint">取点</button></div>' : '<button class="solid" id="go">定位</button>'}`
+      const locate = (pick = false) => {
         const id = input('goPoint').valueAsNumber
         if (!Number.isSafeInteger(id) || id < 0 || id >= n) {
           toast('点号范围为 0 – ' + (n - 1))
           return
         }
+        const outside = page && (id < page.first || id >= page.first + page.count)
+        if (pick && outside) {
+          toast('取点限当前分段')
+          return
+        }
         closeMenu()
-        if (page && (id < page.first || id >= page.first + page.count)) {
+        if (outside) {
           const target = this.index.groups.find(g => {
             const p = g.pointPage
             return p && p.file === page.file && id >= p.first && id < p.first + p.count
@@ -462,16 +468,12 @@ export class Workspace {
           else toast('找不到对应的实测点')
           return
         }
-        try {
-          const p = await this.client.call('point', { id }, this.signal)
-          if (!this.signal.aborted) scene.pin(p)
-        } catch (e) {
-          if (!this.signal.aborted) toast(message(e))
-        }
+        void scene.lookup(id, pick)
       }
-      $('go').onclick = locate
+      $('go').onclick = () => locate()
+      if (measure) $('takePoint').onclick = () => locate(true)
       $('locate').onkeydown = e => {
-        if (e.key === 'Enter') void locate()
+        if (e.key === 'Enter' && e.target === input('goPoint')) locate(measure)
       }
     } else if (id === 'jump' && this.grid) {
       const grid = this.grid,

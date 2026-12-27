@@ -13,7 +13,8 @@ import { originals } from './ply-output.ts'
 import { makeMesh } from './mesh.ts'
 import { transect } from './transect.ts'
 import { slice } from './slice.ts'
-import { check, message, readPoint, type RequestMessage } from './model.ts'
+import { check, localPoint, message, readPoint, type RequestMessage, type Points } from './model.ts'
+import { acquiredPoint } from './provenance.ts'
 import { pixels } from './pixels.ts'
 import { getRegion } from './analysis.ts'
 import { inspectScan } from './inspection.ts'
@@ -173,7 +174,7 @@ async function handle(req: RequestMessage) {
     case 'open': {
       const next = await engine.select(req.args)
       const locatedPoint =
-        req.args.locatePoint === undefined ? undefined : readPoint(next.points, req.args.locatePoint)
+        req.args.locatePoint === undefined ? undefined : pointReading(next.points, req.args.locatePoint)
       if (req.args.verifyNote) await verifyNote(next, req.args.verifyNote, progress)
       if (req.args.verifyProject !== undefined) {
         check(
@@ -186,8 +187,9 @@ async function handle(req: RequestMessage) {
       prepared.set(id, next)
       return send(locatedPoint ? { ...next.active, locatedPoint } : next.active)
     }
-    case 'point':
-      return send(readPoint(engine.points, req.args.id))
+    case 'readings':
+      check(req.args.ids.length <= 256, '一次最多选择 256 个点')
+      return send(req.args.ids.map(i => pointReading(engine.points, i)))
     case 'probe':
       return send(await engine.probe(req.args.at, req.args.settings, req.args.other))
     case 'tile': {
@@ -302,4 +304,10 @@ self.onmessage = ({ data }: { data: RequestMessage | { cancel: number } | { acce
   )
     void pending.then(run)
   else pending = pending.then(run)
+}
+
+function pointReading(p: Points | undefined, id: number) {
+  const point = readPoint(p, id)
+  if (p?.trace) point.acquisition = acquiredPoint(p.trace, localPoint(p, id))
+  return point
 }

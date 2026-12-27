@@ -2721,3 +2721,4 @@ mm · 有效率 ≥	mm · Coverage ≥
 点号	Point ID
 按点号定位 (J)	Go to point ID (J)
 点号范围为 0 –	Point IDs range from 0 –
+取点限当前分段	Pick points within the current segment.

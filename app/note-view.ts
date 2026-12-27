@@ -22,7 +22,10 @@ export function position(ws: Workspace): Focus | undefined {
       ids: number[] = []
     if (source)
       for (const mark of live) {
-        if (mark.index == null) continue
+        if (mark.index == null) {
+          if (mark.inputIndex !== undefined) ids.push(mark.inputIndex)
+          continue
+        }
         const i = scene.presentation?.ids[mark.index] ?? mark.index
         ids.push(inputPoint(source, i))
       }
@@ -78,8 +81,7 @@ export function locateNote(ws: Workspace, note: Note) {
     const scene = ws.scene!
     ws.apply()
     if (f.ids.length === 1) {
-      const [x, y, z] = note.coordinates
-      scene.pin({ id: f.ids[0], xyz: [x, y, z] })
+      void scene.lookup(f.ids[0])
     } else scene.notePoints = note.coordinates
     scene.drawMeasures()
     return

@@ -10,6 +10,7 @@ import { acquired, acquiredPoint, sourceFields, sourceValues } from './provenanc
 
 export interface Mark {
   record?: { frame: number; row: number }
+  acquisition?: import('./provenance.ts').Acquisition
   raw: XYZ
   channel: Scalar | 'points'
   col?: number
@@ -96,58 +97,62 @@ export function measurementCSV(
       ].join(','),
     )
   const contacts: Mark[] = (result.plane?.slab?.contacts ?? []).map(p => ({ ...p, channel: 'height' }))
-  marks.concat(contacts).forEach(({ raw, channel, col, line, index, record, inputIndex }, i) => {
-    const contact = i >= marks.length
-    const pos =
-      record ??
-      (line != null ? (ds.record ?? recordAt(ds, line, channel === 'height' ? offset : 0)) : undefined)
-    const provenance: number[] = []
-    if (processed) {
-      const { view, source } = processed
-      const j = view.ids[index!]
-      provenance.push(
-        view.result.labels[j],
-        inputPoint(source, j),
-        source.xyz[3 * j],
-        source.xyz[3 * j + 1],
-        source.xyz[3 * j + 2],
-      )
-    }
-    const source = provenanceFields.length
-      ? sourceValues(
-          trace && index !== undefined
-            ? acquiredPoint(trace, processed?.view.ids[index] ?? index)
-            : ds.cut && line != null
-              ? acquired(ds.cut, line, channel === 'height' ? offset : undefined, col)
-              : undefined,
+  marks
+    .concat(contacts)
+    .forEach(({ raw, channel, col, line, index, record, inputIndex, acquisition }, i) => {
+      const contact = i >= marks.length
+      const pos =
+        record ??
+        (line != null ? (ds.record ?? recordAt(ds, line, channel === 'height' ? offset : 0)) : undefined)
+      const provenance: number[] = []
+      if (processed) {
+        const { view, source } = processed
+        const j = view.ids[index!]
+        provenance.push(
+          view.result.labels[j],
+          inputPoint(source, j),
+          source.xyz[3 * j],
+          source.xyz[3 * j + 1],
+          source.xyz[3 * j + 2],
         )
-      : []
-    out.push(
-      [
-        contact ? (i === marks.length ? 'slab_low' : 'slab_high') : 'point',
-        tool,
-        domain,
-        null,
-        null,
-        null,
-        contact ? null : i + 1,
-        channel,
-        pos?.frame,
-        pos?.row,
-        col,
-        ds.record?.scanLine ?? line,
-        index,
-        raw.x,
-        raw.y,
-        (contact || domain !== 'grid' || tool === 'space' || tool === 'deltaZ') && Number.isFinite(raw.z)
-          ? raw.z
-          : null,
-        ...opts,
-        ...provenance,
-        ...(includeIndex ? [inputIndex] : []),
-        ...source,
-      ].join(','),
-    )
-  })
+      }
+      const source = provenanceFields.length
+        ? sourceValues(
+            acquisition ??
+              (trace && index !== undefined
+                ? acquiredPoint(trace, processed?.view.ids[index] ?? index)
+                : ds.cut && line != null
+                  ? acquired(ds.cut, line, channel === 'height' ? offset : undefined, col)
+                  : undefined),
+          )
+        : []
+      out.push(
+        [
+          contact ? (i === marks.length ? 'slab_low' : 'slab_high') : 'point',
+          tool,
+          domain,
+          null,
+          null,
+          null,
+          contact ? null : i + 1,
+          channel,
+          pos?.frame,
+          pos?.row,
+          col,
+          ds.record?.scanLine ?? line,
+          index,
+          raw.x,
+          raw.y,
+          (contact || domain !== 'grid' || tool === 'space' || tool === 'deltaZ') &&
+          Number.isFinite(raw.z)
+            ? raw.z
+            : null,
+          ...opts,
+          ...provenance,
+          ...(includeIndex ? [inputIndex] : []),
+          ...source,
+        ].join(','),
+      )
+    })
   return out.join('\r\n') + '\r\n'
 }
