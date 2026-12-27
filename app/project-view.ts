@@ -32,7 +32,7 @@ export async function saveProject(ws: Workspace, signal: AbortSignal, progress: 
       ? { line: v.line, col: v.col, zoom: v.scale / v.fitScale, mix: g.mix, amount: g.amount }
       : undefined
   const scene = mode === 'cloud' ? ws.scene!.snapshot() : undefined
-  const ruler = r.snapshot()
+  const ruler = r.flatness ? undefined : r.snapshot()
   const plot = currentPlot(ws)
   const plan = !ruler && ws.hasCurrentPlan ? currentPlan(ws) : undefined
   const draft = checkedProject(

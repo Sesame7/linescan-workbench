@@ -10,7 +10,8 @@ import {
   type Scalar,
 } from './model.ts'
 import { boxFrom } from './grid.ts'
-import { lineTitle } from './tiles.ts'
+import { planeDetails, planeStatus } from './flatness-ui.ts'
+import { checkFlatness, primaryContact, type FlatnessRule, type FlatnessSpec } from './flatness.ts'
 import { aborted } from './client.ts'
 import { closeDrawer, closeMenu, onDrawer, showDrawer } from './shell.ts'
 import type { XY, Viewport } from './view.ts'
@@ -27,7 +28,7 @@ import { gridAxes, spatialAxes, type Axes, type Scale } from './scale.ts'
 import { calibrate } from './calibrate.ts'
 import { newBook } from './standard-file.ts'
 import { measurementCSV, type Mark } from './measurement-csv.ts'
-import { paintFit, paintMarks } from './marks.ts'
+import { paintFit, paintMarks, paintContacts } from './marks.ts'
 import { location } from './transect.ts'
 import { sourceColumn } from './section-path.ts'
 
@@ -64,7 +65,10 @@ const number = (m: Reading) =>
   (m.unit === '点' ? comma(m.value) : fmt(m.value, 4)) +
   (!m.unit || m.unit === '°' || m.name === '有效点' ? '' : ' ') +
   (m.name === '有效点' ? '' : m.unit)
-const visible = (result: Result) => result.readings.filter(m => !m.extra)
+const visible = (result: Result) =>
+  result.assessment
+    ? [{ name: '平面度', text: planeStatus(result) }]
+    : result.readings.filter(m => !m.extra).map(m => ({ name: m.name, text: number(m) }))
 const detail = (r: Result) => r.readings.map(m => m.name + ' ' + number(m)).join(' · ')
 
 export class Ruler {
@@ -129,6 +133,7 @@ export class Ruler {
   }
   setScale(scale: Scale) {
     if (JSON.stringify(scale) !== JSON.stringify(this.cal)) {
+      this.planeRule = undefined
       this.ws.series.resetScale()
       this.ws.surface.resetScale()
     }
@@ -153,6 +158,26 @@ export class Ruler {
       owner,
     )
   }
+  private planeRule?: FlatnessRule
+  get flatness(): FlatnessSpec | undefined {
+    if (!this.active || !this.boxTool || !this.planeRule || this.marks.length !== 2) return
+    const [a, b] = this.marks.map(p => ({ line: p.line!, col: p.col! }))
+    return { box: boxFrom(a, b), rule: this.planeRule }
+  }
+  loadFlatness(spec: FlatnessSpec, locate: boolean) {
+    this.choose('plane')
+    this.planeRule = spec.rule
+    this.grid.view.frameArea(spec.box)
+    this.box(spec.box, locate)
+  }
+  private applyFlatness(rule?: FlatnessRule) {
+    const { ds, settings } = this.ws
+    const box = this.grid.overlays.box
+    check(box && this.result?.plane, '请先框选平面')
+    this.planeRule = rule ? checkFlatness(ds, settings, this.cal, { box, rule }).rule : undefined
+    this.result = planeReadings(this.result.plane, 'mm', false, this.planeRule)
+    this.render()
+  }
   private result?: Result
   private task?: AbortController
   private hint = ''
@@ -170,7 +195,7 @@ export class Ruler {
       this.label(this.tool) +
       '   ' +
       visible(this.result)
-        .map(m => m.name + ' ' + number(m))
+        .map(m => m.name + ' ' + m.text)
         .join('    ')
     )
   }
@@ -272,6 +297,7 @@ export class Ruler {
     this.task?.abort()
     this.task = undefined
     this.active = false
+    this.planeRule = undefined
     this.ws.scene?.updateToggle()
     this.marks = []
     this.result = undefined
@@ -361,6 +387,7 @@ export class Ruler {
     for (const i of pins) this.pickSection(i)
   }
   clear() {
+    this.planeRule = undefined
     this.marks = []
     if (this.boxTool && this.ws.grid) delete this.grid.overlays.box
     this.calculate()
@@ -430,13 +457,13 @@ export class Ruler {
       this.add(mark)
     }
   }
-  box(box: Bounds) {
+  box(box: Bounds, locate = false) {
     if (!this.boxTool) return
     this.marks = [
       this.mark({ col: box.left, line: box.top }),
       this.mark({ col: box.right - 1, line: box.bottom - 1 }),
     ]
-    this.calculate()
+    this.calculate(locate)
   }
   private axes(): Axes {
     const { ds, settings, scene } = this.ws
@@ -523,7 +550,7 @@ export class Ruler {
     )
   }
 
-  private calculate() {
+  private calculate(locate = false) {
     this.task?.abort()
     this.task = undefined
     this.result = undefined
@@ -535,7 +562,7 @@ export class Ruler {
       return
     }
     if (this.domain === 'grid' && this.depth) {
-      void this.sample()
+      void this.sample(locate)
       return
     }
     try {
@@ -566,7 +593,7 @@ export class Ruler {
     }
     this.render()
   }
-  private async sample() {
+  private async sample(locate: boolean) {
     const { client, settings } = this.ws
     const task = (this.task = new AbortController())
     const marks = this.marks.slice()
@@ -584,7 +611,9 @@ export class Ruler {
           $('rulerProgress').textContent = this.hint
         })
         if (task.signal.aborted) return
-        this.result = planeReadings(plane, axes.unit)
+        this.result = planeReadings(plane, axes.unit, false, this.planeRule)
+        const at = primaryContact(plane)
+        if (locate && at) this.grid.go(at.line, at.col)
       } else {
         const data = await Promise.all(
           marks.map(p =>
@@ -639,12 +668,13 @@ export class Ruler {
     $('rulerProgress').textContent = this.result ? '' : this.progress()
     const value = btn('rulerValue')
     value.hidden = !this.result
+    value.dataset.state = this.result?.assessment?.status ?? ''
     if (this.result) {
       value.innerHTML =
         visible(this.result)
-          .map(m => `<span>${esc(m.name)} <b>${esc(number(m))}</b></span>`)
+          .map(m => `<span>${esc(m.name)} <b>${esc(m.text)}</b></span>`)
           .join('') + icon('down')
-      value.title = detail(this.result)
+      value.title = [planeStatus(this.result), detail(this.result)].filter(Boolean).join(' · ')
       value.setAttribute('aria-label', '测量详情 · ' + value.title)
     } else value.replaceChildren()
     if (onDrawer(value)) {
@@ -656,33 +686,15 @@ export class Ruler {
   }
   private details(force = false) {
     if (!this.result) return
-    const zone = this.result.slab
-    const contacts = zone && zone.low !== zone.high ? zone.contacts : undefined
+    const plane = planeDetails(this.ws.ds, this.result, this.boxTool && this.axes().unit === 'mm')
     const rows = (readings: Reading[]) =>
       readings.map(m => `<dt>${esc(m.name)}</dt><dd>${esc(number(m))}</dd>`).join('')
-    const list = rows(
-      this.result.readings.filter(m => !m.vector && (!zone?.resolved || m.name !== '区域宽度下界')),
-    )
-    const vectors = rows(this.result.readings.filter(m => m.vector))
-    const links =
-      contacts
-        ?.map(
-          (p, i) =>
-            `<button class="rowButton" id="slabContact${i}">${i ? '高侧' : '低侧'} · ${lineTitle(this.ws.ds, p.line, 0)} · 列 ${p.col}${icon('next')}</button>`,
-        )
-        .join('') ?? ''
-    const planeNote = zone
-      ? zone.resolved
-        ? zone.deviation > 15
-          ? '两法向差异较大，请复核选区是否为单一平面。'
-          : ''
-        : '区域宽度未收敛，接触点对应上界。'
-      : this.result.readings.some(m => m.name === '有效点' && m.value > 3)
-        ? '有效点超过 200 万，请缩小范围测最小区域。'
-        : '残差按垂距计算，三个点只能确定平面。'
+    const grade = this.result.assessment
+    const list = rows(this.result.readings.filter(m => !m.group))
+    const vectors = rows(this.result.readings.filter(m => m.group === 'details'))
     const note =
       this.tool === 'plane'
-        ? (this.leveled ? '倾角以校正后的 UV 平面为基准。' : '倾角以 XY 平面为基准。') + planeNote
+        ? (this.leveled ? '倾角以校正后的 UV 平面为基准。' : '倾角以 XY 平面为基准。') + plane.note
         : this.tool === 'groove'
           ? '以两端连线为基线，在最大偏离量的一半处插值取宽度。'
           : this.tool === 'step'
@@ -701,17 +713,15 @@ export class Ruler {
     showDrawer(
       btn('rulerValue'),
       this.label(this.tool),
-      `<fieldset><dl>${list}</dl>${links}${vectors ? ' <details><summary>中心与法向</summary><dl>' + vectors + '</dl></details>' : ''}${note || mode ? '<p>' + note + mode + '</p>' : ''}
+      `<fieldset><dl>${list}</dl>${plane.links}${grade?.note ? '<p>' + esc(grade.note) + '</p>' : ''}${plane.form}${vectors ? ' <details><summary>' + (grade ? '拟合详情' : '中心与法向') + '</summary><dl>' + vectors + '</dl></details>' : ''}${!grade && (note || mode) ? '<p>' + note + mode + '</p>' : ''}
       ${relative ? '<p>坐标未完整标定，结果按原始值与显示间距计算。</p>' : ''}</fieldset>`,
       force,
     )
-    if (contacts && onDrawer(btn('rulerValue')))
-      contacts.forEach((p, i) => {
-        $('slabContact' + i).onclick = () => {
-          closeDrawer()
-          this.grid.go(p.line, p.col)
-        }
-      })
+    if (onDrawer(btn('rulerValue')))
+      plane.bind(
+        (line, col) => this.grid.go(line, col),
+        rule => this.applyFlatness(rule),
+      )
   }
   private paintGrid(ctx: CanvasRenderingContext2D, v: Viewport) {
     if (!this.active || !this.marks.length) return
@@ -724,6 +734,7 @@ export class Ruler {
     if (this.result && !this.profile && !(this.ws.ds.coordinates && this.depth))
       paintFit(ctx, v, this.result, this.axes())
     paintMarks(ctx, this.profile ? 'line' : (this.tool as GeometryTool), pts, preview)
+    if (this.result?.assessment && this.result.plane?.slab) paintContacts(ctx, v, this.result.plane.slab)
   }
   paintCloud(ctx: CanvasRenderingContext2D, project: (i: number) => XY) {
     if (this.active && this.cloud)

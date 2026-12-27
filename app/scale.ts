@@ -21,7 +21,7 @@ export function gridAxes(s: Scale): Axes {
 }
 /** Input X is the measured X when available, otherwise the column. Y is always the
  * the logical scan line, except in an organized XYZ map with per-pixel Y. */
-export function spatialAxes(ds: Dataset, opt: Options, s: Scale): Axes {
+export function spatialAxes(ds: Dataset, opt: Pick<Options, 'step' | 'pitch'>, s: Scale): Axes {
   if (ds.coordinates)
     return s.x && s.z ? { x: s.x, y: s.x, z: s.z, unit: 'mm' } : { x: 1, y: 1, z: 1, unit: '原始单位' }
   if (ds.kind === 'points') {

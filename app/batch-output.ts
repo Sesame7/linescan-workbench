@@ -13,6 +13,7 @@ import { displayLabel } from './locale.ts'
 import { contourLabel } from './contour.ts'
 import { laserDescription } from './laser.ts'
 import { patternDescription } from './pattern.ts'
+import { flatnessDescription } from './flatness.ts'
 import { windowAction, type Plan } from './plan.ts'
 import { featureDescription, heightUnit } from './feature.ts'
 import {
@@ -60,6 +61,7 @@ function condition(p: Plan) {
   if (a.kind === 'feature')
     return featureDescription(a.spec) + (a.spec.height ? ' ' + heightUnit(p.scale) : '')
   if (a.kind === 'pattern') return patternDescription(a.spec.rule)
+  if (a.kind === 'flatness') return flatnessDescription(a.spec.rule)
   if (a.kind === 'timing')
     return [
       a.spec.interval

@@ -4,17 +4,19 @@ import type { XY } from './view.ts'
 import type { Axes, Scale } from './scale.ts'
 import { check } from './model.ts'
 import { minimumBand } from './straightness.ts'
-import { minimumSlab, type Slab } from './slab.ts'
+import { minimumSlab } from './slab.ts'
+import { assessPlane, type Assessment, type FlatnessRule } from './flatness.ts'
 
 export interface Reading {
-  vector?: boolean
+  group?: 'details' | 'export'
   name: string
   value: number
   unit: string
   extra?: boolean
 }
 export interface Result {
-  slab?: Slab
+  plane?: PlaneResult
+  assessment?: Assessment
   readings: Reading[]
   line?: [XY, XY]
   circle?: { center: XY; radius: number }
@@ -48,7 +50,12 @@ export function residuals(f: Residuals, unit: string) {
     metric('有效点', f.count, '点', true),
   ]
 }
-export function planeReadings(f: PlaneResult, unit: string, leveled = false): Result {
+export function planeReadings(
+  f: PlaneResult,
+  unit: string,
+  leveled = false,
+  rule?: FlatnessRule,
+): Result {
   const values = residuals(f, unit)
   values.pop()
   // Exactly three noncollinear points define a plane but cannot assess form error.
@@ -58,19 +65,24 @@ export function planeReadings(f: PlaneResult, unit: string, leveled = false): Re
   const zone = f.slab
   const component = (name: string, value: number, u = '') => ({
     ...metric(name, value, u, true),
-    vector: true,
+    group: 'details' as const,
   })
+  const fit = [...values, metric('倾角', inclination, '°', f.count > 3)]
+  if (rule) for (const item of fit) item.group = 'details'
   return {
-    slab: zone,
+    plane: f,
+    assessment: rule ? assessPlane(f, rule) : undefined,
     readings: [
-      ...values,
-      metric('倾角', inclination, '°', f.count > 3),
+      ...fit,
       metric('有效点', f.count, '点'),
       metric('总数', f.total, '点', true),
       ...(zone
         ? [
             metric(zone.resolved ? '最小区域宽度' : '区域宽度上界', zone.width, unit, true),
-            metric('区域宽度下界', zone.lower, unit, true),
+            {
+              ...metric('区域宽度下界', zone.lower, unit, true),
+              group: zone.resolved ? ('export' as const) : undefined,
+            },
             metric('两法向夹角', zone.deviation, '°', true),
             ...(!zone.contacts
               ? [metric('低侧测点', zone.low + 1, '', true), metric('高侧测点', zone.high + 1, '', true)]

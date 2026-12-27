@@ -74,6 +74,42 @@ export function paintMarks(
   for (const p of points) dot(ctx, p)
   ctx.restore()
 }
+export function paintContacts(
+  ctx: CanvasRenderingContext2D,
+  v: Viewport,
+  slab: import('./slab.ts').Slab,
+) {
+  if (!slab.contacts || slab.low === slab.high) return
+  const pts = slab.contacts.map(p => v.to(p.line + 0.5, p.col + 0.5))
+  const crowded = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) < 21
+  ctx.save()
+  ctx.lineCap = 'round'
+  pts.forEach(({ x, y }, i) => {
+    const h = crowded ? y + (i ? -13 : 13) : y
+    if (crowded)
+      line(ctx, [
+        { x, y },
+        { x, y: h },
+      ])
+    ctx.beginPath()
+    ctx.arc(x, h, 8, 0, 2 * Math.PI)
+    ctx.fillStyle = i ? '#854112' : '#074e57'
+    ctx.fill()
+    ctx.strokeStyle = '#fff'
+    ctx.lineWidth = 1.5
+    ctx.stroke()
+    ctx.beginPath()
+    ctx.moveTo(x - 3.5, h)
+    ctx.lineTo(x + 3.5, h)
+    if (i) {
+      ctx.moveTo(x, h - 3.5)
+      ctx.lineTo(x, h + 3.5)
+    }
+    ctx.lineWidth = 2
+    ctx.stroke()
+  })
+  ctx.restore()
+}
 export function paintFit(ctx: CanvasRenderingContext2D, v: Viewport, result: Result, axes: Axes) {
   const map = (p: XY) => v.to(p.y / axes.y + 0.5, p.x / axes.x + 0.5)
   ctx.save()

@@ -99,7 +99,13 @@ export async function planeInBox(
           raw.z * axes.z === values[3 * i + 2],
         issue,
       )
-      return { line, col, raw }
+      const k3 = 3 * i
+      return {
+        line,
+        col,
+        raw,
+        residual: signedDistance(plane, values[k3], values[k3 + 1], values[k3 + 2]),
+      }
     }
     const low = await contact(slab.low)
     slab.contacts = [low, slab.high === slab.low ? low : await contact(slab.high)]

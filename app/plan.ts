@@ -18,6 +18,7 @@ import { checkAlignment, type AlignmentSpec } from './alignment.ts'
 import { checkTiming, embeddedTiming, type TimingSpec } from './timing.ts'
 import { scanScale } from './motion.ts'
 import { checkPattern, type PatternSpec } from './pattern.ts'
+import { checkFlatness, type FlatnessSpec } from './flatness.ts'
 import { checkedFeature, type FeatureSpec } from './feature.ts'
 import { checkedRegister, type RegisterSpec } from './point-pair.ts'
 import { distanceUnit } from './registration.ts'
@@ -28,6 +29,7 @@ const extended = 'linescan-workbench/plan-2'
 const regional = 'linescan-workbench/plan-3'
 export const mappedPlan = 'linescan-workbench/plan-4'
 const formatFor = (a: PlanAction) =>
+  a.kind === 'flatness' ||
   (a.kind === 'laser' && a.spec.calibration) ||
   (a.kind === 'timing' && a.spec.sampling) ||
   (a.kind === 'series' && (a.spec.seam || a.spec.contour))
@@ -49,6 +51,7 @@ export type PlanAction =
   | { kind: 'laser'; spec: LaserSpec }
   | { kind: 'feature'; spec: FeatureSpec }
   | { kind: 'pattern'; spec: PatternSpec }
+  | { kind: 'flatness'; spec: FlatnessSpec }
   | { kind: 'timing'; spec: TimingSpec }
   | { kind: 'alignment'; spec: AlignmentSpec }
   | { kind: 'surface'; spec: SurfaceSpec }
@@ -56,7 +59,13 @@ export type PlanAction =
   | { kind: 'inspection'; criteria: Criteria }
   | { kind: 'processing'; params: Parameters; area: Bounds | null }
 export function windowAction(a: PlanAction): a is Extract<PlanAction, { spec: { box: Bounds } }> {
-  return a.kind === 'feature' || a.kind === 'surface' || a.kind === 'alignment' || a.kind === 'pattern'
+  return (
+    a.kind === 'feature' ||
+    a.kind === 'surface' ||
+    a.kind === 'alignment' ||
+    a.kind === 'pattern' ||
+    a.kind === 'flatness'
+  )
 }
 export interface Plan {
   schema: typeof schema | typeof extended | typeof regional | typeof mappedPlan
@@ -174,6 +183,9 @@ function readAction(
       const spec = checkedFeature(ds, { ...action.spec, box })
       checked = { kind: 'feature', spec }
       unit = spec.local ? '%' : '个'
+    } else if (action.kind === 'flatness') {
+      checked = { kind: 'flatness', spec: checkFlatness(ds, settings, scale, { ...action.spec, box }) }
+      unit = 'mm'
     } else if (action.kind === 'pattern') {
       checked = { kind: 'pattern', spec: checkPattern(ds, { ...action.spec, box }) }
       unit = '个'

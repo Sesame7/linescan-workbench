@@ -20,6 +20,7 @@ export const names = {
   laser: '激光线',
   feature: '部件定位',
   pattern: '周期判定',
+  flatness: '平面度',
   timing: '采集时序',
   alignment: '通道对齐',
   series: '连续测量',
@@ -87,7 +88,7 @@ function checkNext(first: Plan, p: Plan) {
       (a.kind === 'processing' && object(a.params)) ||
       (a.kind === 'series' && object(a.spec) && object(a.rule)) ||
       (a.kind === 'surface' && object(a.spec) && !a.spec.peer && a.spec.baseline !== 'peer') ||
-      ((a.kind === 'feature' || a.kind === 'pattern') && object(a.spec)),
+      ((a.kind === 'feature' || a.kind === 'pattern' || a.kind === 'flatness') && object(a.spec)),
     '此检测项不能直接在生成数据上运行',
   )
   check(!p.input.raw && p.input.preset === '', '请使用生成数据上的检测方案')

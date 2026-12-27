@@ -367,6 +367,7 @@ export class Workspace {
       ? (this.surface.subtool?.canSave ?? true)
       : !!(
           this.measure?.patternSpec ||
+          this.ruler.flatness ||
           this.series.active ||
           this.sync.canSave ||
           this.process.canSavePlan ||

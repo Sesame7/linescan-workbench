@@ -1,13 +1,13 @@
 {
   "schema": "linescan-workbench/suite-1",
-  "version": "0.38.0",
+  "version": "0.44.0",
   "name": "法兰对照",
   "tasks": [
     {
       "name": "密封面凹坑",
       "plan": {
         "schema": "linescan-workbench/plan-2",
-        "version": "0.38.0",
+        "version": "0.44.0",
         "input": {
           "cols": 480,
           "image": "PNG · 8",

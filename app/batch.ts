@@ -24,7 +24,11 @@ import { displayLabel } from './locale.ts'
 import { inspectScan, causes, primaryFinding } from './inspection.ts'
 import { inspectionCSV } from './report.ts'
 import { makeCloud } from './cloud.ts'
-import { cloudAxes } from './scale.ts'
+import { cloudAxes, spatialAxes } from './scale.ts'
+import { planeInBox } from './plane.ts'
+import { primaryContact } from './flatness.ts'
+import { planeReadings } from './dimensions.ts'
+import { measurementCSV } from './measurement-csv.ts'
 import { processPoints } from './processing.ts'
 import { evaluateParts, dimensions } from './part-rule.ts'
 import { partsCSV } from './process-output.ts'
@@ -350,6 +354,41 @@ async function inspectItem(
           : s.match && '偏移 ' + s.match.dx + ' 列 ' + s.match.dy + ' 行',
       ]),
       csv: details ? surfaceCSV(ds, job, s) : undefined,
+    }
+  }
+  if (a.kind === 'flatness') {
+    const { box, rule } = a.spec
+    const plane = await planeInBox(
+      e,
+      { box, settings, axes: spatialAxes(ds, settings, scale) },
+      progress,
+    )
+    const result = planeReadings(plane, p.unit, false, rule)
+    const { status, note } = result.assessment!,
+      zone = plane.slab
+    const contact = primaryContact(plane)
+    const corners = [
+      { line: box.top, col: box.left },
+      { line: box.bottom - 1, col: box.right - 1 },
+    ].map(({ line, col }) => ({
+      line,
+      col,
+      channel: 'height' as const,
+      raw: { x: col, y: line, z: 0 },
+    }))
+    return {
+      status,
+      note,
+      metric: '最小区域宽度',
+      unit: p.unit,
+      mean: zone?.resolved ? zone.width : undefined,
+      valid: plane.count,
+      total: plane.total,
+      ...position(ds, contact?.line, settings.offset),
+      col: contact?.col,
+      csv: details
+        ? csvBlob([measurementCSV('plane', 'grid', result, corners, ds, settings, scale)])
+        : undefined,
     }
   }
   if (a.kind === 'pattern') {

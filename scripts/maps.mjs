@@ -92,6 +92,21 @@ export function flangeSuite(ds) {
   )
   return suiteOf('法兰对照', [{ name: '密封面凹坑', plan }])
 }
+export function flatnessPlan(ds) {
+  return makePlan(
+    ds,
+    ds.defaults,
+    { x: 1, z: 1 },
+    {
+      kind: 'flatness',
+      spec: {
+        // Keep the measurement clear of both ramps on the circular seal.
+        box: { left: 310, top: 161, right: 338, bottom: 196 },
+        rule: { limit: 0.3, minValid: 95 },
+      },
+    },
+  )
+}
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
   const data = flangeSet()
   const file = process.argv[2] ?? 'work/flange-pair.zip'
@@ -102,6 +117,9 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
   const suite = flangeSuite(ds)
   suite.version = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version
   for (const t of suite.tasks) t.plan.version = suite.version
+  const plane = flatnessPlan(ds)
+  plane.version = suite.version
+  await writeFile(new URL('../docs/plans/flatness.lsw.json', import.meta.url), toJSON(plane))
   await writeFile(new URL('../docs/plans/flange.lsw.json', import.meta.url), toJSON(suite))
   console.log(
     file,

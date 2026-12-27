@@ -13,6 +13,7 @@ import { dimensions } from './part-rule.ts'
 
 import { names } from './suite.ts'
 import { patternDescription } from './pattern.ts'
+import { flatnessDescription } from './flatness.ts'
 import { featureDescription, heightUnit } from './feature.ts'
 import { poses } from './point-pair.ts'
 import { registrationDialog } from './registration-ui.ts'
@@ -20,6 +21,7 @@ import { laserDescription } from './laser.ts'
 export function currentPlan(ws: Workspace) {
   let action: PlanAction
   if (ws.series.active) action = { kind: 'series', ...ws.series.selection() }
+  else if (ws.ruler.flatness) action = { kind: 'flatness', spec: ws.ruler.flatness }
   else if (ws.measure?.patternSpec) action = { kind: 'pattern', spec: ws.measure.patternSpec }
   else if (ws.surface.subtool) action = ws.surface.subtool.action()
   else if (ws.surface.active) action = { kind: 'surface', spec: ws.surface.selection() }
@@ -168,6 +170,13 @@ function summary(ws: Workspace, p: Plan) {
       [peer?.block ? '最小连片' : '最小面积', minimum + (peer?.block ? ' 块' : ' px')],
       [peer?.block ? '最低可比率' : '最低有效率', minValid + '%'],
     )
+  } else if (a.kind === 'flatness') {
+    const { box, rule } = a.spec
+    pairs.push(
+      ['列', box.left + ' – ' + (box.right - 1)],
+      ['扫描行', p.allLines ? '全部' : box.top + ' – ' + (box.bottom - 1)],
+      ['条件', flatnessDescription(rule)],
+    )
   } else if (a.kind === 'pattern') {
     const { box, rule, sampleBand, channel } = a.spec
     pairs.push(
@@ -275,6 +284,7 @@ export function applyPlan(
   }
   ws.apply()
   if (a.kind === 'series') ws.series.open({ spec: a.spec, rule: a.rule }, true, locate)
+  else if (a.kind === 'flatness') ws.ruler.loadFlatness(a.spec, locate !== undefined)
   else if (a.kind === 'pattern') ws.measure!.loadPattern(a.spec, locate !== undefined)
   else if (a.kind === 'feature') ws.surface.openFeature(a.spec, true, locate !== undefined)
   else if (a.kind === 'laser') ws.surface.openLaser(a.spec, true, locate)

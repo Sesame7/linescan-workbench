@@ -6,6 +6,7 @@ export interface SlabContact {
   line: number
   col: number
   raw: XYZ
+  residual: number
 }
 export interface Slab {
   contacts?: [SlabContact, SlabContact]

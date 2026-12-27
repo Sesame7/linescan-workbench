@@ -361,6 +361,27 @@
   align-items: baseline;
   gap: 6px;
 }
+#rulerValue[data-state='over'] b {
+  color: #a33d2e;
+}
+#rulerValue[data-state='review'] b {
+  color: #916018;
+}
+#flatForm .sButtons {
+  display: flex;
+  gap: 6px;
+  border: 0;
+  padding: 0;
+  margin-top: 12px;
+}
+#flatForm .sButtons button {
+  flex: 1;
+  padding: 0 5px;
+}
+#flatForm #zoneSave {
+  flex: 1.5;
+  background: var(--tint);
+}
 #rulerValue b {
   font-weight: 600;
   color: var(--accent);

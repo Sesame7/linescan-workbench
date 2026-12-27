@@ -57,4 +57,6 @@ node LineScan-CLI.mjs --plan flange.lsw.json --out flange-report flange-pair.zip
 | 002 | 凹坑 | 超限，命中 318 px |
 | 003 | 同一凹坑受遮挡 | 需复核，缺测 490 px，其中 318 px 属于目标 |
 
+同一组数据也能[独立检查平面度](flatness.md#不需要参考件的法兰复测)。选框应避开内外圆的倒角。
+
 这些数据和参考掩膜来自同一个生成器，只能验证实现与约定一致。

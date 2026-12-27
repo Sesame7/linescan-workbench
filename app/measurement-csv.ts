@@ -31,6 +31,11 @@ export function measurementCSV(
   let header =
     'type,tool,view,metric,value,unit,point,source,frame,row,column,scan_line,display_index,x_input,y_input,z_input,column_mm,line_mm,x_mm,z_mm,xyz_mm,display_step,display_pitch,offset_lines,missing_value,minimum,maximum'
   const shared: (number | string | undefined)[] = []
+  if (result.assessment) {
+    const { limit, minValid, status, note } = result.assessment
+    header += ',flatness_limit_mm,min_valid_pct,decision,review_reason'
+    shared.push(limit, minValid, status, cell(note))
+  }
   if (processed) {
     const { view, source } = processed
     const transformed = view.stage === 'parts' || view.stage === 'level'
@@ -90,7 +95,7 @@ export function measurementCSV(
         ...Array(provenanceFields.length),
       ].join(','),
     )
-  const contacts: Mark[] = (result.slab?.contacts ?? []).map(p => ({ ...p, channel: 'height' }))
+  const contacts: Mark[] = (result.plane?.slab?.contacts ?? []).map(p => ({ ...p, channel: 'height' }))
   marks.concat(contacts).forEach(({ raw, channel, col, line, index, record, inputIndex }, i) => {
     const contact = i >= marks.length
     const pos =

@@ -48,6 +48,19 @@ assert.deepEqual(
   ['skip', 'ok', 'over', 'review'],
 )
 assert.equal(checked.groups[3].items[0].score.unknownTarget, 318)
+const flatReport = join(tmp, 'flatness')
+run(['--plan', 'docs/plans/flatness.lsw.json', '--strict', '--out', flatReport, pair], 2)
+const planeResults = JSON.parse(await readFile(join(flatReport, 'run.json'), 'utf8')).groups.map(
+  g => g.items[0],
+)
+assert.deepEqual(
+  planeResults.map(m => m.status),
+  ['ok', 'ok', 'over', 'review'],
+)
+assert.ok(Math.abs(planeResults[2].mean - 0.81832228) < 1e-6)
+assert.deepEqual([planeResults[2].line, planeResults[2].col], [186, 324])
+assert.equal(planeResults[3].valid, 495)
+assert.equal(planeResults[3].total, 980)
 const extrusionSample = join(tmp, 'extrusion.zip'),
   extruded = join(tmp, 'profile-check')
 await writeFile(extrusionSample, profileSet())

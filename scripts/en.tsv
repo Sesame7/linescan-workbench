@@ -2700,3 +2700,14 @@ PLY 三角面无效	Invalid PLY triangle
 两法向夹角	Normal angle
 中心与法向	Center and normals
 最小区域平面需要四至两百万个有效点	The minimum zone requires 4 to 2 million valid points
+上限（mm）	Limit (mm)
+平面度判定	Flatness check
+需要高度图	A height map is required.
+平面度判定需要完整的空间标定	Calibrate all spatial axes before checking flatness.
+平面度上限应大于 0	The flatness limit must be positive.
+最低有效率应大于 0 且不超过 100%	Minimum coverage must be above 0 and at most 100%.
+mm · 有效率 ≥	mm · Coverage ≥
+公差落在区域宽度的数值上下界之间。	The tolerance falls within the numerical bounds of the zone width.
+平面度	Flatness
+请先框选平面	Select a plane first.
+拟合详情	Fit details
