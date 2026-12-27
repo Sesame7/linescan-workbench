@@ -110,7 +110,7 @@ export function originals(p: Points) {
   // Do not build a second full-size cloud to skip inferred vertices.
   const original = p.mesh?.edits ? p : undefined
   return writeCloud(
-    { xyz: p.xyz, step: 1, pointOffset: p.pointOffset, trace: p.trace },
+    { xyz: p.xyz, step: 1, pointOffset: p.pointOffset, sourceIds: p.sourceIds, trace: p.trace },
     p.rgb,
     undefined,
     original,

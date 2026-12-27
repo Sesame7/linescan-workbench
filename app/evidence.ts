@@ -2,7 +2,7 @@ import { check, sourceAt, rowsForFrame, type Points, type Raster, type Samples }
 import { checkedContext, type Context, type Evidence, type Note } from './notes.ts'
 import { pace, type Progress } from './window.ts'
 import type { Channel } from './catalog.ts'
-import { leaf } from './model.ts'
+import { leaf, localPoint } from './model.ts'
 import type { Engine } from './data.ts'
 import { sha256 as hash } from './digest.ts'
 
@@ -14,6 +14,10 @@ async function signature(source: Raster | Points) {
       ? [source.xyz, source.rgb, source.mesh?.faces, source.mesh?.edits?.codes, source.mesh?.edits?.raw]
       : [source.data, source.axis, source.mask, source.absent, ...(source.worldY ? [source.worldY] : [])]
   const chunks: unknown[] = [source.kind, source.format]
+  if (source.kind === 'points' && source.sourceIds) {
+    chunks.push(source.total)
+    values.push(source.sourceIds)
+  }
   if (source.kind === 'points' && source.trace) {
     chunks.push(source.trace.basis)
     values.push(source.trace.pixels, source.trace.pulses)
@@ -157,7 +161,7 @@ export async function evidence(
     const p = engine.points!
     signatures.push(await stamp(p))
     for (const id of f.ids) {
-      const i = (id - (p.pointOffset ?? 0)) * 3
+      const i = localPoint(p, id) * 3
       coordinates.push(p.xyz[i], p.xyz[i + 1], p.xyz[i + 2])
     }
   } else {

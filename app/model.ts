@@ -49,6 +49,8 @@ export interface Raster {
   note?: string
 }
 export interface Points {
+  /** Local record numbers when a binary page contains invalid coordinates. */
+  sourceIds?: Uint32Array
   trace?: import('./scan-vertices.ts').ScanTrace
   pointOffset?: number
   mesh?: Triangles
@@ -134,6 +136,7 @@ export interface Options extends Limits {
   height?: Stretch
 }
 export interface Dataset extends Group {
+  pointRecords?: number
   coordinates?: MapMode
   canMap?: boolean
   encoderScan?: boolean
@@ -251,7 +254,7 @@ export interface Triangles {
 }
 export interface Cloud {
   trace?: import('./scan-vertices.ts').ScanTrace
-  /** First point of this range within a paged LAS or LAZ file (zero based). */
+  /** First record of a paged point file (zero based). */
   pointOffset?: number
   mesh?: Triangles
   // Triples are in source units, giving stable readouts even for large world coordinates.
@@ -259,7 +262,7 @@ export interface Cloud {
   rgb?: Uint8Array
   light?: Uint8Array
   origin?: Uint32Array
-  /** Index within the decoded finite XYZ set, before display filtering. */
+  /** Local ID before display filtering. Paged clouds count invalid slots too. */
   sourceIds?: Uint32Array
   texture?: { samples: Float64Array; channels: number; inverted: boolean; unmatched: number }
   step: number
@@ -271,6 +274,24 @@ export interface Cloud {
 /** Map a display pick back to the source point. Computational arrays remain local to a page. */
 export function inputPoint(c: Pick<Cloud, 'sourceIds' | 'pointOffset'>, index: number) {
   return (c.pointOffset ?? 0) + (c.sourceIds?.[index] ?? index)
+}
+/** Reverse a stored record number, including holes and 64-bit page offsets. */
+export function localPoint(p: Pick<Points, 'pointOffset' | 'sourceIds' | 'xyz'>, id: number) {
+  const key = id - (p.pointOffset ?? 0)
+  const ids = p.sourceIds
+  let i = key
+  if (ids) {
+    let lo = 0,
+      hi = ids.length
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1
+      if (ids[mid] < key) lo = mid + 1
+      else hi = mid
+    }
+    i = ids[lo] === key ? lo : -1
+  }
+  check(Number.isSafeInteger(i) && i >= 0 && 3 * i < p.xyz.length, '找不到对应的实测点')
+  return i
 }
 export interface Methods {
   identity: { args: Record<string, never>; result: string }

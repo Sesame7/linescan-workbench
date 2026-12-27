@@ -1,6 +1,15 @@
 import { axisX, channelAt, validAt } from './raster.ts'
 import type { Engine } from './data.ts'
-import { check, lineCount, sourceAt, rowsForFrame, rangeOK, MAX_POINTS, measuredZ } from './model.ts'
+import {
+  check,
+  lineCount,
+  sourceAt,
+  rowsForFrame,
+  rangeOK,
+  MAX_POINTS,
+  measuredZ,
+  localPoint,
+} from './model.ts'
 import { processPoints } from './processing.ts'
 import { maxCells, type Refinement, type RefineJob } from './refinement.ts'
 
@@ -110,7 +119,7 @@ export async function refine(
       p[count * 3] = xyz[i * 3]
       p[count * 3 + 1] = xyz[i * 3 + 1]
       p[count * 3 + 2] = z
-      sites[count++] = i
+      sites[count++] = engine.points!.sourceIds?.[i] ?? i
     }
   }
   const grid = area && origin ? { area, step: 1, origin: origin.subarray(0, 2 * count) } : undefined
@@ -148,11 +157,13 @@ export async function refine(
     }
   } else {
     const xyz = engine.points!.xyz
+    const id = (engine.points!.pointOffset ?? 0) + index
+    const local = localPoint(engine.points!, id)
     peak = {
-      index: (engine.points!.pointOffset ?? 0) + index,
-      x: xyz[index * 3],
-      y: xyz[index * 3 + 1],
-      z: measuredZ(engine.points!, index),
+      index: id,
+      x: xyz[local * 3],
+      y: xyz[local * 3 + 1],
+      z: measuredZ(engine.points!, local),
     }
   }
   const { candidate, suppressed, omitted, removed, spacing } = result

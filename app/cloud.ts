@@ -99,6 +99,7 @@ function listCloud(p: Points, options: Options, mesh: boolean): Cloud {
       result.mesh.edits = { codes, raw, smoothed, filled }
     }
   }
+  if (p.sourceIds) for (let k = 0; k < sampled; k++) sourceIds[k] = p.sourceIds[sourceIds[k]]
   return result
 }
 /** Bounds are in acquisition order, with half-open line and column intervals. */

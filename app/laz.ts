@@ -4,6 +4,7 @@ import { binaryBytes } from './base64.ts'
 import { decodeChunkTable, lazPerfBackend } from '@qgustavor/las-reader/laz'
 import { check, MAX_POINTS, MAX_FILE } from './model.ts'
 import { recordStream, lasHeader, type LasHeader } from './las.ts'
+import { fixedPages, pageBytes as limit, pageRecords } from './point-pages.ts'
 
 // The release embeds both the worker build of laz-perf and its WASM binary.
 // Source-mode Node.js uses the package's colocated binary.
@@ -60,7 +61,6 @@ function checkZip(data: ArrayBuffer, h: LasHeader) {
 
 type Read = (start: number, end: number) => Promise<ArrayBuffer>
 type Part = { start: number; size: number; count: number }
-const limit = 64 * 1024 * 1024
 
 // LAZ 1.4 R1 clause 11.6. Read the VLRs and the table, skip preceding points.
 // Validate lengths and counts before letting a codec allocate buffers.
@@ -117,10 +117,6 @@ async function decode(
   offset = list[0].start,
 ) {
   const out = recordStream(h, count)
-  if (!h.compressed) {
-    out.push(new DataView(data))
-    return out.finish()
-  }
   try {
     const module = await (decoder ??= runtime())
     const codec = await lazPerfBackend({ module })
@@ -157,15 +153,15 @@ export async function lasPages(file: Blob, maybeCompressed: boolean) {
   const read: Read = (a, b) => file.slice(a, b).arrayBuffer()
   const h = lasHeader(await read(0, 375), file.size)
   if (h.count <= MAX_POINTS && file.size <= MAX_FILE) return
-  const block = Math.min(2000000, Math.floor(limit / h.size))
+  if (!h.compressed)
+    return fixedPages(file, h.start, h.count, h.size, (bytes, count) => {
+      const out = recordStream(h, count)
+      out.push(new DataView(bytes))
+      return out.finish()
+    })
+  const block = pageRecords(h.size)
   check(h.count <= block * 4096, 'LAS 分段过多，请先拆分文件')
-  const list = h.compressed
-    ? await parts(h, file.size, read)
-    : Array.from({ length: Math.ceil(h.count / block) }, (_, index) => {
-        const first = block * index,
-          count = Math.min(block, h.count - first)
-        return { start: h.start + first * h.size, count, size: count * h.size }
-      })
+  const list = await parts(h, file.size, read)
   const pages = []
   let first = 0,
     i = 0

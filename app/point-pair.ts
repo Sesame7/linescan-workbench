@@ -2,6 +2,7 @@ import {
   check,
   groupLabel,
   inputPoint,
+  localPoint,
   measuredZ,
   type Dataset,
   type Group,
@@ -101,7 +102,7 @@ export async function measured(p: Points, name: string): Promise<Measured> {
   check(globalThis.crypto?.subtle, '无法核对点云，请在本地文件或安全连接下运行')
   const { pointOffset } = p
   let xyz = p.xyz
-  let sourceIds: Uint32Array | undefined
+  let sourceIds = p.sourceIds
   if (p.mesh?.edits) {
     const out = new Float64Array(xyz.length)
     const ids = new Uint32Array(xyz.length / 3)
@@ -112,7 +113,7 @@ export async function measured(p: Points, name: string): Promise<Measured> {
       out[3 * j] = xyz[3 * i]
       out[3 * j + 1] = xyz[3 * i + 1]
       out[3 * j + 2] = z
-      ids[j++] = i
+      ids[j++] = p.sourceIds?.[i] ?? i
     }
     xyz = out.subarray(0, 3 * j)
     sourceIds = ids.subarray(0, j)
@@ -155,10 +156,5 @@ export async function previewPair(e: Engine, reference: string) {
 }
 
 export function anchorIndices(p: Measured, spec: RegisterSpec, j: number) {
-  return spec.anchors!.map(pair => {
-    const id = pair[j] - (p.pointOffset ?? 0)
-    const local = p.sourceIds ? p.sourceIds.indexOf(id) : id
-    check(local >= 0 && 3 * local < p.xyz.length, '找不到对应的实测点')
-    return local
-  })
+  return spec.anchors!.map(pair => localPoint(p, pair[j]))
 }

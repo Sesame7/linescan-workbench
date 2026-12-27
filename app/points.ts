@@ -1,4 +1,5 @@
-import { MAX_POINTS, check, clamp, type Points, type Triangles } from './model.ts'
+import { MAX_FILE, MAX_POINTS, check, clamp, type Points, type Triangles } from './model.ts'
+import { fixedPages } from './point-pages.ts'
 import { displacement } from './motion.ts'
 import { Faces } from './faces.ts'
 import {
@@ -27,7 +28,7 @@ export class PointWriter {
   add(x: number, y: number, z: number, r?: number, g?: number, b?: number) {
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) {
       this.skipped++
-      return
+      return false
     }
     const off = this.count * 3
     if (off === this.values.length) {
@@ -51,6 +52,7 @@ export class PointWriter {
       this.colors[off + 2] = clamp(Math.round(b), 0, 255)
     }
     this.count++
+    return true
   }
   finish(note?: string): Points {
     check(this.count > 0, '没有可用的三维坐标')
@@ -152,20 +154,28 @@ function unpackPCD(buffer: ArrayBuffer, start: number, length: number) {
   check(j === length, 'PCD 压缩数据已截断')
   return new DataView(out.buffer)
 }
+interface Description {
+  kind: 'PLY' | 'PCD'
+  start: number
+  format: string
+  fields: Field[]
+  count: number
+  note?: string
+  lists?: { total: number; size: string; index: string }
+  basis?: ScanBasis
+}
+function recordSize(fields: Field[]) {
+  check(fields.length > 0 && fields.length < 1024, '点属性表异常')
+  const f = fields.at(-1)!
+  return f.byte + f.size * f.count
+}
 function vertices(
   data: ArrayBuffer,
-  kind: string,
-  start: number,
-  format: string,
-  fields: Field[],
-  n: number,
-  note?: string,
-  lists?: { total: number; size: string; index: string },
-  basis?: ScanBasis,
+  { kind, start, format, fields, count: n, note, lists, basis }: Description,
+  page = false,
 ): Points {
-  check(fields.length > 0 && fields.length < 1024, '点属性表异常')
   const last = fields.at(-1)!,
-    stride = last.byte + last.size * last.count
+    stride = recordSize(fields)
   const field = (...names: string[]) => fields.find(f => names.includes(f.name))
   const x = field('x'),
     y = field('y'),
@@ -249,6 +259,8 @@ function vertices(
       pulses[i] = pulse
     }
   }
+  let sourceIds: Uint32Array | undefined,
+    used = 0
   for (; i < n; i++) {
     if (text) {
       let str = ''
@@ -297,9 +309,20 @@ function vertices(
       if (state === 2) edits.filled++
     }
     storeSource?.()
-    writer.add(get(x), get(y), get(z), r, g, b)
+    const valid = writer.add(get(x), get(y), get(z), r, g, b)
+    // Page offsets refer to records in the original file, including any NaN holes.
+    if (page) {
+      if (valid) {
+        if (sourceIds) sourceIds[used] = i
+        used++
+      } else if (!sourceIds) {
+        sourceIds = new Uint32Array(n)
+        for (let j = 0; j < used; j++) sourceIds[j] = j
+      }
+    }
   }
   const points = writer.finish(note)
+  if (sourceIds) points.sourceIds = sourceIds.subarray(0, used)
   if (trace) {
     check(!points.rejected, '编码器点云含有无效坐标')
     points.trace = trace
@@ -356,7 +379,7 @@ function layout() {
   }
   return { fields, add }
 }
-export function ply(data: ArrayBuffer) {
+function plyHeader(data: ArrayBuffer): Description {
   const { lines, start } = head(data, /^end_header[ \t]*\r?\n/im)
   const { fields, add } = layout()
   const format = lines.find(x => x[0] === 'format')?.[1]
@@ -369,8 +392,10 @@ export function ply(data: ArrayBuffer) {
   for (const [key, a, b] of lines) {
     if (key === 'element') {
       isVertex = a === 'vertex'
-      if (isVertex) count = Number(b)
-      else if (Number(b) > 0) {
+      if (isVertex) {
+        check(!count && Number.isSafeInteger(Number(b)) && Number(b) > 0, 'PLY 文件头无效')
+        count = Number(b)
+      } else if (Number(b) > 0) {
         check(count, '请将顶点置于 PLY 数据首段')
         faces = true
       }
@@ -394,19 +419,18 @@ export function ply(data: ArrayBuffer) {
     /^[ui][124]$/.test(plyTypes[prop[3]])
       ? { total, size: plyTypes[prop[2]], index: plyTypes[prop[3]] }
       : undefined
-  return vertices(
-    data,
-    'PLY',
+  return {
+    kind: 'PLY',
     start,
     format,
     fields,
     count,
-    faces && !lists ? '仅显示顶点，未加载网格面' : undefined,
+    note: faces && !lists ? '仅显示顶点，未加载网格面' : undefined,
     lists,
-    tags.length ? scanBasis(tags[0].slice(2)) : undefined,
-  )
+    basis: tags.length ? scanBasis(tags[0].slice(2)) : undefined,
+  }
 }
-export function pcd(data: ArrayBuffer) {
+function pcdHeader(data: ArrayBuffer): Description {
   const { lines, start } = head(data, /^DATA[ \t]+\w+[ \t]*\r?\n/im)
   const h = Object.fromEntries(lines.map(([key, ...rest]) => [key, rest]))
   const fields = h.fields || h.field
@@ -416,5 +440,39 @@ export function pcd(data: ArrayBuffer) {
   fields.forEach((name: string, i: number) =>
     result.add(name, h.type[i] + h.size[i], Number(h.count?.[i] ?? 1)),
   )
-  return vertices(data, 'PCD', start, h.data[0], result.fields, n)
+  return { kind: 'PCD', start, format: h.data[0], fields: result.fields, count: n }
+}
+export const ply = (data: ArrayBuffer) => vertices(data, plyHeader(data))
+export const pcd = (data: ArrayBuffer) => vertices(data, pcdHeader(data))
+
+/** Read the header once, without allocating storage for the full cloud. */
+export async function pointPages(file: Blob, suffix: string) {
+  if ((suffix !== 'ply' && suffix !== 'pcd') || file.size <= MAX_POINTS * 3) return
+  const bytes = await file.slice(0, 262144).arrayBuffer()
+  const header = suffix === 'ply' ? plyHeader(bytes) : pcdHeader(bytes)
+  if (header.count <= MAX_POINTS && file.size <= MAX_FILE) return
+  const { start, count, format, fields } = header
+  check(
+    header.kind === 'PLY'
+      ? ['binary_little_endian', 'binary_big_endian'].includes(format)
+      : format === 'binary',
+    '大型点云需使用未压缩的二进制 PLY 或 PCD',
+  )
+  check(
+    !header.basis && !fields.some(f => f.name === 'lsw_edit'),
+    '带原始测量标记的网格或编码器点云不能分段读取',
+  )
+  return fixedPages(file, start, count, recordSize(fields), (part, n) =>
+    vertices(
+      part,
+      {
+        ...header,
+        count: n,
+        start: 0,
+        lists: undefined,
+        note: header.lists ? '仅显示顶点，未加载网格面' : header.note,
+      },
+      true,
+    ),
+  )
 }

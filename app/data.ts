@@ -398,6 +398,7 @@ export class Engine {
         rows: 0,
         totalPoints: parsed.xyz.length / 3,
         pointOffset: parsed.pointOffset,
+        ...(parsed.sourceIds && { pointRecords: parsed.total }),
         ...(parsed.trace && { encoderScan: true, pathScale: { xyz: 1 } }),
         hasColors: !!parsed.rgb,
         dropped: parsed.rejected,

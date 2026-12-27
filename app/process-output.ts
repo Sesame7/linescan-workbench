@@ -263,7 +263,12 @@ export function processedPLY(v: Preview, context: OutputContext) {
     'comment coordinates ' + (transformed ? (d ? 'U V H' : 'X Y Z') : 'input XYZ'),
     'comment unit ' + (transformed ? unitKey(r) : 'source'),
     'comment region_id 0 = background or below the retention limit',
-    'comment input_index ' + (c.origin ? 'sampled input cloud index' : 'decoded finite point index'),
+    'comment input_index ' +
+      (c.origin
+        ? 'sampled input cloud index'
+        : c.pointOffset != null
+          ? 'source point record index'
+          : 'decoded finite point index'),
     'comment factors_from_input ' + vector(r.axes).join(' '),
     'comment neighbors ' + r.settings.neighbors + ' radius ' + r.settings.search,
     'comment direction ' + r.settings.direction + ' threshold ' + r.settings.offset,

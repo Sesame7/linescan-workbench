@@ -1,4 +1,4 @@
-import { check, measuredZ, rangeOK, version, type Limits, type Points } from './model.ts'
+import { check, measuredZ, inputPoint, rangeOK, version, type Limits, type Points } from './model.ts'
 import { pace, type Progress } from './window.ts'
 export type Axis = 0 | 1 | 2
 export interface SliceJob {
@@ -112,7 +112,7 @@ export async function slice(points: Points, job: SliceJob, progress?: Progress):
       buf[0] = xyz[i * 3]
       buf[1] = xyz[i * 3 + 1]
       buf[2] = z(i)
-      emit((points.pointOffset ?? 0) + i)
+      emit(inputPoint(points, i))
     }
   } else {
     let count = 0

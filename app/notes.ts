@@ -134,7 +134,8 @@ export function checkedContext(c: Context, ds?: Dataset): Context {
     if (ds) {
       const first = ds.pointOffset ?? 0
       check(
-        ds.kind === 'points' && f.ids.every(i => i >= first && i < first + ds.totalPoints!),
+        ds.kind === 'points' &&
+          f.ids.every(i => i >= first && i < first + (ds.pointRecords ?? ds.totalPoints!)),
         '点号超出当前点云',
       )
     }

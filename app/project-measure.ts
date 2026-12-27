@@ -101,7 +101,8 @@ export function checkedRuler(r: RulerState, ds: Dataset, mode: View, plot?: Plot
       check(valid(p.index), error)
       if (ds.kind === 'points') {
         check(
-          typeof p.source === 'number' && valid(p.source - (ds.pointOffset ?? 0), ds.totalPoints),
+          typeof p.source === 'number' &&
+            valid(p.source - (ds.pointOffset ?? 0), ds.pointRecords ?? ds.totalPoints),
           error,
         )
         return { index: p.index, source: p.source }
