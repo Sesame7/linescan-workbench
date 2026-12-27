@@ -57,13 +57,24 @@ node LineScan-CLI.mjs --group 1 --group 2 --plan feed-holes.lsw.json --out holes
 - **报告包**　包含 `report.html`、`summary.csv`、`suite.lsw.json`、`run.json`、各项的 `details/组号-项号.csv` 和可选的历史摘要。明细预算 128 MiB，过大时保留统计与提示，可缩小范围后单独导出。数据组名称和检测项名称会进入报告，外发前应核对。
 - **历史对照**　载入上次报告包中的 `run.json`，核对相同的任务、顺序、生成步骤、参数、标定和限值。可修改任务标题或换用另一种语言。多组时按两边都唯一的组名对应，两次都只有一组时直接比较。Δ 等于本次均值减去上次均值。原始位置是否相同、设备是否重新标定仍需确认。历史文件只提供结果摘要，原始数据需要另行保留。
 
+### 异常局部图
+
+在批量检测面板勾选 **报告附异常局部图**，或给命令行增加 `--pictures`。打开 `report.html`，从表中点击 **局部图** 复核超限或需复核项，点击图旁的组名返回。下图是内置带材的宽度变化与平坦区偏差。
+
+![带材第 180 行的两个边缘、第 324 行的局部偏差，以及对应的灰度和高度](report.jpg)
+
+- 每项取汇总表定位的一处。双边缘、焊缝和槽宽保留两个小数列号，汇总表为 `edge_a_column`、`edge_b_column`。超宽时分别截取两端，中间用竖线断开。只有检查窗口和行号时，横线表示对应行，`window_center_only` 为 1 表示列号只用于居中。
+- 图片使用采集方向、每通道最多 256 × 144 个原采样点。彩色通道显示亮度。高度使用与检测相同的偏移和筛选条件。图下列出源帧行和局部色阶，不能直接用不同图片的颜色比较数值。斜纹可能是缺帧、无效或已筛除。需要测量时回到原数据。
+- 本次运行最多附 48 项。独立散点云、单剖面、没有定位的检查不附图。单通道读取失败时保留其余通道。是否附图不改变判定和明细预算，`--compact` 也可附图。
+- 默认关闭。启用后，HTML 和包含它的报告包会携带原始数据的局部影像，分享前请检查。方案和历史文件不保存这些图片。
+
 ## 命令行
 
 安装 Node.js 22.18 或更新版本后，独立的 `LineScan-CLI.mjs` 可以离线运行，不需要下载项目依赖。以下示例在项目根目录执行。输出目录须为新目录。
 
 ```powershell
 node dist/LineScan-CLI.mjs --sample strip --plan docs/plans/strip.lsw.json --out work/strip-01
-node dist/LineScan-CLI.mjs --sample strip --plan docs/plans/strip.lsw.json --history work/strip-01/run.json --out work/strip-02
+node dist/LineScan-CLI.mjs --sample strip --plan docs/plans/strip.lsw.json --pictures --history work/strip-01/run.json --out work/strip-02
 node dist/LineScan-CLI.mjs --list data/20240301/out
 node dist/LineScan-CLI.mjs --plan docs/plans/out-grille.lsw.json --out work/out-01 data/20240301/out
 ```

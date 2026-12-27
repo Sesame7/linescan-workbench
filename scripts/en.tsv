@@ -2727,3 +2727,16 @@ mm · 有效率 ≥	mm · Coverage ≥
 取点限当前分段	Pick points within the current segment.
 强度	Intensity
 着色	Color by
+局部图 ↘	Detail ↘
+报告附异常局部图	Include flagged crops
+含局部图	Items with crops
+无可用位置图	Crops unavailable for
+达到附图上限，另有	Crop limit reached.
+项未附图	items omitted
+派生数据	Derived data
+部分通道无法读取	Some channels could not be read.
+异常局部图	Flagged locations
+标记对应表中定位。图下为采集位置和局部色阶，斜纹为缺测或已筛除。	Markers follow the table locations. Captions show source positions and local display limits. Hatching indicates missing or excluded data.
+· 交点列	· Edge columns
+· 区间中心列	· Window center column
+两端分列，中段省略	Edges shown separately with the middle omitted

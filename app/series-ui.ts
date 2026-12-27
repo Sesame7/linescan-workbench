@@ -13,6 +13,7 @@ import type { Scale } from './scale.ts'
 import {
   grade,
   contourColumn,
+  seriesLocation,
   profileInfo,
   interval,
   stateLabel,
@@ -406,12 +407,12 @@ export class SeriesPanel {
         v.scale,
         Math.min(2.4, v.across / Math.max(12, (high - low + 1) * 1.4), v.along / 120),
       )
-    const dx = !this.form && this.last?.series.offsets?.[line - this.last.series.spec.start]
     const at =
       !this.form && this.last
-        ? contourColumn(this.last.series, line - this.last.series.spec.start, this.last.grade.field.id)
-        : undefined
-    this.grid.go(line, at ?? Math.floor((low + high) / 2) + (dx || 0), false)
+        ? seriesLocation(this.last.series, line - this.last.series.spec.start, this.last.grade.field.id)
+            .col
+        : Math.floor((low + high) / 2)
+    this.grid.go(line, at, false)
   }
   position(line: number) {
     if (!this.active) return

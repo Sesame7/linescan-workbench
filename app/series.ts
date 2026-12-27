@@ -105,6 +105,19 @@ export function contourColumn(s: Series, i: number, metric: string) {
     b = Math.abs(s.values[2][i])
   return a === b ? Math.min(v.low[i], v.high[i]) : a > b ? v.low[i] : v.high[i]
 }
+/** Locate the same measurement in the viewer and the report. Edges are
+ * fractional sensor columns even when the width was measured in world X. */
+export function seriesLocation(s: Series, i: number, metric: string) {
+  const a = s.leftEdges?.[i],
+    b = s.rightEdges?.[i]
+  if (a !== undefined && b !== undefined && Number.isFinite(a) && Number.isFinite(b))
+    return { col: Math.round((a + b) / 2), edgeColumns: [a, b] as [number, number] }
+  const col = contourColumn(s, i, metric)
+  if (col !== undefined) return { col }
+  const pins = s.spec.seam ? s.spec.pins.slice(1, 3) : s.spec.pins
+  const mid = (Math.min(...pins) + Math.max(...pins)) / 2
+  return { col: Math.round(mid + (s.offsets?.[i] || 0)), centerOnly: true }
+}
 export function contourDelta(s: Series, i: number) {
   const col = contourColumn(s, i, 'peak')
   return col === undefined ? NaN : s.values[col === s.extremeCols!.low[i] ? 1 : 2][i]

@@ -193,6 +193,12 @@
   color: #fff;
   margin-left: 8px;
 }
+#batchFoot label {
+  font-size: 12px;
+  gap: 6px;
+  color: var(--muted);
+  cursor: pointer;
+}
 #trainError,
 #batchError {
   color: #ad471f;

@@ -1,5 +1,6 @@
 import { sourceFields, sourceLabel, sourceValues } from './provenance.ts'
 import { pack } from './pack.ts'
+import { pictureCount, pictureCSS, pictureKey, reportFigures, rasterLocation } from './report-figures.ts'
 import { check } from './model.ts'
 import { row, csvBlob } from './csv.ts'
 import { poses } from './point-pair.ts'
@@ -142,15 +143,11 @@ function condition(p: Plan) {
 export const asValue = (v?: number, unit?: string) =>
   Number.isFinite(v) ? fmt(v, 5) + (unit ? ' ' + unit : '') : '—'
 export const location = (r: Summary) =>
-  [
-    r.line === undefined ? '' : '行 ' + r.line + (r.col !== undefined ? ' · 列 ' + r.col : ''),
-    sourceLabel(r.source),
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  [rasterLocation(r), sourceLabel(r.source)].filter(Boolean).join(' · ')
 export const historyText = (run: Run) =>
-  JSON.stringify(run, (key, v) => (key === 'csv' || key === 'npz' || key === 'ply' ? undefined : v)) +
-  '\n'
+  JSON.stringify(run, (key, v) =>
+    key === 'csv' || key === 'npz' || key === 'ply' || key === 'photo' ? undefined : v,
+  ) + '\n'
 const signature = (s: Suite) => {
   const q = structuredClone(s.tasks)
   for (const task of q) {
@@ -240,6 +237,8 @@ export function change(r: Summary, old?: Comparison, i = 0, j = 0) {
   )
 }
 export function summaryCSV(run: Run, old?: Comparison) {
+  const edges = run.groups.some(g => g.items.some(r => r.edgeColumns))
+  const centers = run.groups.some(g => g.items.some(r => r.centerOnly))
   const linked = run.suite.schema === sequence
   const mapped = linked || run.groups.some(g => g.items.some(r => r.source))
   const learned = run.suite.tasks.some(t => t.plan.action.kind === 'surface' && t.plan.action.spec.model)
@@ -275,6 +274,8 @@ export function summaryCSV(run: Run, old?: Comparison) {
       'note',
       'scan_line',
       'col',
+      ...(edges ? ['edge_a_column', 'edge_b_column'] : []),
+      ...(centers ? ['window_center_only'] : []),
       'frame',
       'row',
       ...(mapped ? sourceFields : []),
@@ -318,6 +319,8 @@ export function summaryCSV(run: Run, old?: Comparison) {
           r.note,
           r.line,
           r.col,
+          ...(edges ? (r.edgeColumns ?? ['', '']) : []),
+          ...(centers ? [r.centerOnly ? 1 : ''] : []),
           r.frame,
           r.row,
           ...(mapped ? sourceValues(r.source) : []),
@@ -383,10 +386,12 @@ function reportRows(run: Run, old?: Comparison) {
         .map((r, j) => {
           const item = run.suite.tasks[j]
           const coverage = r.total ? fmt((100 * r.valid!) / r.total, 2) + '%' : ''
-          return `<tr><td>${esc(single ? (g.displayName ?? g.name) : item.name)}<small>${esc(r.metric ?? '')}${r.unit ? ' · ' + esc(r.unit) : ''}</small></td>
+          const key = typeof r.photo === 'object' ? pictureKey(i, j) : ''
+          const link = key ? ` <a href="#crop-${key}">局部图 ↘</a>` : ''
+          return `<tr${key ? ' id="row-' + key + '"' : ''}><td>${esc(single ? (g.displayName ?? g.name) : item.name)}<small>${esc(r.metric ?? '')}${r.unit ? ' · ' + esc(r.unit) : ''}</small></td>
      <td>${badge(r.status)}<small>${esc(r.note)}</small></td>
      <td class="num">${fmt(r.min, 5)}</td><td class="num">${fmt(r.mean, 5)}</td><td class="num">${fmt(r.max, 5)}</td>
-     <td>${coverage || '—'}<small>${esc(location(r))}</small></td>${trends ? `<td>${spark(r)}</td>` : ''}
+     <td>${coverage || '—'}<small>${esc(location(r))}${link}</small></td>${trends ? `<td>${spark(r)}</td>` : ''}
      ${old ? '<td>' + esc(change(r, old, i, j) || '—') + '</td>' : ''}</tr>`
         })
         .join('')
@@ -409,7 +414,9 @@ export function reportHTML(run: Run, old?: Comparison) {
     )
     .join('')
   const omitted = skipped(run)
-  return `<!doctype html><html lang="zh-Hans"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';base-uri 'none';form-action 'none'">
+  const pictures = reportFigures(run),
+    counts = pictureCount(run)
+  return `<!doctype html><html lang="zh-Hans"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none';${pictures ? 'img-src data:;' : ''}style-src 'unsafe-inline';base-uri 'none';form-action 'none'">
   <meta name="viewport" content="width=device-width,initial-scale=1"><title>${heading} · 检测报告</title>
   <style>*{box-sizing:border-box}body{margin:0 auto;max-width:1060px;padding:30px 24px 48px;color:#183438;font:14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
   header{border-top:4px solid #0c796a;padding:14px 0 10px}h1,h3{margin:6px 0 12px;overflow-wrap:anywhere}h3{font-size:16px}h3 b{margin-left:12px;font-size:13px}
@@ -418,12 +425,14 @@ export function reportHTML(run: Run, old?: Comparison) {
   .measures{table-layout:fixed;min-width:810px}.measures th:nth-child(2){width:17%}.measures th.num{width:10%}svg{width:100%;max-width:120px}
   .num{text-align:right}section{margin-top:23px;overflow:auto}footer{font-size:12px;margin-top:32px}tr{break-inside:avoid}
   @media print{@page{size:A4 landscape;margin:15mm}body{padding:0;font-size:12px}section{overflow:visible;break-inside:avoid}td,th{padding:5px}small{font-size:11px}}
-  @media(max-width:540px){body{padding:16px}h1{font-size:22px}table{min-width:630px}}</style>
+  @media(max-width:540px){body{padding:16px}h1{font-size:22px}table{min-width:630px}}${pictures ? pictureCSS : ''}</style>
   <header><small>LineScan Workbench　v${esc(run.version)}　·　${esc(run.time)}</small>
   <h1>${heading}　检测报告</h1><strong>${run.groups.length} 组 / ${run.suite.tasks.length} 项</strong>　　 ${countText(run)}
+  ${counts ? `<small>${counts}</small>` : ''}
   ${old ? '<p>历史对照　' + esc(old.time) + '　·　Δ 为本次均值减去上次均值</p>' : ''}</header>
   ${masks ? `<section><h3>参考掩膜核对</h3>${masks}</section>` : ''}
   ${reportRows(run, old)}
+  ${pictures}
   <section><h3>检测条件</h3><table><thead><tr><th>检测项</th><th>类型</th><th>条件</th></tr></thead><tbody>${rules}</tbody></table></section>
   <footer>行列从 0 开始。趋势按原始行序显示各段最小值至最大值。单组内任一项超限即标为超限，其他未完成或需复核项独立保留。${omitted ? '有 ' + omitted + ' 项仅留摘要。' : ''}</footer></html>`
 }

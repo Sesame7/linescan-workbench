@@ -248,6 +248,7 @@ export function openBatch(
     try {
       const suite = read()
       const targets = targetsFor(ws.ds, ws.index, ws.args, state.scope, state.selected)
+      const pictures = !!input('batchPictures')?.checked
       const { signal, update } = busy('开始检测')
       const run = await execute(
         suite,
@@ -259,6 +260,8 @@ export function openBatch(
             targets[i].name,
             i + 1 + ' / ' + targets.length + ' 组　·　' + Math.round((100 * n) / t) + '%',
           ),
+        undefined,
+        pictures,
       )
       if (signal.aborted) throw canceled()
       state.result = { run, page: 0, filter: 'all' }
@@ -293,7 +296,7 @@ export function openBatch(
       <div id="batchItems"></div>
     </div>`
     $('batchFoot').innerHTML =
-      `<div>${state.result ? '<button id="batchLast">上次结果</button>' : ''}</div>
+      `<div class="batchActions">${state.result ? '<button id="batchLast">上次结果</button>' : ''}${ws.ds.kind === 'points' || ws.ds.kind === 'profile' ? '' : '<label class="pair"><input type="checkbox" id="batchPictures">报告附异常局部图</label>'}</div>
      <div class="batchActions"><button id="batchSave">保存组合方案</button><button id="batchRun" class="solid">运行检测</button></div>`
     const list = () => {
       error(null)

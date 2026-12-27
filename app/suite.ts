@@ -217,6 +217,7 @@ export const statusText = {
   skip: '基准件',
 }
 export interface Summary {
+  photo?: import('./report-images.ts').ReportImage | 'limit' | 'unavailable'
   source?: import('./provenance.ts').Acquisition
   score?: import('./scores.ts').PixelCounts
   maskIssue?: string
@@ -233,6 +234,8 @@ export interface Summary {
   over?: number
   line?: number
   col?: number
+  edgeColumns?: [number, number]
+  centerOnly?: boolean
   row?: number
   frame?: number
   step?: number
@@ -246,6 +249,7 @@ export interface BatchGroup extends Target {
   items: Summary[]
 }
 export interface BatchJob {
+  pictures?: number
   target: Target
   suite: Suite
   bytes: number
@@ -285,22 +289,31 @@ export function mergeTasks(list: Item[], extra: Item[]) {
   return tasks
 }
 export type Runner = (job: BatchJob, progress: Progress) => Promise<BatchGroup>
+// At most two 256 × 144 PNGs per result. A separate limit keeps attachments
+// from displacing the CSV details in the archive.
+export const pictureLimit = 48
 export async function execute(
   suite: Suite,
   targets: Target[],
   run: Runner,
   onProgress: (i: number, n: number, total: number) => void,
   budget = detailBudget,
+  attachPictures = false,
 ): Promise<Run> {
   const result = newRun(suite)
+  let pictures = pictureLimit
   check(!!targets.length, '请至少选择一组数据')
   check(targets.length * suite.tasks.length <= maxCases, '单批检测项超过 5000，请分批运行')
   for (const [i, target] of targets.entries()) {
     onProgress(i, 0, 1)
-    const g = await run({ target, suite, bytes: budget }, (n, t) => onProgress(i, n, t))
+    const g = await run({ target, suite, bytes: budget, ...(attachPictures && { pictures }) }, (n, t) =>
+      onProgress(i, n, t),
+    )
     result.groups.push(g)
-    for (const item of g.items)
+    for (const item of g.items) {
+      if (typeof item.photo === 'object') pictures--
       budget -= (item.csv?.size ?? 0) + (item.npz?.size ?? 0) + (item.ply?.size ?? 0)
+    }
     onProgress(i, 1, 1)
   }
   return result

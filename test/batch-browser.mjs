@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import { pathToFileURL } from 'node:url'
 import { unzipSync, strFromU8 } from 'fflate'
 import { csvRows } from './process-browser.mjs'
 export async function exerciseBatch(
@@ -18,6 +19,8 @@ export async function exerciseBatch(
   const path = await save('#batchSave', 'batch.lsw.json')
   const suite = JSON.parse(await readFile(path, 'utf8'))
   assert.equal(suite.tasks.length, 3)
+  assert.equal(await page.isChecked('#batchPictures'), false)
+  await page.check('#batchPictures')
   await start()
   await waitText('[data-filter=over]', '1')
   await waitText('[data-filter=review]', '1')
@@ -31,9 +34,28 @@ export async function exerciseBatch(
   assert.equal(summary.length, 12)
   assert.equal(summary[6].outside, '40')
   assert.equal(summary[8].outside, '2')
-  const html = await readFile(await save('#batchHTML', 'batch-report.html'), 'utf8')
+  assert.equal(summary[6].edge_a_column, '56.5')
+  const saved = await save('#batchHTML', 'batch-report.html')
+  const html = await readFile(saved, 'utf8')
+  const report = await page.context().browser().newPage()
+  try {
+    await report.goto(pathToFileURL(saved).href)
+    assert.equal(await report.locator('img').count(), 8)
+    assert.ok(await report.evaluate(() => [...document.images].every(img => img.naturalWidth === 256)))
+    for (const width of [1096, 370]) {
+      await report.setViewportSize({ width, height: 740 })
+      await report.locator('a[href="#crop-3-1"]').click()
+      assert.equal(await report.locator('article:target .pin').count(), 4)
+      assert.ok(await report.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+      await report.locator('article:target a').click()
+      assert.equal(await report.locator('tr:target').getAttribute('id'), 'row-3-1')
+    }
+  } finally {
+    await report.close()
+  }
   const zip = unzipSync(await readFile(await save('#batchZip', 'batch.zip')))
   assert.equal(strFromU8(zip['report.html']), html)
+  assert.doesNotMatch(strFromU8(zip['run.json']), /"photo"/)
   assert.equal(
     csvRows(strFromU8(zip['details/0004-02.csv'])).filter(r => r.status === '无法测量').length,
     7,

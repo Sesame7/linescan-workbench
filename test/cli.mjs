@@ -154,6 +154,7 @@ const next = join(tmp, 'single')
 run(
   [
     ...sample,
+    '--pictures',
     '--compact',
     '--group',
     '4',
@@ -166,6 +167,9 @@ run(
   3,
 )
 assert.match(await readFile(join(next, 'report.html'), 'utf8'), /Δ 0 mm/)
+assert.match(await readFile(join(next, 'report.html'), 'utf8'), /id="crop-1-2"/)
+assert.doesNotMatch(await readFile(join(next, 'run.json'), 'utf8'), /"photo"/)
+assert.doesNotMatch(await readFile(join(first, 'report.html'), 'utf8'), /<img /)
 run([...sample, '--group', '1', '--out', next], 1)
 run([...sample, '--frames', '--group', '1', '--out', join(tmp, 'frames'), '--strict'])
 run(

@@ -35,7 +35,7 @@ export async function sweep(
   const trace = () => new Float64Array(n).fill(NaN)
   const offsets = track ? trace() : undefined,
     matches = track ? trace() : undefined
-  const outlines = tool === 'edges' || tool === 'seam'
+  const outlines = tool === 'edges' || tool === 'seam' || tool === 'groove'
   const leftEdges = outlines ? trace() : undefined,
     rightEdges = outlines ? trace() : undefined
   const section: Section = {
@@ -176,6 +176,12 @@ export async function sweep(
       return
     }
     const result = sectionMeasure(tool, section, pins, scale, name, numeric, settings.step, false)
+    if (tool === 'groove') {
+      const [a, b] = result.guides.dots
+      const origin = left + (offsets?.[i] ?? 0)
+      leftEdges![i] = origin + a.x
+      rightEdges![i] = origin + b.x
+    }
     for (let k = 0; k < fields.length; k++) {
       if (folded && fields[k].id === 'spacing') continue
       if (

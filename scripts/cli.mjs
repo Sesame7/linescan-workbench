@@ -41,6 +41,7 @@ const usage = `LineScan Workbench ${version}
   --interpret AS  image or height (single channel)
   --full          Include uncropped frames
   --history FILE  Compare with an earlier run.json
+  --pictures      Include local image crops for flagged rows in the HTML report
   --compact       Skip per-check CSVs and the ZIP
   --strict        Exit 2 for excursions, 3 for review or ungraded results
   --help          Display this help
@@ -93,7 +94,10 @@ const options = Object.fromEntries([
     k,
     { type: 'string' },
   ]),
-  ...['list', 'train', 'help', 'frames', 'full', 'compact', 'strict'].map(k => [k, { type: 'boolean' }]),
+  ...['list', 'train', 'help', 'frames', 'full', 'compact', 'strict', 'pictures'].map(k => [
+    k,
+    { type: 'boolean' },
+  ]),
   ['group', { type: 'string', multiple: true }],
 ])
 export async function cli({ signatures, alignment, ranges }, args = process.argv.slice(2)) {
@@ -239,6 +243,7 @@ export async function cli({ signatures, alignment, ranges }, args = process.argv
       },
       () => {},
       q.compact ? 0 : detailBudget,
+      !!q.pictures,
     )
     const old = q.history ? readHistory(run, await readSmall(q.history, 64 * 1024 * 1024)) : undefined
     const { dir, save } = await outputDirectory(q.out)

@@ -26,13 +26,14 @@ async function strip() {
     ds = await e.open(args),
     suite = unpack(file, ds)
   const targets = scope => targetsFor(ds, idx, args, scope, new Set([1, 3]))
-  const run = (scope, budget) =>
+  const run = (scope, budget, pictures = false) =>
     execute(
       suite,
       targets(scope),
       job => runGroup(e, job),
       () => {},
       budget,
+      pictures,
     )
   return { e, idx, ds, suite, targets, run }
 }
@@ -89,6 +90,33 @@ test('three independent checks on four scans, per-frame mapping, point-of-intere
     targets('selection').map(g => g.args.id),
     [1, 3],
   )
+})
+test('pictures are opt-in, preserve verdicts and point to source columns without entering history', async () => {
+  const { e, run, suite, targets } = await strip()
+  const r = await run('all', 0, true)
+  const html = reportHTML(r),
+    history = historyText(r)
+  assert.deepEqual(tally(r), { ok: 2, over: 1, review: 1, skip: 0, info: 0, error: 0 })
+  assert.equal(html.match(/<article id="crop-/g).length, 4)
+  assert.equal(html.match(/<img [^>]*src="data:image\/png;base64,/g).length, 8)
+  assert.doesNotMatch(html, /<script|src="(?!data:image\/png;)/i)
+  assert.match(html, /id="crop-3-1"/)
+  assert.match(html, /href="#row-3-1"/)
+  assert.doesNotMatch(history, /"photo"|"png"/)
+  readHistory(r, history)
+  const edges = r.groups[2].items[0]
+  assert.deepEqual(edges.edgeColumns, [56.5, 224.5])
+  assert.equal(edges.col, 141)
+  assert.equal(r.groups[3].items[1].centerOnly, true)
+  assert.equal(r.groups[2].items[2].photo.images[1].at, 68)
+  const csv = await summaryCSV(r).text()
+  assert.match(csv, /edge_a_column,edge_b_column,window_center_only/)
+  assert.match(csv, /,180,141,56\.5,224\.5,,/)
+  const single = await runGroup(e, { target: targets('all')[2], suite, bytes: 0, pictures: 1 })
+  assert.equal(single.items[0].photo.images.length, 2)
+  assert.equal(single.items[1].photo, undefined)
+  assert.equal(single.items[2].photo, 'limit')
+  assert.equal(single.items[2].status, 'over')
 })
 test('invalid group, invalid plan or peer self-comparison cannot suppress the next check', async () => {
   const { e, suite, targets } = await strip()

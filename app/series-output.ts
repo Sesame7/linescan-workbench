@@ -59,6 +59,7 @@ export async function seriesCSV(
         ...(tracking ? ['shift_columns', 'match_score', 'search_radius', 'min_match'] : []),
         ...(edges ? ['edge_a_column', 'edge_b_column', 'polarity', 'raw_level', 'min_contrast'] : []),
         ...(seam ? ['edge_a_column', 'edge_b_column', 'protrusion_sign', 'width_level_mm'] : []),
+        ...(tool === 'groove' ? ['half_a_column', 'half_b_column'] : []),
         ...(contour
           ? [
               'min_delta_column',
@@ -193,6 +194,7 @@ export async function seriesCSV(
         )
       if (seam)
         rowData.push(finite(series.leftEdges![i]), finite(series.rightEdges![i]), seam.sign, seam.level)
+      if (tool === 'groove') rowData.push(finite(series.leftEdges![i]), finite(series.rightEdges![i]))
       if (contour) {
         const { low, high } = series.extremeCols!
         rowData.push(

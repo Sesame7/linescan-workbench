@@ -1,5 +1,6 @@
 import { check, groupLabel, lineCount, message, recordAt, type Dataset, type Options } from './model.ts'
 import { Engine } from './data.ts'
+import { reportImage } from './report-images.ts'
 import { acquired, acquiredPoint } from './provenance.ts'
 import { register, registrationStatus } from './registration.ts'
 import { registrationCSV } from './registration-output.ts'
@@ -11,7 +12,7 @@ import { inspectTiming } from './timing.ts'
 import { getRegion } from './analysis.ts'
 import { gradePattern } from './pattern.ts'
 import { regionCSV } from './region-output.ts'
-import { grade, interval, INVALID, contourColumn, type Grade } from './series.ts'
+import { grade, interval, INVALID, seriesLocation, type Grade } from './series.ts'
 import { seriesCSV } from './series-output.ts'
 import { inspectSurface, surfaceStatus } from './surface.ts'
 import { locateFeatures, heightUnit } from './feature.ts'
@@ -232,16 +233,7 @@ async function inspectItem(
       note: note || g.valid + ' 行',
       trend: trend(g),
       ...position(ds, line, a.spec.channel === 'height' ? settings.offset : undefined),
-      col:
-        i === undefined
-          ? undefined
-          : s.spec.seam
-            ? Math.round(
-                Number.isFinite(s.leftEdges![i])
-                  ? (s.leftEdges![i] + s.rightEdges![i]) / 2
-                  : (s.spec.pins[1] + s.spec.pins[2]) / 2 + (s.offsets?.[i] || 0),
-              )
-            : (contourColumn(s, i, g.field.id) ?? Math.min(...s.spec.pins) + (s.offsets?.[i] || 0)),
+      ...(i === undefined ? {} : seriesLocation(s, i, g.field.id)),
       csv: canSave
         ? await seriesCSV(ds, job, s, g, (d, t) => progress(0.8 * t + 0.2 * d, t))
         : undefined,
@@ -542,6 +534,7 @@ export async function runGroup(
   }
   const items: Summary[] = []
   let left = job.bytes
+  let pictures = job.pictures
   let blocked: Summary | undefined
   const pass: Pass = {}
   for (const [i, t] of tasks.entries()) {
@@ -564,6 +557,11 @@ export async function runGroup(
     } catch (err) {
       pass.last = undefined
       row = errorRow(err)
+    }
+    if (pictures !== undefined && t.plan) {
+      const photo = await reportImage(reader, t.plan.settings, row, pictures)
+      if (photo) row.photo = photo
+      if (typeof photo === 'object') pictures--
     }
     if (produce) {
       try {

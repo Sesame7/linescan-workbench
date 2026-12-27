@@ -1,6 +1,6 @@
 import { check, type Bounds, type Dataset } from './model.ts'
 import type { LaserSpec } from './laser.ts'
-import { binaryBytes } from './base64.ts'
+import { base64, binaryBytes } from './base64.ts'
 
 // Two camera coordinates per station, in sensor order. Keep the same precision
 // through a JSON plan, a worker round-trip and a recropped height package.
@@ -43,11 +43,7 @@ export function makeAxis(low: number, high: number, sign: 1 | -1, pairs: Float64
   check(Number.isInteger(length) && length >= 1 && length <= maxStations, issue)
   const view = new DataView(new ArrayBuffer(pairs.byteLength))
   pairs.forEach((p, i) => view.setFloat64(i * 8, p, true))
-  const bytes = new Uint8Array(view.buffer)
-  let binary = ''
-  for (let i = 0; i < bytes.length; i += 8192)
-    binary += String.fromCharCode(...bytes.subarray(i, i + 8192))
-  return { format: 'axis-1', length, low, high, sign, values: btoa(binary) }
+  return { format: 'axis-1', length, low, high, sign, values: base64(new Uint8Array(view.buffer)) }
 }
 function decode(a: LaserAxis) {
   const { length, low, high, sign, values } = a

@@ -1,4 +1,5 @@
 import { check, message } from './model.ts'
+import { pictureCount } from './report-figures.ts'
 import { evaluationTable, evaluationCSV } from './mask-report.ts'
 import { imageResult, pixelSummary, type ReviewFilter } from './scores.ts'
 import { $, btn, all, esc, icon, fmt, input, pressed, download } from './ui.ts'
@@ -62,6 +63,7 @@ export function renderResults(state: ResultState, follow: Follow, edit: () => vo
     return count ? tile(s, count) : ''
   }
   const missing = skipped(run)
+  const photos = pictureCount(run)
   const head = `<div class="batchLine"><strong>${esc(heading)}</strong><div class="batchActions">
     <input hidden type="file" id="historyFile" accept=".json">
     <button id="compareHistory" title="载入报告包中的 run.json">${old ? '清除对照' : '历史对照'}</button><button id="batchEdit">${icon('tune')}调整方案</button>
@@ -74,6 +76,7 @@ export function renderResults(state: ResultState, follow: Follow, edit: () => vo
     )}${evaluated.length && evaluated.length < run.groups.length ? tile('evaluated', evaluated.length) : ''}${table ? maskFilter('unmatched') + maskFilter('alarm') : ''}</div>
     ${table ? `<details id="batchMasks"><summary>参考掩膜核对</summary><div>${table}</div><button id="batchMaskCSV">核对 CSV</button></details>` : ''}
   ${old ? `<small>对照 ${esc(new Date(old.time).toLocaleString())} · Δ 均值变化 · ${old.groups.filter(Boolean).length} 组匹配</small>` : ''}
+  ${photos ? `<small>${photos}</small>` : ''}
   ${missing ? `<small class="dWarning">${missing} 项明细超出存档上限，已保留汇总。</small>` : ''}`
   $('batchMain').innerHTML =
     `<div class="batchInfo">${head}<div class="batchLabels ${trends ? '' : 'noTrend'}"><span>${single ? '数据组' : '检测项'}</span><span>逐行趋势</span><span>均值 / 范围</span><span>结果</span></div></div><div class="batchScroll ${trends ? '' : 'noTrend'} ${single ? 'oneTask' : ''}" id="batchGroups"></div>`

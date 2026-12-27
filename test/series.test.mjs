@@ -60,6 +60,13 @@ test('the machined groove gives two precise, navigable end runs at full resoluti
     .split('\r\n')
     .map(r => r.split(','))
   assert.equal(csv.length, 568)
+  const a = csv[0].indexOf('half_a_column'),
+    b = csv[0].indexOf('half_b_column')
+  assert.ok(a > 0 && b === a + 1)
+  const mid = csv[768 - 441 + 1]
+  assert.equal(Number(mid[b]) - Number(mid[a]), 80)
+  assert.equal(Number(mid[a]), s.leftEdges[768 - 441])
+  assert.equal(Number(mid[b]), s.rightEdges[768 - 441])
   assert.ok(csv.every(r => r.length === csv[0].length))
   assert.deepEqual(csv[768 - 441 + 1].slice(0, 13), [
     '768',
