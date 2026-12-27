@@ -41,6 +41,19 @@ import {
 } from './suite.ts'
 import type { Progress } from './window.ts'
 
+/** One group, one previous geometry. Only the rule may vary. Do not retain
+ * clouds and scan buffers when switching between measurement types. */
+interface Pass {
+  last?:
+    | { kind: 'series'; key: string; series: import('./series.ts').Series }
+    | {
+        kind: 'processing'
+        key: string
+        cloud: import('./model.ts').Cloud
+        result: import('./processing.ts').Processed
+      }
+}
+
 function trend(g: Grade) {
   const n = Math.min(120, g.count)
   const out: Summary['trend'] = []
@@ -72,17 +85,26 @@ async function cloudSummary(
   settings: Options,
   step: Progress,
   details: boolean,
+  pass: Pass,
 ): Promise<Summary> {
   const a = p.action
   check(a.kind === 'processing', '缺少点云参数')
   const ds = e.active,
     area = a.area ?? { top: 0, bottom: lineCount(ds), left: 0, right: ds.cols }
-  const c = await makeCloud(e, area, settings, (d, t) => step((30 * d) / Math.max(1, t), 100))
-  const grid = c.origin ? { origin: c.origin, step: c.step, area } : undefined
-  const r = await processPoints(
-    { xyz: c.xyz, grid, axes: cloudAxes(ds, settings, p.scale), params: a.params },
-    d => step(30 + 0.7 * d, 100),
-  )
+  const { rule, ...params } = a.params
+  const key = JSON.stringify([p.settings, p.scale, area, params])
+  if (pass.last?.kind !== 'processing' || pass.last.key !== key) {
+    pass.last = undefined
+    const cloud = await makeCloud(e, area, settings, (d, t) => step((30 * d) / Math.max(1, t), 100))
+    const grid = cloud.origin ? { origin: cloud.origin, step: cloud.step, area } : undefined
+    const result = await processPoints(
+      { xyz: cloud.xyz, grid, axes: cloudAxes(ds, settings, p.scale), params },
+      d => step(30 + 0.7 * d, 100),
+    )
+    pass.last = { kind: 'processing', key, cloud, result }
+  }
+  const c = pass.last.cloud
+  const r = { ...pass.last.result, rule }
   const g = evaluateParts(r, c.step),
     part = r.parts[(g?.failed[0] ?? 1) - 1]
   const line = part && c.origin ? c.origin[2 * part.peak + 1] : undefined
@@ -111,15 +133,20 @@ async function cloudSummary(
     csv: details ? csvBlob([partsCSV(r, { source: c, ds, settings, area })]) : undefined,
   }
 }
-export async function evaluate(
+export function evaluate(e: Engine, candidate: Plan, bytes: number, progress: Progress = () => {}) {
+  return inspectItem(e, candidate, bytes, progress, {})
+}
+async function inspectItem(
   e: Engine,
   candidate: Plan,
   bytes: number,
-  progress: Progress = () => {},
+  progress: Progress,
+  pass: Pass,
   stage?: 'produce' | 'derived',
 ): Promise<Summary> {
   const ds = e.active
   const q = candidate.action
+  if (pass.last?.kind !== q.kind) pass.last = undefined
   if (q.kind === 'register' && q.spec.reference === groupLabel(ds) && e.points) {
     const spec = checkedRegister(ds, q.spec)
     const ref = await measured(e.points, groupLabel(ds))
@@ -164,7 +191,13 @@ export async function evaluate(
   }
   if (a.kind === 'series') {
     const job = { settings, spec: a.spec, scale }
-    const s = await sweep(e, job, (d, t) => progress(0.8 * d, t))
+    const key = JSON.stringify([p.settings, scale, a.spec])
+    if (pass.last?.kind !== 'series' || pass.last.key !== key) {
+      pass.last = undefined
+      const series = await sweep(e, job, (d, t) => progress(0.8 * d, t))
+      pass.last = { kind: 'series', key, series }
+    }
+    const s = pass.last.series
     const g = grade(s, a.rule)
     const k = g.events[0] ?? g.gaps[0] ?? g.shorts[0]
     const hit = k === undefined ? undefined : interval(s, g, k)
@@ -420,7 +453,7 @@ export async function evaluate(
       csv: details ? csvBlob([inspectionCSV(ds, r)]) : undefined,
     }
   }
-  return cloudSummary(e, p, settings, progress, details)
+  return cloudSummary(e, p, settings, progress, details, pass)
 }
 const errorRow = (e: unknown): Summary => ({ status: 'error', note: message(e).slice(0, 300) })
 function generatedFile(plan: Plan, row: Summary) {
@@ -439,7 +472,7 @@ function generatedFile(plan: Plan, row: Summary) {
 }
 export async function regenerate(engine: Engine, job: { args: Choice; plan: Plan }, progress: Progress) {
   check(product(job.plan), '此检测项不生成新数据')
-  const row = await evaluate(await engine.select(job.args), job.plan, 0, progress, 'produce')
+  const row = await inspectItem(await engine.select(job.args), job.plan, 0, progress, {}, 'produce')
   return generatedFile(job.plan, row)
 }
 /** Reopen the same artifact that goes in the report, even when attachments
@@ -472,6 +505,7 @@ export async function runGroup(
   const items: Summary[] = []
   let left = job.bytes
   let blocked: Summary | undefined
+  const pass: Pass = {}
   for (const [i, t] of tasks.entries()) {
     const update = (n: number, total: number) =>
       progress(i + Math.min(1, n / Math.max(1, total)), tasks.length)
@@ -481,14 +515,16 @@ export async function runGroup(
     try {
       row =
         blocked ??
-        (await evaluate(
+        (await inspectItem(
           reader,
           t.plan,
           left,
           update,
+          pass,
           produce ? 'produce' : t.from ? 'derived' : undefined,
         ))
     } catch (err) {
+      pass.last = undefined
       row = errorRow(err)
     }
     if (produce) {

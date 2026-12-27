@@ -34,15 +34,20 @@ declare const __ALIGNMENT__: Calibration
 declare const __LR_RANGES__: Signatures
 let engine = new Engine(__LR_SIGNATURES__, __ALIGNMENT__, __LR_RANGES__)
 const prepared = new Map<number, Engine>()
-let canceled = new Set<number>()
+// Track live jobs, not cancellation messages. A late cancel for an already
+// completed request must never evict the cancellation of a different one.
+const live = new Set<number>()
 async function handle(req: RequestMessage) {
   const { id } = req
   function send(value: unknown, transfer: Transferable[] = []) {
-    if (canceled.has(id)) return
+    if (!live.has(id)) {
+      if (value instanceof ImageBitmap) value.close()
+      return
+    }
     self.postMessage({ id, value }, { transfer })
   }
   function progress(done: number, total: number) {
-    if (canceled.has(id)) throw new Error('已取消')
+    if (!live.has(id)) throw new Error('已取消')
     self.postMessage({ id, progress: [done, total] })
   }
   switch (req.kind) {
@@ -163,7 +168,7 @@ async function handle(req: RequestMessage) {
           '工程与当前数据内容不一致',
         )
       }
-      if (canceled.has(id)) return
+      if (!live.has(id)) return
       // Keep the previous source until the UI acknowledges this exact, uncanceled selection.
       prepared.set(id, next)
       return send(next.active)
@@ -203,7 +208,7 @@ async function handle(req: RequestMessage) {
       const cloud = mesh
         ? await makeMesh(engine, area, settings, mesh, progress)
         : await makeCloud(engine, area, settings, (n, t) => {
-            if (t > 1 || canceled.has(id)) progress(n, t)
+            if (t > 1 || !live.has(id)) progress(n, t)
           })
       const transfer: Transferable[] = [cloud.xyz.buffer]
       if (cloud.mesh) {
@@ -224,7 +229,8 @@ async function handle(req: RequestMessage) {
 let pending = Promise.resolve()
 self.onmessage = ({ data }: { data: RequestMessage | { cancel: number } | { accept: number } }) => {
   if ('cancel' in data) {
-    if (!prepared.delete(data.cancel)) canceled.add(data.cancel)
+    prepared.delete(data.cancel)
+    live.delete(data.cancel)
     return
   }
   if ('accept' in data) {
@@ -237,14 +243,14 @@ self.onmessage = ({ data }: { data: RequestMessage | { cancel: number } | { acce
     })
     return
   }
+  live.add(data.id)
   const run = async () => {
     try {
-      if (!canceled.has(data.id)) await handle(data)
+      if (live.has(data.id)) await handle(data)
     } catch (error) {
-      self.postMessage({ id: data.id, error: message(error) })
+      if (live.has(data.id)) self.postMessage({ id: data.id, error: message(error) })
     } finally {
-      canceled.delete(data.id)
-      if (canceled.size > 100) canceled = new Set()
+      live.delete(data.id)
     }
   }
   // An inspection retains its own Engine reference and yields regularly. Do not queue
@@ -258,6 +264,7 @@ self.onmessage = ({ data }: { data: RequestMessage | { cancel: number } | { acce
       'refine',
       'surface',
       'batch',
+      'regenerate',
       'align',
       'flat',
       'masks',
