@@ -147,11 +147,17 @@ checkImports(cli.metafile)
 const program =
   cli.outputFiles[0].text + '\n/*\n' + licenses.join('\n').replaceAll('*/', '* /') + '\n*/\n'
 await writeFile(tool, program)
-const sums = [
+const artifacts = [
   [dest, html],
   [enDest, translated],
   [tool, program],
-].map(([path, body]) => {
+]
+if (process.argv.includes('--examples')) {
+  globalThis.__WORKBENCH_VERSION__ = version
+  const { writeExamples } = await import('./examples.mjs')
+  artifacts.push(...(await writeExamples(version)))
+}
+const sums = artifacts.map(([path, body]) => {
   const digest = createHash('sha256').update(body).digest('hex')
   console.log(path, (Buffer.byteLength(body) / 1e6).toFixed(2) + ' MB', digest)
   return digest + '  ' + path.slice(5) + '\n'

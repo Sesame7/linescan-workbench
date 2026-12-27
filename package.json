@@ -1,6 +1,6 @@
 {
   "name": "linescan-workbench",
-  "version": "0.66.0",
+  "version": "0.67.0",
   "private": true,
   "type": "module",
   "description": "Offline viewer for line scans, height maps, profiles and point clouds",
@@ -9,6 +9,7 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
+    "bundle": "node scripts/build.mjs --examples",
     "inspect": "node scripts/inspect.mjs",
     "sample:plans": "node scripts/strip.mjs",
     "check": "tsc -p tsconfig.json",
@@ -17,6 +18,7 @@
     "test:sample": "node test/sample.mjs",
     "test:sample:browser": "node test/browser.mjs --sample",
     "test:cli": "node test/cli.mjs",
+    "test:examples": "node test/examples.mjs",
     "verify": "npm run check && npm test && npm run build && npm run test:cli && npm run test:browser",
     "format": "prettier --write app scripts test package.json tsconfig.json",
     "format:check": "prettier --check app scripts test package.json tsconfig.json"

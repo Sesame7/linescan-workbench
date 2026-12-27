@@ -29,7 +29,11 @@ npm run test:browser -- --only=processing,register
 npm run test:browser -- --only=rawlines,lifetime
 npm run format:check
 npm run verify
+npm run bundle
+npm run test:examples
 ```
+
+`npm run bundle` 生成两份离线页面、命令行、独立接缝工程、[模拟样件包](examples.md)与 `SHA256SUMS.txt`。普通 `npm run build` 只生成前三个程序并更新其校验表。发布时使用完整构建的校验表列出的文件。`test:examples` 将实际压缩包解到 `work/` 新目录中，用构建出来的命令行复算，逐组比对超限、复核、正常、跳过与未设限五种结果。样件来自明确列出的生成器和示例方案，无需下载真实采集。
 
 - `--only=` 只运行列出的场景，使用最近一次构建。全部名称见 `test/browser.mjs` 的 `cases`。结果和截图保存在 `work/browser/`。建议修复后同时做单独启动和完整运行，避免测试依赖前一个场景的状态。
 - `npm run verify` 包括类型检查、单元测试、构建、独立命令行和离线浏览器测试。默认走软件渲染。设置环境变量 `LINESCAN_WEBGL=1` 后重跑浏览器场景，检查 WebGL 路径。
