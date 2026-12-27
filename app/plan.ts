@@ -13,6 +13,7 @@ import { checkedSurface, surfaceUnit, type SurfaceSpec } from './surface.ts'
 import { checkedPartRule } from './part-rule.ts'
 import { checkAlignment, type AlignmentSpec } from './alignment.ts'
 import { checkTiming, embeddedTiming, type TimingSpec } from './timing.ts'
+import { scanScale } from './motion.ts'
 import { checkPattern, type PatternSpec } from './pattern.ts'
 import { checkedFeature, type FeatureSpec } from './feature.ts'
 import { checkedRegister, type RegisterSpec } from './point-pair.ts'
@@ -184,6 +185,7 @@ function readAction(
       '此方案需要同单位的内置时序',
     )
     checked = { kind: 'timing', spec: checkTiming(action.spec, ds) }
+    if (checked.spec.sampling?.kind === 'ply') scanScale(ds, scale)
     unit = '行'
   } else if (action.kind === 'inspection') {
     check(ds.kind !== 'points' && ds.kind !== 'profile' && object(action.criteria), issue)

@@ -15,6 +15,7 @@ import {
 import { channelAt, validAt, rejectionAt } from './raster.ts'
 import type { Engine } from './data.ts'
 import { relief } from './pixels.ts'
+import { filterTrace } from './scan-vertices.ts'
 
 const budget = 1_100_000
 export const meshCapacity = 2_000_000
@@ -60,6 +61,7 @@ function listCloud(p: Points, options: Options, mesh: boolean): Cloud {
     xyz,
     rgb,
     sourceIds,
+    trace: p.trace && filterTrace(p.trace, sourceIds),
     pointOffset: p.pointOffset,
     step: Math.ceil(filtered / sampled),
     total: filtered,

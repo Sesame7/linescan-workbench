@@ -289,7 +289,8 @@ export class Workspace {
       const spans = all('span', el)
       const factor = laser ? (scale.z ?? 1) : 1
       spans[0].textContent = fmt(st.low * factor)
-      spans[1].textContent = fmt(st.high * factor) + (laser ? (scale.z ? ' mm' : ' px') : '')
+      spans[1].textContent =
+        fmt(st.high * factor) + (laser ? (scale.z ? ' mm' : ' px') : this.ds.encoderScan ? ' mm' : '')
       q('b', el).style.background =
         'linear-gradient(to right,' +
         palettes[this.settings.palette].map(c => 'rgb(' + c.join(',') + ')').join(',') +

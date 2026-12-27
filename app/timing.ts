@@ -4,6 +4,7 @@ import { median, pace, type Progress, type Pace } from './window.ts'
 import { row, csvBlob } from './csv.ts'
 import { travel, checkedSampling, resample, type Travel, type Sampling } from './motion.ts'
 import { extract, type ExtractJob } from './extract.ts'
+import { encoderCloud, type ScanResult } from './encoder-cloud.ts'
 
 export interface TimingSpec {
   sampling?: Sampling
@@ -40,7 +41,7 @@ export function checkTiming(q: TimingSpec, ds?: Dataset): TimingSpec {
     '时序条件无效',
   )
   check(q.native === undefined || q.native === true || q.native === 'us', '时序来源无效')
-  if (q.sampling !== undefined) check(scale, '等距取样需要脉冲当量')
+  if (q.sampling !== undefined) check(scale, '行程换算需要脉冲当量')
   return {
     interval,
     pulses,
@@ -77,6 +78,7 @@ interface Issue {
   period: number | null
 }
 export interface Timing {
+  measured?: ScanResult
   sampled?: { rows: number; repeated: number; missed: number; maxError: number; npz?: Blob }
   spec: TimingSpec
   records: number
@@ -304,7 +306,7 @@ export async function inspectTiming(
   const spec = checkTiming(job.spec, ds),
     { interval, pulses, scale, tolerance, require } = spec
   const write = !!(spec.sampling && job.bytes)
-  const tick = pace(write ? (v, t) => progress?.(v * 0.2, t) : progress)
+  const tick = pace(write || spec.sampling?.kind === 'ply' ? (v, t) => progress?.(v * 0.2, t) : progress)
   const ticks = spec.native === true
   const data = await timingRecords(engine, job, tick)
   const { index, time, encoder, length: N, skipped } = data
@@ -457,22 +459,35 @@ export async function inspectTiming(
   issues.sort((a, b) => a.start - b.start)
   await tick(1, true)
   let sampled: Timing['sampled']
+  let measured: Timing['measured']
   if (spec.sampling && path && typeof path !== 'string') {
     const box = spec.sampling.box ?? { left: 0, right: ds.cols, top: 0, bottom: n }
-    const m = resample(data, spec, path, n, box)
     const source = job.source ?? { settings: ds.defaults, scale: {} }
-    sampled = {
-      rows: m.line.length,
-      repeated: m.repeated,
-      missed: m.missed,
-      maxError: m.maxError,
-      npz: write
-        ? await extract(engine, { ...source, box }, (v, t) => progress?.(t * 0.2 + v * 0.8, t), m)
-        : undefined,
+    const advance: Progress = (v, t) => progress?.(t * 0.2 + v * 0.8, t)
+    if (spec.sampling.kind === 'ply') {
+      measured = await encoderCloud(
+        engine,
+        { ...source, box },
+        path,
+        spec.scale!,
+        data.encoder!,
+        write,
+        advance,
+      )
+    } else {
+      const m = resample(data, spec, path, n, box)
+      sampled = {
+        rows: m.line.length,
+        repeated: m.repeated,
+        missed: m.missed,
+        maxError: m.maxError,
+        npz: write ? await extract(engine, { ...source, box }, advance, m) : undefined,
+      }
     }
   }
   return {
     ...(sampled && { sampled }),
+    ...(measured && { measured }),
     spec: { ...spec, require: time && encoder ? 'both' : time ? 'time' : 'encoder' },
     records: N,
     skipped,

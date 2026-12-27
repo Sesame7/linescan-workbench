@@ -26,7 +26,14 @@ export function calibrate(
     scale = ws.ruler.scaleValues
   const fixed = intrinsicScale(ws.ds)
   keys = keys.filter(k => !fixed[k])
-  if (!keys.length) return toast(fixed.z ? '两平面高度已按毫米标定' : '等距图的行距已由编码器确定')
+  if (!keys.length)
+    return toast(
+      fixed.xyz
+        ? '实测点云坐标已是毫米'
+        : fixed.z
+          ? '两平面高度已按毫米标定'
+          : '等距图的行距已由编码器确定',
+    )
   const form = (id: string, title: string, initial?: number) =>
     `<label class="form-row">${title}<input type="number" min="0" step="any" id="${id}" value="${initial ?? ''}"></label>`
   const fields = keys

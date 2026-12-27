@@ -80,6 +80,12 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
   })
   plan.version = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version
   await writeFile(new URL('../docs/plans/variable-feed.lsw.json', import.meta.url), toJSON(plan))
+  const scan = makePlan(ds, ds.defaults, scale, {
+    kind: 'timing',
+    spec: { ...samplingCondition(), sampling: { kind: 'ply' } },
+  })
+  scan.version = plan.version
+  await writeFile(new URL('../docs/plans/encoder-cloud.lsw.json', import.meta.url), toJSON(scan))
   console.log(
     path,
     data.length,

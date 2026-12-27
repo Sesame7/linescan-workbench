@@ -20,6 +20,7 @@ import { onDrawer } from './shell.ts'
 import { displayOptions } from './sidebar.ts'
 
 import { plyBlob } from './ply-output.ts'
+import { scanRecord } from './scan-vertices.ts'
 export { plyBlob }
 export class Scene {
   private ws: Workspace
@@ -478,6 +479,10 @@ export class Scene {
         col = origin?.[k * 2]
       const ds = this.ws.ds
       const src = line != null ? recordAt(ds, line, this.ws.settings.offset) : undefined
+      const trace = this.cloud.trace
+      const i = this.preview?.ids[k] ?? k
+      const originalLine = trace?.pixels[2 * i + 1]
+      const loc = trace && originalLine !== undefined ? scanRecord(trace.basis, originalLine) : undefined
       if (line != null && col != null) {
         this.ws.measure?.track({ line, col })
         this.pointMarker({ line, col })
@@ -498,6 +503,10 @@ export class Scene {
             ? pair('原值', fmt(edits.raw[k], 4))
             : undefined,
         label === -1 ? '<em>剔除点</em>' : label ? pair('区域', label) : undefined,
+        trace && loc ? pair('源行', originalLine!) : undefined,
+        trace && loc ? pair('列', trace.pixels[2 * i]) : undefined,
+        trace && loc ? pair('高度帧', loc.frame + ' · ' + loc.row) : undefined,
+        trace && loc ? pair('脉冲', trace.pulses[i]) : undefined,
         src && ds.frames > 1 ? pair(ds.paired ? 'R 帧' : '帧', src.frame) : undefined,
         src ? pair('行', src.row) : undefined,
         col != null ? pair('列', col) : undefined,

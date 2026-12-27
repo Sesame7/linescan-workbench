@@ -319,7 +319,11 @@ export async function evaluate(
     const sample = r.sampled
     const reason = a.spec.sampling && typeof r.travel === 'string' ? r.travel : ''
     return {
-      status: defect ? 'over' : r.idle || reason || sample?.missed ? 'review' : 'ok',
+      status: defect
+        ? 'over'
+        : r.idle || reason || sample?.missed || r.measured?.empty
+          ? 'review'
+          : 'ok',
       metric: '时序异常记录',
       unit: '行',
       mean: r.bad + r.missing,
@@ -332,10 +336,12 @@ export async function evaluate(
         r.pitch !== null && Number(r.pitch.toPrecision(6)) + ' mm/行',
         reason,
         sample && '等距 ' + sample.rows + ' 行 · 重复 ' + sample.repeated + ' · 留空 ' + sample.missed,
+        r.measured && '实测 ' + r.measured.points + ' 点 · ' + r.measured.empty + ' 空行',
       ]),
       ...position(ds, r.issues[0]?.start, 0),
       csv: r.csv,
       npz: sample?.npz,
+      ply: r.measured?.ply,
     }
   }
   if (a.kind === 'alignment') {
@@ -414,11 +420,13 @@ export async function runGroup(
         delete row.csv
         row.detailSkipped = true
       } else left -= row.csv.size
-      if (row.npz) {
-        if (!row.csv || row.npz.size > left) {
-          delete row.npz
+      for (const key of ['npz', 'ply'] as const) {
+        const data = row[key]
+        if (!data) continue
+        if (!row.csv || data.size > left) {
+          delete row[key]
           row.detailSkipped = true
-        } else left -= row.npz.size
+        } else left -= data.size
       }
     }
     items.push(row)

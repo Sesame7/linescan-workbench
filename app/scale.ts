@@ -48,6 +48,7 @@ function filters({ reverse, scan, offset, pitch, step, floor, ceiling, missing }
   return { reverse, scan, offset, pitch, step, floor, ceiling, missing }
 }
 export function intrinsicScale(ds?: Dataset): Scale {
+  if (ds?.encoderScan) return { xyz: 1 }
   if (ds?.cut?.motion) return { pitch: ds.cut.motion.pitch }
   if (ds?.cut?.laser?.axis) return { z: 1 }
   return {}
@@ -68,7 +69,11 @@ export function checkedScale(value: Scale, ds?: Dataset) {
     if (fixed[k] !== undefined) {
       check(
         scale[k] === undefined || scale[k] === fixed[k],
-        k === 'z' ? '两平面高度已是毫米，不能重复缩放' : '等距图的行距已由编码器确定',
+        k === 'xyz'
+          ? '实测点云坐标已是毫米'
+          : k === 'z'
+            ? '两平面高度已是毫米，不能重复缩放'
+            : '等距图的行距已由编码器确定',
       )
       scale[k] = fixed[k]
     }

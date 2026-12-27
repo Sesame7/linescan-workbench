@@ -11,7 +11,7 @@ export interface StandardBook {
 }
 export const newBook = (): StandardBook => ({ name: '', rows: [], tolerance: null })
 export function possibleAxes(ds: Dataset): Axis[] {
-  if (ds.kind === 'points') return ['xyz']
+  if (ds.kind === 'points') return ds.encoderScan ? [] : ['xyz']
   const keys: Axis[] = ['column']
   if (ds.kind !== 'profile' && !ds.cut?.motion) keys.push('pitch')
   if (ds.axis || ds.paired) keys.push('x')

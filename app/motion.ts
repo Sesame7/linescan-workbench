@@ -1,6 +1,7 @@
 import { check, type Bounds, type Dataset } from './model.ts'
 import { checkedBox } from './window.ts'
 import type { Records, TimingSpec } from './timing.ts'
+import { checkedScale, type Scale } from './scale.ts'
 
 export interface Travel {
   min: number
@@ -8,10 +9,18 @@ export interface Travel {
   span: number
   sign: 1 | -1
 }
-export interface Sampling {
+interface Uniform {
+  kind?: undefined
   box?: Bounds
   pitch: number
   tolerance: number
+}
+export type Sampling = Uniform | { kind: 'ply'; box?: Bounds }
+export function scanScale(ds: Dataset, scale: Scale) {
+  const s = checkedScale(scale, ds)
+  const x = ds.paired || ds.axis ? s.x : s.column
+  check(x && s.z, '实测点云需要横向与高度标定')
+  return { x, z: s.z }
 }
 function checkStep(pitch: number, tolerance: number) {
   check(Number.isFinite(pitch) && pitch >= 1e-9 && pitch < 1e9, '等距行距应为正数')
@@ -20,12 +29,18 @@ function checkStep(pitch: number, tolerance: number) {
     '取样偏差应在 0 至两倍行距之间',
   )
 }
-export function checkedSampling(ds: Dataset | undefined, q: Sampling) {
+export function checkedSampling(ds: Dataset | undefined, q: Sampling): Sampling {
   check(ds && !ds.cut && q, '请在原始扫描上按编码器取样')
-  const { pitch, tolerance } = q
-  checkStep(pitch, tolerance)
   const box = q.box === undefined ? undefined : checkedBox(ds, q.box)
   if (box) check(box.bottom - box.top >= 2, '取样范围至少需要两行')
+  if (q.kind === 'ply') {
+    check(ds.defaults.height, '实测点云需要高度通道')
+    check(!('pitch' in q || 'tolerance' in q), '实测点云不能使用等距取样参数')
+    return { kind: 'ply', ...(box && { box }) }
+  }
+  check(q.kind === undefined, '未知行程输出')
+  const { pitch, tolerance } = q
+  checkStep(pitch, tolerance)
   return { pitch, tolerance, ...(box && { box }) }
 }
 export interface MotionParameters {
@@ -93,8 +108,8 @@ export function motionSettings(value: MotionParameters) {
   )
   return { pitch, tolerance, unit, sign, origin, lines }
 }
-export function displacement(m: MotionParameters, pulse: number) {
-  return m.sign * (pulse - m.origin) * m.unit
+export function displacement(m: Pick<MotionParameters, 'sign' | 'unit' | 'origin'>, pulse: number) {
+  return pulse === m.origin ? 0 : m.sign * (pulse - m.origin) * m.unit
 }
 const rounding = (size: number) => size * Number.EPSILON * 8
 export function samplingError(m: MotionParameters, pulse: number, outputLine: number) {
@@ -159,6 +174,7 @@ export function cropMotion(m: Motion, b: Bounds, top: number) {
  * leave unsupported output locations empty. Never interpolate across a gap. */
 export function resample(r: Records, spec: TimingSpec, track: Travel, lines: number, box: Bounds) {
   const q = spec.sampling!
+  check(!q.kind, '等距取样参数无效')
   const { pitch, tolerance } = q
   const { top, bottom } = box
   const p = r.encoder!

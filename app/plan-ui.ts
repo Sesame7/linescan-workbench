@@ -183,17 +183,19 @@ function summary(ws: Workspace, p: Plan) {
     )
     if (scale) pairs.push(['脉冲当量', scale + ' mm'])
     if (a.spec.sampling) {
-      const { pitch, tolerance, box } = a.spec.sampling
-      pairs.push(
-        ['等距取样', pitch + ' mm/行'],
-        ['取样偏差', '≤ ' + tolerance + ' mm'],
-        [
-          '范围',
-          box
-            ? '行 ' + box.top + ' – ' + (box.bottom - 1) + ' · 列 ' + box.left + ' – ' + (box.right - 1)
-            : '全部',
-        ],
-      )
+      const { box } = a.spec.sampling
+      if (a.spec.sampling.kind === 'ply') pairs.push(['实测点云', 'XYZ · mm'])
+      else
+        pairs.push(
+          ['等距取样', a.spec.sampling.pitch + ' mm/行'],
+          ['取样偏差', '≤ ' + a.spec.sampling.tolerance + ' mm'],
+        )
+      pairs.push([
+        '范围',
+        box
+          ? '行 ' + box.top + ' – ' + (box.bottom - 1) + ' · 列 ' + box.left + ' – ' + (box.right - 1)
+          : '全部',
+      ])
     }
   } else if (a.kind === 'alignment') {
     const { box, windows, center, radius, tolerance } = a.spec

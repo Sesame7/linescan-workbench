@@ -45,6 +45,7 @@ export interface Raster {
   note?: string
 }
 export interface Points {
+  trace?: import('./scan-vertices.ts').ScanTrace
   pointOffset?: number
   mesh?: Triangles
   kind: 'points'
@@ -126,6 +127,7 @@ export interface Options extends Limits {
   height?: Stretch
 }
 export interface Dataset extends Group {
+  encoderScan?: boolean
   imageWhite?: number
   linearGray?: boolean
   pointOffset?: number
@@ -227,6 +229,7 @@ export interface Triangles {
   recipe?: import('./mesh.ts').MeshOptions & { usedJump: number; gap: number; maxX: number | null }
 }
 export interface Cloud {
+  trace?: import('./scan-vertices.ts').ScanTrace
   /** First point of this range within a paged LAS or LAZ file (zero based). */
   pointOffset?: number
   mesh?: Triangles

@@ -1,5 +1,14 @@
 import { MAX_POINTS, check, clamp, type Points, type Triangles } from './model.ts'
+import { displacement } from './motion.ts'
 import { Faces } from './faces.ts'
+import {
+  scanTag,
+  scanBasis,
+  scanRecord,
+  vertexLimit,
+  type ScanBasis,
+  type ScanTrace,
+} from './scan-vertices.ts'
 
 export class PointWriter {
   private values: Float64Array
@@ -152,6 +161,7 @@ function vertices(
   n: number,
   note?: string,
   lists?: { total: number; size: string; index: string },
+  basis?: ScanBasis,
 ): Points {
   check(fields.length > 0 && fields.length < 1024, '点属性表异常')
   const last = fields.at(-1)!,
@@ -189,6 +199,56 @@ function vertices(
   let i = 0
   const at = (f: Field) => (planar ? f.byte * n + f.size * f.count * i : i * stride + f.byte)
   const get = (f: Field) => (text ? Number(row[f.col]) : read(view, at(f), f.type, little))
+  let trace: ScanTrace | undefined
+  let storeSource: (() => void) | undefined
+  if (basis) {
+    const issue = '编码器点云的源行或行程不一致'
+    const column = field('column'),
+      scan = field('scan_line'),
+      frame = field('height_frame'),
+      within = field('height_row'),
+      count = field('source_encoder')
+    check(n <= vertexLimit && !lists && !code && column && scan && frame && within && count, issue)
+    const pixels = new Uint32Array(2 * n),
+      pulses = new Float64Array(n)
+    trace = { basis, pixels, pulses }
+    storeSource = () => {
+      const col = get(column),
+        line = get(scan),
+        pulse = get(count)
+      const rec = scanRecord(basis, line)
+      const at = displacement(basis, pulse)
+      check(
+        Number.isSafeInteger(col) &&
+          col >= 0 &&
+          col < 1e6 &&
+          Number.isSafeInteger(line) &&
+          line >= 0 &&
+          line < 1e6 &&
+          Number.isSafeInteger(pulse) &&
+          Number.isSafeInteger(pulse - basis.origin) &&
+          at >= 0 &&
+          at < 1e12 &&
+          get(y) === at &&
+          rec.frame >= 0 &&
+          get(frame) === rec.frame &&
+          get(within) === rec.row,
+        issue,
+      )
+      if (i > 0) {
+        const previous = pixels[2 * i - 1]
+        check(
+          line === previous
+            ? pulse === pulses[i - 1] && col > pixels[2 * i - 2]
+            : line > previous && (pulse - pulses[i - 1]) * basis.sign > 0,
+          issue,
+        )
+      }
+      pixels[2 * i] = col
+      pixels[2 * i + 1] = line
+      pulses[i] = pulse
+    }
+  }
   for (; i < n; i++) {
     if (text) {
       let str = ''
@@ -236,9 +296,15 @@ function vertices(
       if (state === 1) edits.smoothed++
       if (state === 2) edits.filled++
     }
+    storeSource?.()
     writer.add(get(x), get(y), get(z), r, g, b)
   }
   const points = writer.finish(note)
+  if (trace) {
+    check(!points.rejected, '编码器点云含有无效坐标')
+    points.trace = trace
+    points.format = 'PLY · 编码器 mm'
+  }
   if (!lists) return points
   const faces = new Faces(lists.total)
   let ptr = stride * n
@@ -294,6 +360,8 @@ export function ply(data: ArrayBuffer) {
   const { lines, start } = head(data, /^end_header[ \t]*\r?\n/im)
   const { fields, add } = layout()
   const format = lines.find(x => x[0] === 'format')?.[1]
+  const tags = lines.filter(line => line[0] === 'comment' && line[1] === scanTag)
+  check(tags.length <= 1, '编码器点云的坐标定义重复')
   check(lines[0][0] === 'ply' && format, 'PLY 文件头无效')
   let isVertex = false,
     count = 0,
@@ -335,6 +403,7 @@ export function ply(data: ArrayBuffer) {
     count,
     faces && !lists ? '仅显示顶点，未加载网格面' : undefined,
     lists,
+    tags.length ? scanBasis(tags[0].slice(2)) : undefined,
   )
 }
 export function pcd(data: ArrayBuffer) {

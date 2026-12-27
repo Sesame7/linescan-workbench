@@ -162,6 +162,7 @@ export interface Summary {
   trend?: Array<[number, number] | null>
   csv?: Blob
   npz?: Blob
+  ply?: Blob
   detailSkipped?: boolean
 }
 export interface BatchGroup extends Target {
@@ -217,7 +218,8 @@ export async function execute(
     onProgress(i, 0, 1)
     const g = await run({ target, suite, bytes: budget }, (n, t) => onProgress(i, n, t))
     result.groups.push(g)
-    for (const item of g.items) budget -= (item.csv?.size ?? 0) + (item.npz?.size ?? 0)
+    for (const item of g.items)
+      budget -= (item.csv?.size ?? 0) + (item.npz?.size ?? 0) + (item.ply?.size ?? 0)
     onProgress(i, 1, 1)
   }
   return result

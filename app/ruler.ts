@@ -631,7 +631,7 @@ export class Ruler {
     btn('rulerReset').disabled = btn('rulerUndo').disabled = !n
     btn('rulerSave').disabled = !this.result
     const keys = this.scaleKeys()
-    $('rulerScale').hidden = !keys.length
+    $('rulerScale').hidden = !keys.length || !!this.ws.ds.encoderScan
     $('rulerScale').textContent = keys.length && keys.every(k => this.cal[k]) ? '标定 · mm' : '标定'
     $('rulerProgress').hidden = !!this.result
     $('rulerProgress').classList.toggle('invalid', !!this.hint && !this.task)
@@ -720,6 +720,7 @@ export class Ruler {
       settings,
       this.cal,
       processed,
+      this.cloud ? scene?.source?.trace : undefined,
     )
     download(
       new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }),

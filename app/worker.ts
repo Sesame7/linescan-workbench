@@ -209,6 +209,7 @@ async function handle(req: RequestMessage) {
         if (cloud.mesh.edits) transfer.push(cloud.mesh.edits.raw.buffer, cloud.mesh.edits.codes.buffer)
       }
       if (cloud.origin) transfer.push(cloud.origin.buffer)
+      if (cloud.trace) transfer.push(cloud.trace.pixels.buffer, cloud.trace.pulses.buffer)
       if (cloud.sourceIds) transfer.push(cloud.sourceIds.buffer)
       if (cloud.rgb) transfer.push(cloud.rgb.buffer)
       if (cloud.light) transfer.push(cloud.light.buffer)

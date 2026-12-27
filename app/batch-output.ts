@@ -57,9 +57,11 @@ export function description(p: Plan) {
           : '',
       a.spec.pulses ? a.spec.pulses + ' 脉冲/行' : '',
       '允许 ±' + a.spec.tolerance + '%',
-      a.spec.sampling
-        ? '等距 ' + a.spec.sampling.pitch + ' mm · 取样偏差 ≤ ' + a.spec.sampling.tolerance + ' mm'
-        : '',
+      a.spec.sampling?.kind === 'ply'
+        ? '实测点云 mm'
+        : a.spec.sampling
+          ? '等距 ' + a.spec.sampling.pitch + ' mm · 取样偏差 ≤ ' + a.spec.sampling.tolerance + ' mm'
+          : '',
     ]
       .filter(Boolean)
       .join(' · ')
@@ -122,7 +124,8 @@ export const asValue = (v?: number, unit?: string) =>
 export const location = (r: Summary) =>
   r.line === undefined ? '' : '行 ' + r.line + (r.col !== undefined ? ' · 列 ' + r.col : '')
 export const historyText = (run: Run) =>
-  JSON.stringify(run, (key, v) => (key === 'csv' || key === 'npz' ? undefined : v)) + '\n'
+  JSON.stringify(run, (key, v) => (key === 'csv' || key === 'npz' || key === 'ply' ? undefined : v)) +
+  '\n'
 const signature = (s: Suite) => {
   const q = structuredClone(s.tasks)
   for (const { plan: p } of q) {
@@ -211,7 +214,11 @@ export function summaryCSV(run: Run, old?: Comparison) {
   const learned = run.suite.tasks.some(t => t.plan.action.kind === 'surface' && t.plan.action.spec.model)
   const audited = run.groups.some(g => g.items.some(r => r.score || r.maskIssue))
   const profiles = run.suite.tasks.some(
-    ({ plan: { action: a } }) => a.kind === 'laser' || (a.kind === 'timing' && a.spec.sampling),
+    ({ plan: { action: a } }) =>
+      a.kind === 'laser' || (a.kind === 'timing' && a.spec.sampling && !a.spec.sampling.kind),
+  )
+  const scans = run.suite.tasks.some(
+    ({ plan: { action: a } }) => a.kind === 'timing' && a.spec.sampling?.kind === 'ply',
   )
   const lines = [
     row([
@@ -242,6 +249,7 @@ export function summaryCSV(run: Run, old?: Comparison) {
       'condition',
       'detail_csv',
       ...(profiles ? ['profile_npz'] : []),
+      ...(scans ? ['scan_ply'] : []),
       'workbench_version',
       ...(learned ? ['training_image'] : []),
       ...(audited ? ['mask_result', ...scoreColumns, 'mask_error'] : []),
@@ -282,6 +290,7 @@ export function summaryCSV(run: Run, old?: Comparison) {
           description(plan),
           r.csv ? detailName(i, j) : '',
           ...(profiles ? [r.npz ? detailName(i, j).replace('.csv', '.npz') : ''] : []),
+          ...(scans ? [r.ply ? detailName(i, j).replace('.csv', '.ply') : ''] : []),
           run.version,
           ...(learned ? [r.seenTraining] : []),
           ...(audited ? [imageResult(r.score), ...scoreCells(r.score), r.maskIssue] : []),
@@ -388,6 +397,7 @@ export async function archive(
     g.items.forEach((r, j) => {
       if (r.csv) files.push([detailName(i, j), r.csv])
       if (r.npz) files.push([detailName(i, j).replace('.csv', '.npz'), r.npz])
+      if (r.ply) files.push([detailName(i, j).replace('.csv', '.ply'), r.ply])
     }),
   )
   return pack(files, progress)

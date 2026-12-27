@@ -14,6 +14,10 @@ async function signature(source: Raster | Points) {
       ? [source.xyz, source.rgb, source.mesh?.faces, source.mesh?.edits?.codes, source.mesh?.edits?.raw]
       : [source.data, source.axis, source.mask, source.absent]
   const chunks: unknown[] = [source.kind, source.format]
+  if (source.kind === 'points' && source.trace) {
+    chunks.push(source.trace.basis)
+    values.push(source.trace.pixels, source.trace.pulses)
+  }
   if (source.kind === 'raster') chunks.push(source.width, source.height, source.channels, source.invalid)
   return digestValues(chunks, values)
 }

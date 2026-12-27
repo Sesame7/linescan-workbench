@@ -8,14 +8,30 @@ import {
   measuredZ,
   inputPoint,
 } from './model.ts'
+import { ScanPLY } from './scan-vertices.ts'
 
 export function plyBlob(
-  cloud: Pick<Cloud, 'xyz' | 'step' | 'origin' | 'mesh' | 'sourceIds' | 'pointOffset'>,
+  cloud: Pick<Cloud, 'xyz' | 'step' | 'origin' | 'mesh' | 'sourceIds' | 'pointOffset' | 'trace'>,
   colors?: Uint8Array,
   ws?: { ds: Dataset; settings: Options },
 ) {
   const { xyz, origin } = cloud,
     n = xyz.length / 3
+  if (cloud.trace) {
+    const { basis, pixels, pulses } = cloud.trace
+    const out = new ScanPLY(basis, !!colors)
+    for (let i = 0; i < n; i++)
+      out.add(
+        xyz[3 * i],
+        xyz[3 * i + 1],
+        xyz[3 * i + 2],
+        pixels[2 * i],
+        pixels[2 * i + 1],
+        pulses[i],
+        colors,
+      )
+    return out.finish()
+  }
   const source = origin && ws
   const paged = cloud.pointOffset != null
   const mesh = cloud.mesh,
@@ -112,7 +128,8 @@ export function plyBlob(
 }
 
 export function originals(p: Points) {
-  if (!p.mesh?.edits) return plyBlob({ xyz: p.xyz, step: 1, pointOffset: p.pointOffset }, p.rgb)
+  if (!p.mesh?.edits)
+    return plyBlob({ xyz: p.xyz, step: 1, pointOffset: p.pointOffset, trace: p.trace }, p.rgb)
   const n = p.xyz.length / 3 - p.mesh.edits.filled
   const xyz = new Float64Array(3 * n),
     rgb = p.rgb ? new Uint8Array(3 * n) : undefined
