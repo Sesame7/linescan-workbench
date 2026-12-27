@@ -1,7 +1,6 @@
 /** Optional integration test. Reads the actual LR files, without changing any recordings. */
 import assert from 'node:assert/strict'
 import { openAsBlob, existsSync, globSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { Engine } from '../app/data.ts'
 import { lineCount } from '../app/model.ts'
 import { alignChannels, defaultAlignment } from '../app/alignment.ts'
@@ -361,7 +360,8 @@ if (archiveDir) {
   assert.deepEqual(await tail(zipped), last)
   console.log('26 LR ZIPs match the loose file index and the OUT tail probe')
 }
-const external = resolve('data/external/profiles-csv.zip')
+// Mirror the picker's relative input path. Absolute filesystem paths are excluded by the inventory.
+const external = 'data/external/profiles-csv.zip'
 if (existsSync(external)) {
   // Mean width and row of the largest width, computed independently by
   // checking all 595 orientations through pairs in each 35 point profile.
