@@ -6,6 +6,7 @@ import { record } from './record.mjs'
 import { correctFiles } from './flat.mjs'
 import { train } from '../app/training.ts'
 import { Engine } from '../app/data.ts'
+import { inventory } from '../app/inventory.ts'
 import { check, groupLabel, message, version } from '../app/model.ts'
 import {
   firstLayout,
@@ -26,6 +27,7 @@ import { archive, historyText, reportHTML, summaryCSV, readHistory } from '../ap
 const usage = `LineScan Workbench ${version}
   node LineScan-CLI.mjs --train --out <new directory> <paired images and masks> [...]
   node LineScan-CLI.mjs --list <file or directory> [...]
+  node LineScan-CLI.mjs --inventory [--verify-files] --out <new directory> <input> [...]
   node LineScan-CLI.mjs --plan item.lsw.json --out <new directory> <input> [...]
   node LineScan-CLI.mjs --flat file.lsw-flat.json --out <new directory> <input> [...]
   node LineScan-CLI.mjs --sample strip --plan strip.lsw.json --out run-01
@@ -42,6 +44,7 @@ const usage = `LineScan Workbench ${version}
   --full          Include uncropped frames
   --history FILE  Compare with an earlier run.json
   --pictures      Include local image crops for flagged rows in the HTML report
+  --verify-files  Decode source frames, pages and sidecars in the inventory
   --compact       Skip per-check CSVs and the ZIP
   --strict        Exit 2 for excursions, 3 for review or ungraded results
   --help          Display this help
@@ -94,10 +97,18 @@ const options = Object.fromEntries([
     k,
     { type: 'string' },
   ]),
-  ...['list', 'train', 'help', 'frames', 'full', 'compact', 'strict', 'pictures'].map(k => [
-    k,
-    { type: 'boolean' },
-  ]),
+  ...[
+    'list',
+    'train',
+    'help',
+    'frames',
+    'full',
+    'compact',
+    'strict',
+    'pictures',
+    'inventory',
+    'verify-files',
+  ].map(k => [k, { type: 'boolean' }]),
   ['group', { type: 'string', multiple: true }],
 ])
 export async function cli({ signatures, alignment, ranges }, args = process.argv.slice(2)) {
@@ -128,6 +139,32 @@ export async function cli({ signatures, alignment, ranges }, args = process.argv
       return
     }
     check(q.lag === undefined, '--lag 仅适用于 --simulate')
+    if (q.inventory) {
+      check(
+        q.out &&
+          paths.length &&
+          Object.keys(q).every(k => ['inventory', 'verify-files', 'out', 'strict'].includes(k)),
+        '文件清单需要输入数据和新目录，仅支持 --verify-files 和 --strict',
+      )
+      const engine = new Engine(signatures, alignment, ranges)
+      const index = await engine.indexFiles(await sources(paths), true)
+      const { csv, counts: c } = await inventory(engine, { verify: !!q['verify-files'] })
+      const { dir, save } = await outputDirectory(q.out)
+      await save('inventory.csv', csv)
+      console.log(index.groups.length + ' 组 · ' + index.total + ' 个文件')
+      console.log(
+        Object.entries(c)
+          .map(([k, v]) => k + '=' + v)
+          .join(' '),
+        dir,
+      )
+      if (q.strict) {
+        if (c.failed) process.exitCode = 1
+        else if (!index.groups.length || c.check || c.missing) process.exitCode = 3
+      }
+      return
+    }
+    check(!q['verify-files'], '--verify-files 仅适用于 --inventory')
     if (q.inject !== undefined)
       check(
         q.out &&

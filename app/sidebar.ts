@@ -2,6 +2,7 @@ import { simulationLabel } from './line-stream.ts'
 import { options } from './box-fields.ts'
 import { displayFormat } from './locale.ts'
 import type { Workspace } from './workspace.ts'
+import { inventoryPanel, bindInventory } from './inventory-ui.ts'
 import { mixForm, bindMix, setControls } from './mix.ts'
 import { $, btn, esc, fmt, comma, bytes, all } from './ui.ts'
 import { showDrawer, shortcuts, closeDrawer } from './shell.ts'
@@ -152,7 +153,7 @@ export function dataInfo(ws: Workspace, force = false) {
    ${Number.isFinite(ws.latest?.sensor?.encoder) ? data('编码器', String(ws.latest?.sensor?.encoder)) : ''}
    ${ds.usedFiles && ds.usedFiles !== ds.files ? data('当前范围', ds.usedFiles + ' 个文件') : ''}
    ${opts.offset ? data('高度通道偏移', opts.offset + ' 行') : ''}
-   ${index.skipped ? data('已略过', index.skipped + ' 个非数据或不支持的文件') : ''}
+   ${index.skipped ? data('已略过', index.skipped + ' 个文件') : ''}
    </dl>
    ${ds.presets && ds.presets !== 'demo' ? '<p>已识别 2024-03-01 车侧样本，按本批次的经验值显示。</p>' : ''}
    ${ds.gauge ? '<p>合成点云，单位为 mm。基面倾斜 7°，包含 2 个矩形凸台、1 个圆柱、1 个凹槽和 240 个孤立点。</p>' : ds.reference ? '<p>模拟数据，预设每列、每行和每个高度单位均为 0.1 mm。</p><p>第 13 帧第 0 行可测 4 mm 台阶、3 mm 槽深和 8 mm 半高宽。第 18 帧第 52 行圆弧半径为 6 mm。</p>' : ds.coordinates ? '<p>点云使用逐点 XYZ，横截面投影到 XZ 平面。</p>' : ds.defaults.height && !ds.cut?.motion && !ds.cut?.laser?.axis && ds.kind !== 'profile' ? '<p>高度保留原始单位，扫描行距需依设备标定。</p>' : ''}
@@ -169,8 +170,10 @@ export function dataInfo(ws: Workspace, force = false) {
    </fieldset>
    ${source ? '<fieldset><h3>' + (ws.latest ? '上次取样' : '视图中心') + '</h3><dl class="long">' + source + '</dl></fieldset>' : ''}
    ${ds.frames > 1 && !ds.streamLines ? '<details><summary>帧与通道</summary><div id="frameList"></div></details>' : ''}
+   ${ds.presets === 'demo' ? '' : inventoryPanel}
    <details><summary>快捷键</summary>${shortcuts()}</details>`
   if (!showDrawer(btn('info'), '数据详情 · v' + version, html, force)) return
+  if (ds.presets !== 'demo') bindInventory(ws)
   if (missing.length) {
     const select = $<HTMLSelectElement>('missingFrame')
     const pages = Math.ceil(missing.length / 200)

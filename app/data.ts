@@ -30,6 +30,7 @@ import {
   IMAGE,
   type Channel,
   type Entry,
+  type Omission,
   type RecordFile,
   type Slot,
 } from './catalog.ts'
@@ -70,6 +71,10 @@ async function decode(file: RecordFile, mode: TextMode, raw?: Layout): Promise<D
   }
   check(bytes.byteLength <= textLimit, '单个文本超过 128 MiB，请分段打开')
   return textData(new TextDecoder().decode(bytes), suffix, mode)
+}
+export async function readRecord(file: RecordFile, mode: TextMode = 'auto', raw?: Layout) {
+  if (file.mapRole === 'rgb') mode = 'matrix'
+  return interpretMap(await decode(file, mode, raw), file.path, mode)
 }
 function rasterBytes(r: Raster) {
   const parts = [
@@ -125,6 +130,10 @@ export class Engine {
   }
   private gauge = false
   private entries: Entry[] = []
+  private omissions: Omission[] = []
+  get directory() {
+    return { entries: this.entries, omissions: this.omissions }
+  }
   private rasters = new LRU<Raster>(256 * 1024 * 1024)
   private demo?: Raster[]
   private signatures: Signatures
@@ -146,6 +155,7 @@ export class Engine {
   async select(options: Methods['open']['args']) {
     const next = new Engine(this.signatures, this.calibration, this.ranges)
     next.entries = this.entries
+    next.omissions = this.omissions
     next.demo = this.demo
     next.reference = this.reference
     next.strip = this.strip
@@ -182,15 +192,38 @@ export class Engine {
       const result = example()
       this.demo = result.rasters
       this.entries = [result.entry]
+      this.omissions = []
       if (english) result.entry.info.displayName = displayLabel(result.entry.info.name)
       return { groups: [result.entry.info], skipped: 0, total: 3, notes: [] }
     }
     this.demo = undefined
-    const { entries, index } = await catalog(items)
+    const index = await this.indexFiles(items)
     if (english && (reference || gauge || strip))
-      for (const { info } of entries) info.displayName = displayLabel(info.name)
-    this.entries = entries
+      for (const { info } of this.entries) info.displayName = displayLabel(info.name)
     return index
+  }
+  async indexFiles(items: Input[], allowEmpty = false) {
+    const { entries, index, omissions } = await catalog(items, allowEmpty)
+    this.entries = entries
+    this.omissions = omissions
+    return index
+  }
+  /** The final R/X pair in the curated OUT scan supplies the 795-row lag.
+   * Verify the tail itself before exempting its absent gray frame. */
+  async depthTail(e: Entry) {
+    const last = e.slots.at(-1)
+    if (
+      last?.number !== 133 ||
+      last.image ||
+      !last.height ||
+      !e.slots.some(s => s.number === 132 && s.image)
+    )
+      return
+    try {
+      if ((await this.detect([last])) === 'out') return last.number
+    } catch {
+      /* The ordinary payload check will report an unreadable tail. */
+    }
   }
   private async detect(slots: Slot[]): Promise<Dataset['presets']> {
     if (this.demo) return 'demo'
@@ -223,8 +256,7 @@ export class Engine {
     // Rendering and a long-running check may need the same frame at once.
     // Unsuccessful reads are retryable. A late result from another source
     // must never replace the currently active cached frame.
-    const mode = file.mapRole === 'rgb' ? 'matrix' : this.mode
-    const task = decode(file, mode, this.raw).then(value => interpretMap(value, file.path, mode))
+    const task = readRecord(file, this.mode, this.raw)
     this.loading.set(key, task)
     try {
       const value = await task
@@ -596,6 +628,10 @@ export class Engine {
       record: parsed.record,
       name: isLR && passAlias(common.name) ? presets.toUpperCase() : common.name,
     })
+  }
+  sourceChannel(frame: number, file: RecordFile) {
+    const slot = this.slots.get(frame)
+    return (['image', 'height', 'x'] as const).find(ch => slot?.[ch] === file)
   }
   async layer(frame: number, channel: Channel): Promise<Raster | undefined> {
     const file = this.slots.get(frame)?.[channel]

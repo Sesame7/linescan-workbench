@@ -18,7 +18,10 @@ export const ext = (path: string) => path.split('.').pop()!.toLowerCase()
 export const parent = (path: string) => path.split('/').slice(0, -1).join('/')
 export const order = new Intl.Collator('zh-Hans', { numeric: true, sensitivity: 'base' })
 export type Channel = 'image' | 'height' | 'x'
+export type FileRef = { path: string; size: number; archive?: string }
+export type Omission = FileRef & { reason: string; detail?: string }
 export interface RecordFile extends Source {
+  archive?: string
   pointPage?: Group['pointPage']
   key: number
   mapRole?: 'xyz' | 'rgb'
@@ -33,6 +36,7 @@ export interface Slot {
   x?: RecordFile
 }
 export interface Entry {
+  container?: FileRef
   motion?: () => Promise<import('./motion.ts').Motion>
   recording?: () => Promise<{ slot: Slot } & NonNullable<import('./model.ts').Dataset['recording']>>
   annotation?: RecordFile
@@ -48,21 +52,27 @@ export function describe(slot: Slot): Frame {
 }
 function clean(name: string) {
   const parts = name.replaceAll('\\', '/').split('/')
-  if (parts.some(p => !p || p.startsWith('.') || p === '__MACOSX' || /[\x00-\x1F]/.test(p))) return ''
+  if (
+    parts.some(
+      p => !p || p.startsWith('.') || p === '__MACOSX' || /^[a-z]:/i.test(p) || /[\x00-\x1F]/.test(p),
+    )
+  )
+    return ''
   return parts.join('/')
 }
-function recognized(src: Source) {
+function exclusion(src: Source) {
   const suffix = ext(src.path)
+  if (!src.path) return 'hidden_or_invalid_path'
+  if (!src.size) return 'empty_file'
+  if (src.size > MAX_FILE && !((RAW.test(suffix) || isTiff(src.path)) && src.slice)) return 'size_limit'
   if (
-    !src.size ||
-    !src.path ||
-    (src.size > MAX_FILE && !((RAW.test(suffix) || isTiff(src.path)) && src.slice)) ||
     /(^|\/)(?:radar[-_].*\.txt|SHA256SUMS\.txt|archives\.csv|files\.csv|inventory\.csv|skipped\.csv|readme\.txt)$/i.test(
       src.path,
     )
   )
-    return false
-  return IMAGE.test(suffix) || TEXT.test(suffix) || CLOUD.test(suffix) || RAW.test(suffix)
+    return 'metadata'
+  if (!IMAGE.test(suffix) && !TEXT.test(suffix) && !CLOUD.test(suffix) && !RAW.test(suffix))
+    return 'unsupported_type'
 }
 function folderTag(folder: string): Channel | undefined {
   const tag = leaf(folder)
@@ -315,23 +325,33 @@ function distinguishNames(groups: Group[]) {
     for (const [i, g] of list.entries()) if (names[i] !== g.name) g.caption = names[i]
   }
 }
-export async function catalog(items: Input[]): Promise<{ index: Index; entries: Entry[] }> {
+export async function catalog(
+  items: Input[],
+  allowEmpty = false,
+): Promise<{ index: Index; entries: Entry[]; omissions: Omission[] }> {
   check(items.length <= 30000, '一次最多选择 30,000 个文件')
   const files: RecordFile[] = []
   const containers: Entry[] = []
   const notes: string[] = []
-  let skipped = 0,
-    total = 0
-  function put(source: Source, file?: Blob) {
+  const omissions: Omission[] = []
+  function skip({ path, size, archive }: FileRef, reason: string, detail?: string) {
+    const p = path.replaceAll('\\', '/')
+    const safe = /(?:^|\/)(?:\.\.|[a-z]:)(?:\/|$)|^\//i.test(p) ? leaf(p) : p
+    omissions.push({ path: safe.replace(/[\x00-\x1F]/g, '_'), size, archive, reason, detail })
+  }
+  let total = 0
+  function put(source: Source & { archive?: string }, file?: Blob) {
     total++
     const path = clean(source.path)
-    if (streamSuffix.test(path) && source.size <= MAX_FILE) {
-      containers.push(recordingEntry(leaf(path), parent(path), source, file))
+    if (streamSuffix.test(path) && source.size && source.size <= MAX_FILE) {
+      const container = { path, size: source.size, archive: source.archive }
+      containers.push({ ...recordingEntry(leaf(path), parent(path), source, file), container })
       return
     }
-    if (!recognized({ ...source, path })) {
-      if (source.size > MAX_FILE && notes.length < 5) notes.push(leaf(path) + ' 超过 256 MiB')
-      skipped++
+    const reason = exclusion({ ...source, path })
+    if (reason) {
+      if (reason === 'size_limit' && notes.length < 5) notes.push(leaf(path) + ' 超过 256 MiB')
+      skip(source, reason)
       return
     }
     files.push({ ...source, path, key: files.length })
@@ -341,48 +361,60 @@ export async function catalog(items: Input[]): Promise<{ index: Index; entries: 
       file = item.file,
       suffix = ext(path)
     try {
-      const pages = /^la[sz]$/.test(suffix)
-        ? await lasPages(file, suffix === 'laz')
-        : /^(pts|xyzrgb|xyz)$/.test(suffix)
-          ? await tablePages(file, suffix)
-          : await pointPages(file, suffix)
-      if (pages) {
+      if (!path || !file.size) {
         total++
-        const source = files.length
-        for (const { first, count, total: points, size, unpack, read } of pages)
-          files.push({
-            pointPage: { file: source, first, count, total: points },
-            path,
-            key: files.length,
-            size,
-            unpack,
-            read,
-            label: `${leaf(path)} · ${first + 1}–${first + count} / ${points}`,
-          })
-      } else if (suffix === 'zip' || suffix === 'npz') {
-        const members = await zipIndex(file)
-        if (members.some(m => m.path === cutName)) {
-          containers.push(await cutEntry(leaf(path), parent(path), members))
+        skip({ path: item.path, size: file.size }, path ? 'empty_file' : 'hidden_or_invalid_path')
+      } else {
+        const pages = /^la[sz]$/.test(suffix)
+          ? await lasPages(file, suffix === 'laz')
+          : /^(pts|xyzrgb|xyz)$/.test(suffix)
+            ? await tablePages(file, suffix)
+            : await pointPages(file, suffix)
+        if (pages) {
           total++
-        } else {
-          // Public LR ZIPs share their internal root. Other archives keep their own namespace.
-          const prefix = /^lr-(out|in)-\d+-\d+\.zip$/i.test(leaf(path)) ? parent(path) : path
-          for (const member of members)
-            put({ ...member, path: prefix ? prefix + '/' + member.path : member.path })
-        }
-      } else
-        put(
-          {
-            path,
-            size: file.size,
-            read: () => file.arrayBuffer(),
-            slice: (start, end) => file.slice(start, end).arrayBuffer(),
-          },
-          file,
-        )
+          const source = files.length
+          for (const { first, count, total: points, size, unpack, read } of pages)
+            files.push({
+              pointPage: { file: source, first, count, total: points },
+              path,
+              key: files.length,
+              size,
+              unpack,
+              read,
+              label: `${leaf(path)} · ${first + 1}–${first + count} / ${points}`,
+            })
+        } else if (suffix === 'zip' || suffix === 'npz') {
+          const members = await zipIndex(file)
+          if (members.some(m => m.path === cutName)) {
+            containers.push({
+              ...(await cutEntry(leaf(path), parent(path), members)),
+              container: { path, size: file.size },
+            })
+            total++
+          } else {
+            // Public LR ZIPs share their internal root. Other archives keep their own namespace.
+            const prefix = /^lr-(out|in)-\d+-\d+\.zip$/i.test(leaf(path)) ? parent(path) : path
+            if (!members.length) {
+              total++
+              skip({ path, size: file.size }, 'empty_archive')
+            }
+            for (const member of members)
+              put({ ...member, archive: path, path: prefix ? prefix + '/' + member.path : member.path })
+          }
+        } else
+          put(
+            {
+              path,
+              size: file.size,
+              read: () => file.arrayBuffer(),
+              slice: (start, end) => file.slice(start, end).arrayBuffer(),
+            },
+            file,
+          )
+      }
     } catch (error) {
       total++
-      skipped++
+      skip({ path, size: file.size }, 'index_error', message(error))
       if (notes.length < 5) notes.push(leaf(path) + ' · ' + message(error))
     }
     check(total <= 60000 && files.length + containers.length <= 30000, '文件太多，请选择更小的目录')
@@ -427,7 +459,7 @@ export async function catalog(items: Input[]): Promise<{ index: Index; entries: 
     for (const log of logs) {
       const list = byName.get(key(parent(log.path), leaf(log.path).replace(sidecar, '')))
       if (list?.length !== 1) {
-        skipped++
+        skip(log, list?.length ? 'ambiguous_timing' : 'unmatched_timing')
         continue
       }
       const e = list[0],
@@ -437,7 +469,7 @@ export async function catalog(items: Input[]): Promise<{ index: Index; entries: 
     }
     for (const [e, items] of attached) {
       if (items.length !== 1) {
-        skipped += items.length
+        for (const log of items) skip(log, 'duplicate_timing')
         continue
       }
       const log = items[0]
@@ -452,8 +484,8 @@ export async function catalog(items: Input[]): Promise<{ index: Index; entries: 
     )
       notes.push('时序文件未能唯一匹配，可在采集校对中单独打开')
   }
-  check(entries.length, notes[0] || '未找到可读取的图像、轮廓或点云')
+  check(allowEmpty || entries.length, notes[0] || '未找到可读取的图像、轮廓或点云')
   const groups = entries.map(e => e.info)
   distinguishNames(groups)
-  return { index: { groups, total, skipped, notes }, entries }
+  return { index: { groups, total, skipped: omissions.length, notes }, entries, omissions }
 }

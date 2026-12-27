@@ -304,6 +304,10 @@ export function localPoint(p: Pick<Points, 'pointOffset' | 'sourceIds' | 'xyz'>,
   return i
 }
 export interface Methods {
+  inventory: {
+    args: import('./inventory.ts').InventoryJob
+    result: Awaited<ReturnType<typeof import('./inventory.ts').inventory>>
+  }
   identity: { args: Record<string, never>; result: string }
   flat: { args: import('./flat-field.ts').FlatJob; result: import('./flat-field.ts').FlatPreview }
   pairPreview: {

@@ -2135,7 +2135,6 @@ Profile 内置	Embedded profile
 个文件	files
 高度通道偏移	Height offset
 已略过	Skipped
-个非数据或不支持的文件	unrelated or unsupported files
 已识别 2024-03-01 车侧样本，按本批次的经验值显示。	Vehicle sample from 2024-03-01 detected. Display uses settings for this capture.
 高度保留原始单位，扫描行距需依设备标定。	Heights use raw units. Calibrate the scan pitch for your device.
 点云使用逐点 XYZ，横截面投影到 XZ 平面。	The cloud uses per-point XYZ. Cross sections project onto XZ.
@@ -2740,3 +2739,11 @@ mm · 有效率 ≥	mm · Coverage ≥
 · 交点列	· Edge columns
 · 区间中心列	· Window center column
 两端分列，中段省略	Edges shown separately with the middle omitted
+全部文件清单	File inventory · all groups
+逐帧核读	Verify frames
+已编目	Indexed
+已核读	Read
+缺失项	Gaps
+失败	Failed
+源文件未能解码或关联到对应帧	Could not decode or associate this source with the frame
+未能读取对应通道	Could not read the corresponding channel

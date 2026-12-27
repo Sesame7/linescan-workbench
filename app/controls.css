@@ -445,6 +445,11 @@ input[aria-invalid='true'] {
   font: 11px var(--mono);
   color: #64757a;
 }
+#inventory > .pair {
+  margin-top: 7px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
 #missingFrames {
   display: flex;
   margin-top: 9px;
@@ -453,6 +458,7 @@ input[aria-invalid='true'] {
   flex: 1;
   min-width: 0;
 }
+#inventoryExport,
 #locateMissing {
   border: 1px solid var(--line);
   padding: 0 12px;

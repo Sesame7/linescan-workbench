@@ -27,6 +27,26 @@ const run = (args, expected = 0, input) => {
   return r
 }
 const sample = ['--sample', 'strip', '--plan', 'docs/plans/strip.lsw.json']
+{
+  const mixed = join(tmp, 'mixed')
+  await mkdir(mixed)
+  await writeFile(join(mixed, 'a.xyz'), '1 2 3\n2 3 4\n')
+  await writeFile(join(mixed, 'b.pgm'), 'broken')
+  await writeFile(join(mixed, 'notes.md'), 'not data')
+  const fast = join(tmp, 'catalog')
+  run(['--inventory', '--strict', '--out', fast, mixed])
+  const index = await readFile(join(fast, 'inventory.csv'), 'utf8')
+  assert.equal(index.match(/^indexed,/gm).length, 2)
+  assert.match(index, /skipped,unsupported_type/)
+  const deep = join(tmp, 'deep')
+  run(['--inventory', '--verify-files', '--strict', '--out', deep, mixed], 1)
+  assert.match(await readFile(join(deep, 'inventory.csv'), 'utf8'), /failed,read_error/)
+  run(['--inventory', '--out', deep, mixed], 1)
+  const unknown = join(tmp, 'other')
+  run(['--inventory', '--strict', '--out', unknown, join(mixed, 'notes.md')], 3)
+  assert.match(await readFile(join(unknown, 'inventory.csv'), 'utf8'), /skipped,unsupported_type/)
+  run(['--verify-files', '--list', mixed], 1)
+}
 const weld = join(tmp, 'weld.zip'),
   seams = join(tmp, 'weld')
 await writeFile(weld, zipSync(seamSample(), { level: 1 }))

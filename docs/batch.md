@@ -70,6 +70,8 @@ node LineScan-CLI.mjs --group 1 --group 2 --plan feed-holes.lsw.json --out holes
 
 ## 命令行
 
+还没有方案时，可以先用 [`--inventory`](viewer.md#核对采集目录) 列出文件与分组，加入 `--verify-files` 核读通道与附属文件。
+
 安装 Node.js 22.18 或更新版本后，独立的 `LineScan-CLI.mjs` 可以离线运行，不需要下载项目依赖。以下示例在项目根目录执行。输出目录须为新目录。
 
 ```powershell

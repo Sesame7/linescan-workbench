@@ -22,6 +22,7 @@ import { grilleSuite } from '../app/grille-suite.ts'
 import { inspectTiming, defaultTiming } from '../app/timing.ts'
 import { runGroup } from '../app/batch.ts'
 import { signatures, ranges, files, alignment } from '../scripts/manifest.mjs'
+import { inventory } from '../app/inventory.ts'
 
 function create() {
   return new Engine(signatures, alignment, ranges)
@@ -132,6 +133,17 @@ async function tail(e) {
 const paths = files.map(row => 'data/' + row[6])
 assert.ok(paths.every(existsSync), 'Restore the LR recordings first with python tools/restore.py')
 const e = await load(paths)
+{
+  const { counts, csv } = await inventory(e, { verify: true })
+  assert.deepEqual(counts, { indexed: 0, read: 608, check: 0, missing: 0, skipped: 0, failed: 0 })
+  const items = (await csv.text()).trim().split(/\r?\n/).slice(1)
+  assert.equal(items.filter(r => r.endsWith(',depth_tail')).length, 2)
+  assert.equal(
+    items.reduce((n, line) => n + Number(line.split(',')[10]), 0),
+    7107922432,
+  )
+  console.log('Both passes decoded all 608 source files including the calibrated depth tail')
+}
 const last = await tail(e)
 await checkCloud(e)
 {

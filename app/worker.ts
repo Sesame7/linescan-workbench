@@ -1,4 +1,5 @@
 import { Engine, type Signatures } from './data.ts'
+import { inventory } from './inventory.ts'
 import { previewPair } from './point-pair.ts'
 import { register } from './registration.ts'
 import { differenceFile } from './registration-output.ts'
@@ -54,6 +55,8 @@ async function handle(req: RequestMessage) {
     self.postMessage({ id, progress: [done, total] })
   }
   switch (req.kind) {
+    case 'inventory':
+      return send(await inventory(engine, req.args, progress))
     case 'identity':
       return send(await projectIdentity(engine, progress))
     case 'flat': {
@@ -276,6 +279,7 @@ self.onmessage = ({ data }: { data: RequestMessage | { cancel: number } | { acce
   if (
     [
       'inspect',
+      'inventory',
       'plane',
       'process',
       'sweep',

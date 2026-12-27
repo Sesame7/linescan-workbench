@@ -259,6 +259,15 @@ function typical(data: Records) {
       : null
   return { dt, dp, sign: Math.sign(votes), speed }
 }
+export async function readTimingFile(
+  ds: Dataset,
+  file: NonNullable<TimingJob['file']> | NonNullable<Engine['timing']>,
+  tick: Pace = pace(),
+) {
+  check(file.size <= bytesMax, '时序文件不能超过 64 MiB')
+  const bytes = 'read' in file ? await file.read() : await file.arrayBuffer()
+  return parseLog(ds, new TextDecoder('utf-8', { fatal: true }).decode(bytes), tick)
+}
 async function timingRecords(engine: Engine, job: TimingJob, tick: Pace): Promise<Records> {
   const ds = engine.active,
     n = lineCount(ds)
@@ -290,9 +299,7 @@ async function timingRecords(engine: Engine, job: TimingJob, tick: Pace): Promis
     }
   } else {
     check(file, '缺少与数据组同名的 .timing.csv 或 .timing.tsv')
-    check(file.size <= bytesMax, '时序文件不能超过 64 MiB')
-    const bytes = 'read' in file ? await file.read() : await file.arrayBuffer()
-    data = await parseLog(ds, new TextDecoder('utf-8', { fatal: true }).decode(bytes), tick)
+    data = await readTimingFile(ds, file, tick)
   }
   return data
 }
