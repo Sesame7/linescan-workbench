@@ -20,6 +20,7 @@ import { sweep } from './sweep.ts'
 import { inspectSurface } from './surface.ts'
 import { learnFeature, locateFeatures } from './feature.ts'
 import { traceLaser } from './laser.ts'
+import { fitLaser } from './laser-standard.ts'
 import { runGroup } from './batch.ts'
 import { alignChannels } from './alignment.ts'
 import { inspectTiming } from './timing.ts'
@@ -95,6 +96,8 @@ async function handle(req: RequestMessage) {
       return send(await runGroup(engine, req.args, progress))
     case 'learnFeature':
       return send(await learnFeature(engine, req.args, progress))
+    case 'fitLaser':
+      return send(await fitLaser(engine, req.args, progress))
     case 'laser': {
       const r = await traceLaser(engine, req.args, progress)
       return send(r, [r.positions.buffer, r.peaks.buffer, r.widths.buffer, r.flags.buffer])
@@ -264,6 +267,7 @@ self.onmessage = ({ data }: { data: RequestMessage | { cancel: number } | { acce
       'learnFeature',
       'locateFeatures',
       'laser',
+      'fitLaser',
       'slice',
       'transect',
       'evidence',

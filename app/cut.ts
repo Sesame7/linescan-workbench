@@ -3,12 +3,13 @@ import { checkedScale, checkedSettings, type Scale, type Settings } from './scal
 import type { Channel, Entry, Slot } from './catalog.ts'
 import type { Source } from './zip.ts'
 import { npy } from './numeric.ts'
+import { axisMap, checkedAxis, type LaserAxis } from './laser-axis.ts'
 
 export const cutName = 'linescan_workbench_v1.npy'
 export const cutLimit = 160 * 1024 * 1024
 export const clocks = ['clock', 'counter', 'encoder'] as const
 export interface Cut {
-  laser?: { vertical: boolean; zero: number; sign: number }
+  laser?: { vertical: boolean; zero: number; sign: number; axis?: LaserAxis; extend?: true }
   flat?: { target: number; saturation: number | null }
   box: Bounds
   first: number
@@ -46,7 +47,11 @@ export async function cutEntry(name: string, path: string, files: Source[]): Pro
   const issue = '原值包的字段或尺寸无效'
   const meta = byName.get(cutName)
   check(
-    meta && meta.size <= 65536 && size <= cutLimit && files.length === byName.size && files.length <= 24,
+    meta &&
+      meta.size <= 512 * 1024 &&
+      size <= cutLimit &&
+      files.length === byName.size &&
+      files.length <= 24,
     issue,
   )
   const text = npy(await meta.read()).data
@@ -58,7 +63,9 @@ export async function cutEntry(name: string, path: string, files: Source[]): Pro
     throw new Error(issue)
   }
   const flat = data?.schema === 'linescan-workbench/cut-2'
-  const laser = data?.schema === 'linescan-workbench/cut-3'
+  const planes = data?.schema === 'linescan-workbench/cut-4'
+  const laser = planes || data?.schema === 'linescan-workbench/cut-3'
+  check(planes || meta.size <= 65536, issue)
   check((laser || flat || data?.schema === 'linescan-workbench/cut-1') && data.box, issue)
   check(data.clockUs === undefined || data.clockUs === true, issue)
   const microseconds = data.clockUs === true
@@ -106,6 +113,16 @@ export async function cutEntry(name: string, path: string, files: Source[]): Pro
         [1, -1].includes(data.laser.sign),
       issue,
     )
+  if (planes)
+    check(
+      data.laser.zero === 0 &&
+        data.scale?.z === 1 &&
+        data.laser.axis?.sign === data.laser.sign &&
+        (data.laser.extend === undefined || data.laser.extend === true),
+      issue,
+    )
+  else check(data.laser?.axis === undefined && data.laser?.extend === undefined, issue)
+  const table = planes ? checkedAxis(data.laser.axis, w) : undefined
   if (flat)
     check(
       image &&
@@ -122,7 +139,12 @@ export async function cutEntry(name: string, path: string, files: Source[]): Pro
   check(!settings.offset, issue)
   const cut: Cut = {
     ...(laser && {
-      laser: { vertical: data.laser.vertical, zero: data.laser.zero, sign: data.laser.sign },
+      laser: {
+        vertical: data.laser.vertical,
+        zero: data.laser.zero,
+        sign: data.laser.sign,
+        ...(table && { axis: table, ...(data.laser.extend && { extend: true }) }),
+      },
     }),
     ...(flat && { flat: { target: data.flat.target, saturation: data.flat.saturation } }),
     first,
@@ -160,7 +182,24 @@ export async function cutEntry(name: string, path: string, files: Source[]): Pro
         r.mode = ch === 'image' ? 'image' : 'height'
         r.format =
           'NPZ · ' + (ch === 'height' ? 'Z' : ch === 'x' ? 'X' : r.channels >= 3 ? 'RGB' : '图像')
-        if (laser) r.format = ch === 'height' ? 'NPZ · 光条位移' : 'NPZ · 光条峰值'
+        if (laser)
+          r.format = ch === 'height' ? (planes ? 'NPZ · 标定高度' : 'NPZ · 光条位移') : 'NPZ · 光条峰值'
+        if (table && ch === 'height') {
+          const map = axisMap(table)
+          const epsilon = (table.high - table.low) * 1e-12
+          for (let i = 0; i < r.data.length; i++) {
+            const z = r.data[i]
+            if (Number.isNaN(z)) {
+              check(m.data[i] & (rejection.invalid | rejection.absent), issue)
+              continue
+            }
+            check(
+              Number.isFinite(map.position(i % w, z)) &&
+                (cut.laser!.extend || (z >= table.low - epsilon && z <= table.high + epsilon)),
+              '标定高度与系数不一致',
+            )
+          }
+        }
         if (ch === 'image') Object.assign(r, { inverted, alphaMax, white })
         if (flat && ch === 'image') {
           check(r.channels === 1, issue)

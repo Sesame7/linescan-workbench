@@ -100,7 +100,7 @@ export async function readWindow(
           !r.inverted &&
           r.format === ds.defaults.image?.type &&
           whiteOf(r) === ds.imageWhite,
-        '平场要求单通道、正向光度且编码一致',
+        '参考图要求单通道、正向光度且编码一致',
       )
     const coord = depth && ds.paired ? await engine.layer(frame, 'x') : undefined
     if (!r || (depth && ((ds.paired && !coord) || (ds.axis && !r.axis)))) {

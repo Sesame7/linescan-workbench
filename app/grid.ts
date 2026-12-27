@@ -1,4 +1,5 @@
 import type { Client } from './client.ts'
+import { axisMap } from './laser-axis.ts'
 import {
   clamp,
   message,
@@ -315,12 +316,21 @@ export class GridView {
         stripe && p.value !== undefined && Number.isFinite(p.value)
           ? pair(
               stripe.vertical ? '光条列' : '光条行',
-              fmt(stripe.zero + stripe.sign * p.value, 3),
+              fmt(
+                stripe.axis
+                  ? axisMap(stripe.axis).position(p.col, p.value)
+                  : stripe.zero + stripe.sign * p.value,
+                3,
+              ),
               p.valid,
             )
           : undefined,
         p.value !== undefined
-          ? pair(stripe ? '位移 px' : ds.paired ? 'R' : 'Z', fmt(p.value, 4), p.valid)
+          ? pair(
+              stripe ? (stripe.axis ? '高度 mm' : '位移 px') : ds.paired ? 'R' : 'Z',
+              fmt(p.value, 4),
+              p.valid,
+            )
           : undefined,
         p.x != null ? pair('X', fmt(p.x, 4), p.valid) : undefined,
         p.other

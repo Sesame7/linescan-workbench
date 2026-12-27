@@ -22,19 +22,22 @@ import { checkedLaser, type LaserSpec } from './laser.ts'
 const schema = 'linescan-workbench/plan-1'
 const extended = 'linescan-workbench/plan-2'
 const regional = 'linescan-workbench/plan-3'
+export const planesPlan = 'linescan-workbench/plan-4'
 const formatFor = (a: PlanAction) =>
-  a.kind === 'register' ||
-  a.kind === 'laser' ||
-  (a.kind === 'surface' && (a.spec.peer?.pass || a.spec.peer?.block || a.spec.model)) ||
-  (a.kind === 'series' && (a.rule.metric === 'zone' || a.rule.metric.endsWith('_zone')))
-    ? regional
-    : windowAction(a) ||
-        a.kind === 'timing' ||
-        (a.kind === 'series' &&
-          (a.spec.edges || a.spec.tracking || a.rule.metric.endsWith('_residual'))) ||
-        (a.kind === 'processing' && a.params.rule)
-      ? extended
-      : schema
+  a.kind === 'laser' && a.spec.calibration
+    ? planesPlan
+    : a.kind === 'register' ||
+        a.kind === 'laser' ||
+        (a.kind === 'surface' && (a.spec.peer?.pass || a.spec.peer?.block || a.spec.model)) ||
+        (a.kind === 'series' && (a.rule.metric === 'zone' || a.rule.metric.endsWith('_zone')))
+      ? regional
+      : windowAction(a) ||
+          a.kind === 'timing' ||
+          (a.kind === 'series' &&
+            (a.spec.edges || a.spec.tracking || a.rule.metric.endsWith('_residual'))) ||
+          (a.kind === 'processing' && a.params.rule)
+        ? extended
+        : schema
 export type PlanAction =
   | { kind: 'register'; spec: RegisterSpec }
   | { kind: 'laser'; spec: LaserSpec }
@@ -50,7 +53,7 @@ export function windowAction(a: PlanAction): a is Extract<PlanAction, { spec: { 
   return a.kind === 'feature' || a.kind === 'surface' || a.kind === 'alignment' || a.kind === 'pattern'
 }
 export interface Plan {
-  schema: typeof schema | typeof extended | typeof regional
+  schema: typeof schema | typeof extended | typeof regional | typeof planesPlan
   version: string
   input: ReturnType<typeof layout>
   settings: Settings
@@ -61,7 +64,7 @@ export interface Plan {
 }
 const issue = '检测方案内容无效'
 export function documentOf(text: string) {
-  check(text.length <= 65536, '方案文件过大')
+  check(text.length <= 512 * 1024, '方案文件过大')
   let data: unknown
   try {
     data = JSON.parse(text.replace(/^\uFEFF/, ''))
@@ -69,15 +72,30 @@ export function documentOf(text: string) {
     throw new Error('无法解析检测方案 JSON')
   }
   check(
-    object(data) && (data.schema === schema || data.schema === extended || data.schema === regional),
+    object(data) &&
+      (data.schema === schema ||
+        data.schema === extended ||
+        data.schema === regional ||
+        data.schema === planesPlan),
     '无法识别此检测方案或版本不兼容',
   )
   check(object(data.input) && object(data.action) && object(data.settings) && object(data.scale), issue)
+  check(
+    text.length <= 65536 || (data.schema === planesPlan && data.action.kind === 'laser'),
+    '方案文件过大',
+  )
   return data as unknown as Plan
 }
 export async function planText(file: File) {
-  check(file.size <= 65536, '方案文件不能超过 64 KiB')
-  return file.text()
+  check(file.size <= 512 * 1024, '方案文件不能超过 512 KiB')
+  const text = await file.text()
+  if (file.size > 65536) {
+    try {
+      if (documentOf(text).schema === planesPlan) return text
+    } catch {}
+    throw new Error('普通方案文件不能超过 64 KiB')
+  }
+  return text
 }
 export function rawLayout(text: string, size: number): Layout {
   const raw = documentOf(text).input.raw
@@ -211,7 +229,7 @@ function readAction(
  * Only a complete acquisition is allowed to adapt to a different recording length. */
 export function makePlan(ds: Dataset, opts: Options, cal: Scale, action: PlanAction): Plan {
   const settings = checkedSettings(opts, ds),
-    scale = checkedScale(cal)
+    scale = checkedScale(cal, ds)
   const allLines =
     (action.kind === 'series' && action.spec.start === 0 && action.spec.end === lineCount(ds)) ||
     (windowAction(action) &&
@@ -238,7 +256,7 @@ export function readPlan(text: string, ds: Dataset): Plan {
     issue,
   )
   const settings = checkedSettings(data.settings, ds),
-    scale = checkedScale(data.scale)
+    scale = checkedScale(data.scale, ds)
   const result = readAction(ds, data.action, scale, settings, data.allLines)
   if (result.action.kind === 'surface' && result.action.spec.peer?.pass)
     check(

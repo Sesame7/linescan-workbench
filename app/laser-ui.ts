@@ -204,7 +204,9 @@ export class LaserPanel {
           ? '缺帧'
           : f.valid < 3 || 100 * f.valid < s.minValid * count
             ? '有效点不足'
-            : '超过 10% 的峰值已饱和'
+            : s.extend && f.outside
+              ? '包含超标定范围的外推点'
+              : '超过 10% 的峰值已饱和'
         : ''
       $('laserIssue').textContent = issue
       $('laserIssue').hidden = !issue
@@ -217,6 +219,12 @@ export class LaserPanel {
         ['平均宽度', value(f.width, ' px')],
         ['多峰 / 截断', f.ambiguous + ' / ' + f.clipped],
         ['饱和点', f.saturated],
+        ...(s.calibration
+          ? [
+              ['高度区间', s.calibration.axis.low + ' – ' + s.calibration.axis.high + ' mm'],
+              ['无标定 / ' + (s.extend ? '已外推' : '超范围'), f.uncalibrated + ' / ' + f.outside],
+            ]
+          : []),
       ]
         .map(([a, b]) => `<span>${a}</span><span>${b}</span>`)
         .join('')

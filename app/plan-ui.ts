@@ -1,4 +1,4 @@
-import { $, btn, download, esc, fmt, toast } from './ui.ts'
+import { $, btn, download, esc, fmt, toast, modalTask } from './ui.ts'
 import { message } from './model.ts'
 import { fieldsFor, seriesTools, metricsFor, zoneMetric } from './series.ts'
 import { directions } from './process-options.ts'
@@ -87,14 +87,19 @@ function summary(ws: Workspace, p: Plan) {
         ['最小对比度', String(edges.contrast)],
       )
   } else if (a.kind === 'laser') {
-    const { roi: b, depth, zero, travel, transverse } = a.spec
+    const { roi: b, depth, zero, travel, transverse, calibration: c } = a.spec
     pairs.push(
       ['帧内列', b.left + ' – ' + (b.right - 1)],
       ['帧内行', b.top + ' – ' + (b.bottom - 1)],
       ['条件', laserDescription(a.spec)],
-      ['光条零位', zero + ' px'],
-      ['位移比例', depth ? depth + ' mm/px' : '未标定'],
     )
+    if (c) {
+      pairs.push(
+        ['标定范围', c.axis.low + ' – ' + c.axis.high + ' mm'],
+        ['有效位置', c.valid + ' / ' + c.axis.length],
+      )
+      if (c.verification) pairs.push(['核验 RMS', fmt(c.verification.rms, 5) + ' mm'])
+    } else pairs.push(['光条零位', zero + ' px'], ['位移比例', depth ? depth + ' mm/px' : '未标定'])
     if (travel) pairs.push(['扫描步长', travel + ' mm/帧'])
     if (transverse) pairs.push(['横向比例', transverse + ' mm/px'])
   } else if (a.kind === 'feature') {
@@ -262,21 +267,11 @@ export function previewPlan(ws: Workspace, text: string) {
      ${fixed ? '<p>固定基准面要求两次采集使用相同坐标系。</p>' : ''}
      <div class="pair"><button id="planCancel">取消</button><button id="planApply" class="solid">应用并运行</button></div>
     </div>`
-  const close = () => {
-    ws.signal.removeEventListener('abort', close)
-    dialog.oncancel = null
-    dialog.close()
-    dialog.replaceChildren()
-  }
+  const { close } = modalTask(dialog, ws.signal)
   btn('planCancel').onclick = close
   btn('planApply').onclick = () => {
     close()
     if (!ws.signal.aborted) applyPlan(ws, plan)
-  }
-  ws.signal.addEventListener('abort', close, { once: true })
-  dialog.oncancel = e => {
-    e.preventDefault()
-    close()
   }
   dialog.showModal()
   btn('planApply').focus()

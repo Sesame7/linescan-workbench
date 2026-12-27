@@ -5,6 +5,8 @@ import { join } from 'node:path'
 import { unzipSync, zipSync } from 'fflate'
 import { input, open } from './helpers.mjs'
 import { cloudSample } from '../scripts/cloud-sample.mjs'
+import { planeFrames } from '../scripts/laser-standards.mjs'
+import { npy } from '../app/numeric.ts'
 import { textureSample } from '../scripts/texture-sample.mjs'
 import { flatSample } from '../scripts/flat-sample.mjs'
 import { inspectFlat } from '../app/flat-field.ts'
@@ -21,6 +23,19 @@ const run = (args, expected = 0, input) => {
   return r
 }
 const sample = ['--sample', 'strip', '--plan', 'docs/plans/strip.lsw.json']
+const planes = join(tmp, 'planes.zip'),
+  camera = join(tmp, 'camera')
+await writeFile(planes, zipSync(planeFrames(), { level: 1 }))
+run(
+  ['--group', '1', '--plan', 'docs/plans/laser-standards.lsw.json', '--out', camera, '--strict', planes],
+  3,
+)
+const planesReport = unzipSync(await readFile(join(camera, 'report.zip')))
+const heightMap = unzipSync(planesReport[Object.keys(planesReport).find(name => name.endsWith('.npz'))])
+const metric = npy(heightMap['height.npy'].slice().buffer)
+assert.ok(Math.abs(metric.data[0] - 0.9) < 0.003)
+assert.ok(Number.isNaN(metric.data[40]))
+assert.ok(heightMap['laser_planes.npy'])
 const first = join(tmp, 'first')
 const list = run(['--list', '--sample', 'strip'])
 assert.equal(list.stdout.trim().split('\n').length, 5)

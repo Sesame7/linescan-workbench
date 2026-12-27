@@ -15,7 +15,7 @@ export function possibleAxes(ds: Dataset): Axis[] {
   const keys: Axis[] = ['column']
   if (ds.kind !== 'profile') keys.push('pitch')
   if (ds.axis || ds.paired) keys.push('x')
-  if (ds.defaults.height) keys.push('z')
+  if (ds.defaults.height && !ds.cut?.laser?.axis) keys.push('z')
   return keys
 }
 export function calibrationFile(ds: Dataset, book: StandardBook, values: Scale) {
@@ -30,9 +30,9 @@ export function calibrationFile(ds: Dataset, book: StandardBook, values: Scale) 
     '校验限差应为非负毫米数',
   )
   const keys = possibleAxes(ds)
-  const scale = checkedScale(values)
+  const scale = checkedScale(values, ds)
   check(
-    axisList(scale).every(k => keys.includes(k)),
+    axisList(scale).every(k => keys.includes(k) || (k === 'z' && ds.cut?.laser?.axis)),
     '存在当前数据不支持的标定轴',
   )
   check(rows.length || axisList(scale).length, '没有可保存的比例或标准件记录')

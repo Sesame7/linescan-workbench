@@ -5,10 +5,13 @@ import { asNpy } from './numeric.ts'
 import { pack } from './pack.ts'
 import { cutName } from './cut.ts'
 import type { Progress } from './window.ts'
+import { axisMap } from './laser-axis.ts'
 
 export function laserCSV(ds: Dataset, r: LaserResult) {
   const { spec: s } = r
   const { start, count } = laserLayout(ds, s)
+  const cal = s.calibration,
+    v = cal?.verification
   const lines = [
     row([
       'camera_frame',
@@ -35,6 +38,22 @@ export function laserCSV(ds: Dataset, r: LaserResult) {
       'max_width_px',
       'min_valid_percent',
       'workbench_version',
+      ...(cal
+        ? [
+            'calibrated',
+            'low_mm',
+            'high_mm',
+            'saturation',
+            'no_calibration',
+            'outside',
+            'extrapolate',
+            'check_mm',
+            'check_count',
+            'check_bias_mm',
+            'check_rms_mm',
+            'check_max_mm',
+          ]
+        : []),
     ]),
   ]
   for (const f of r.frames)
@@ -56,7 +75,7 @@ export function laserCSV(ds: Dataset, r: LaserResult) {
         s.vertical ? 'row' : 'column',
         start,
         start + count - 1,
-        s.zero,
+        cal ? undefined : s.zero,
         s.depth,
         s.transverse,
         s.travel,
@@ -64,6 +83,22 @@ export function laserCSV(ds: Dataset, r: LaserResult) {
         s.maxWidth,
         s.minValid,
         version,
+        ...(cal
+          ? [
+              cal.valid,
+              cal.axis.low,
+              cal.axis.high,
+              cal.saturation,
+              f.uncalibrated,
+              f.outside,
+              !!s.extend,
+              v?.z,
+              v?.valid,
+              v?.bias,
+              v?.rms,
+              v?.max,
+            ]
+          : []),
       ]),
     )
   return csvBlob(lines)
@@ -72,6 +107,7 @@ export function laserSectionCSV(ds: Dataset, r: LaserResult, index: number) {
   const f = r.frames[index],
     s = r.spec
   const { start, count } = laserLayout(ds, s)
+  const map = s.calibration && axisMap(s.calibration.axis)
   const parts: BlobPart[] = [
     row([
       'camera_frame',
@@ -92,18 +128,18 @@ export function laserSectionCSV(ds: Dataset, r: LaserResult, index: number) {
     for (let j = i; j < Math.min(count, i + 4096); j++) {
       const k = index * count + j
       const p = r.positions[k],
-        d = p - s.zero
+        d = p - (map ? map.position(j, 0) : s.zero)
       rows.push(
         row([
           f.frame,
           s.vertical ? p : j + start,
           s.vertical ? j + start : p,
-          reasons[r.flags[k]],
+          map && !r.flags[k] && !map.contains(j, p) ? '外推' : reasons[r.flags[k]],
           r.peaks[k],
           r.widths[k] || undefined,
           f.level,
           d,
-          s.depth ? d * s.depth : undefined,
+          map ? map.height(j, p) : s.depth ? d * s.depth : undefined,
           s.transverse ? j * s.transverse : undefined,
           s.travel ? index * s.travel : undefined,
         ]),
@@ -115,14 +151,16 @@ export function laserSectionCSV(ds: Dataset, r: LaserResult, index: number) {
 }
 
 /** Single raster row per camera frame, with frame gaps and rejection flags.
- * Keep the raw signed displacement, so changing calibration does not compound.
+ * Store either signed displacement or metric heights plus an invertible axis.
  * Extra native arrays retain rejected-peak evidence for other applications. */
 export async function laserNPZ(ds: Dataset, r: LaserResult, progress?: Progress) {
   const { spec: s } = r
   const { first, start, count: w } = laserLayout(ds, s)
+  const axis = s.calibration?.axis,
+    map = axis && axisMap(axis)
   const h = r.frames.length,
-    sign = s.depth && s.depth < 0 ? -1 : 1,
-    z = s.depth ? Math.abs(s.depth) : undefined
+    sign = axis?.sign ?? (s.depth && s.depth < 0 ? -1 : 1),
+    z = axis ? 1 : s.depth ? Math.abs(s.depth) : undefined
   const settings = {
     offset: 0,
     pitch: 1,
@@ -145,7 +183,7 @@ export async function laserNPZ(ds: Dataset, r: LaserResult, progress?: Progress)
     settings.pitch = scale.pitch / z
   }
   const header = {
-    schema: 'linescan-workbench/cut-3',
+    schema: axis ? 'linescan-workbench/cut-4' : 'linescan-workbench/cut-3',
     version,
     scale,
     settings,
@@ -158,9 +196,9 @@ export async function laserNPZ(ds: Dataset, r: LaserResult, progress?: Progress)
     inverted: false,
     alphaMax: 255,
     white: ds.imageWhite,
-    laser: { zero: s.zero, vertical: s.vertical, sign },
-    parameters: s,
-    reasonNames: reasons,
+    laser: { zero: s.zero, vertical: s.vertical, sign, axis, extend: s.extend },
+    parameters: axis ? { ...s, calibration: { ...s.calibration, axis: undefined } } : s,
+    reasonNames: axis ? reasons : reasons.slice(0, 7),
   }
   const dims = [h, w]
   const flags = Uint8Array.from(r.flags, b =>
@@ -171,7 +209,7 @@ export async function laserNPZ(ds: Dataset, r: LaserResult, progress?: Progress)
     [
       'height.npy',
       asNpy(
-        Float64Array.from(r.positions, p => (p - s.zero) * sign),
+        Float64Array.from(r.positions, (p, i) => (map ? map.height(i % w, p) : (p - s.zero) * sign)),
         dims,
       ),
     ],
@@ -183,6 +221,7 @@ export async function laserNPZ(ds: Dataset, r: LaserResult, progress?: Progress)
     ['line.npy', asNpy(Float64Array.from({ length: h }, (_, i) => i))],
   ]
   const frame = asNpy(Float64Array.from(r.frames, f => f.frame))
+  if (map) files.push(['laser_planes.npy', asNpy(map.pixels, [w, 2])])
   const row = asNpy(new Float64Array(h))
   const mask = asNpy(flags, dims)
   for (const label of ['image', 'height']) {

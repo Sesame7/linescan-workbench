@@ -33,7 +33,7 @@ export function openStandards(
   let base = { ...values }
   const allAxes = possibleAxes(ds)
   const choices = axisList(span).filter(k => allAxes.includes(k))
-  const mixed = choices.length > 1
+  const mixed = choices.length > 1 && choices.length === axisList(span).length
   const axes = [...new Set([...choices, ...allAxes])]
   dialog.innerHTML = `<div class="batchHead"><strong>标准件与复核</strong>
  <div class="batchActions">

@@ -1,4 +1,4 @@
-import { $, btn, comma, download, icon } from './ui.ts'
+import { $, btn, comma, download, icon, modalTask } from './ui.ts'
 import { message, type Methods } from './model.ts'
 import { aborted, type Client } from './client.ts'
 import { readPlan } from './plan.ts'
@@ -22,19 +22,7 @@ export function trainDialog(ws: Workspace) {
   }
   const memo = state
   const selected = memo.selected
-  const controller = new AbortController()
-  const close = () => {
-    controller.abort()
-    signal.removeEventListener('abort', close)
-    dialog.oncancel = null
-    dialog.close()
-    dialog.replaceChildren()
-  }
-  signal.addEventListener('abort', close, { once: true })
-  dialog.oncancel = e => {
-    e.preventDefault()
-    close()
-  }
+  const { close, signal: modal } = modalTask(dialog, signal)
   dialog.innerHTML = `<div class="batchHead"><strong>训练像素模型</strong><button id="trainClose" class="icon" aria-label="关闭训练">${icon('close')}</button></div>
     <div class="batchScroll"><div id="trainBody" class="batchEditor"></div>
     <div id="trainError" role="alert" hidden></div></div>`
@@ -85,14 +73,14 @@ export function trainDialog(ws: Workspace) {
       body.innerHTML = `<div class="batchBusy"><progress id="trainProgress" max="100" value="0" aria-label="训练进度"></progress><button id="trainStop">取消训练</button></div>`
       $('trainStop').onclick = close
       try {
-        const result = await client.call('train', { ids: [...selected] }, controller.signal, n => {
-          if (!controller.signal.aborted) $<HTMLProgressElement>('trainProgress').value = n
+        const result = await client.call('train', { ids: [...selected] }, modal, n => {
+          if (!modal.aborted) $<HTMLProgressElement>('trainProgress').value = n
         })
-        if (controller.signal.aborted) return
+        if (modal.aborted) return
         memo.result = result
         ready(result)
       } catch (e) {
-        if (controller.signal.aborted || aborted(e)) return
+        if (modal.aborted || aborted(e)) return
         pick()
         issue(e)
       }

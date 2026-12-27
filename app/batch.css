@@ -1,3 +1,4 @@
+#planesDialog,
 #trainDialog,
 #batchDialog,
 #standardDialog,
@@ -13,6 +14,7 @@
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
+#planesDialog[open],
 #trainDialog[open],
 #batchDialog[open],
 #standardDialog[open],
@@ -22,6 +24,7 @@
   flex-direction: column;
   min-height: 0;
 }
+#planesDialog::backdrop,
 #trainDialog::backdrop,
 #batchDialog::backdrop,
 #standardDialog::backdrop,
@@ -443,4 +446,94 @@
 #batchMasks button {
   height: 28px;
   font-size: 12px;
+}
+
+#planesDialog {
+  width: min(550px, calc(100vw - 20px));
+}
+#planesForm,
+#planesForm fieldset,
+#planeResult {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+}
+#planesForm fieldset {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+#planesForm .batchActions {
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+#planesForm .solid {
+  padding: 0 18px;
+  min-height: 34px;
+  color: white;
+}
+#planeCSV {
+  margin-right: auto;
+  color: var(--accent);
+}
+#planeResult {
+  padding: 14px;
+  background: var(--paper);
+  border-radius: 10px;
+  color: var(--muted);
+}
+#planeResult b {
+  color: var(--ink);
+  font-weight: 550;
+}
+#planeResult progress {
+  width: 100%;
+}
+.planeRow,
+.planeSat {
+  display: grid;
+  align-items: center;
+  gap: 8px;
+}
+.planeRow {
+  grid-template-columns: 30px minmax(0, 1fr) 72px 90px;
+}
+.planeRow:first-child {
+  color: var(--muted);
+  font-size: 12px;
+}
+.planeSat {
+  grid-template-columns: auto 90px;
+  justify-content: end;
+  color: var(--muted);
+}
+#planesDialog input:disabled {
+  background: var(--paper);
+  opacity: 0.6;
+}
+#laserPlanes.rowButton {
+  color: var(--accent);
+  margin-top: 4px;
+  width: 100%;
+}
+#laserTable label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+@media (max-width: 480px) {
+  #planesDialog .batchEditor {
+    padding: 12px;
+  }
+  .planeRow {
+    grid-template-columns: 28px minmax(0, 1fr) 55px 64px;
+    gap: 4px;
+  }
+  .planeSat {
+    grid-template-columns: auto 64px;
+  }
+  #planeResult .batchLine {
+    flex-wrap: wrap;
+    gap: 2px;
+  }
 }

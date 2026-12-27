@@ -24,6 +24,11 @@ export function calibrate(
 ) {
   const { paired } = ws.ds,
     scale = ws.ruler.scaleValues
+  const intrinsic = ws.ds.cut?.laser?.axis
+  if (intrinsic) {
+    keys = keys.filter(k => k !== 'z')
+    if (!keys.length) return toast('两平面高度已按毫米标定')
+  }
   const form = (id: string, title: string, initial?: number) =>
     `<label class="form-row">${title}<input type="number" min="0" step="any" id="${id}" value="${initial ?? ''}"></label>`
   const fields = keys
@@ -101,10 +106,10 @@ export function calibrate(
     closeDrawer()
     apply(next)
   }
-  btn('scaleRemove').disabled = !Object.keys(scale).length
+  btn('scaleRemove').disabled = !Object.keys(scale).some(k => !intrinsic || k !== 'z')
   $('scaleRemove').onclick = () => {
     closeDrawer()
-    apply({})
+    apply(intrinsic ? { z: 1 } : {})
   }
   $('scaleForm').onkeydown = e => {
     if (e.key === 'Enter' && e.target instanceof HTMLInputElement) {

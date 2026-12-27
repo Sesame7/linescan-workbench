@@ -273,6 +273,10 @@ export interface Methods {
   learnFeature: { args: import('./feature.ts').WindowJob; result: import('./matcher.ts').Template }
   locateFeatures: { args: import('./feature.ts').FeatureJob; result: import('./feature.ts').PartsFound }
   laser: { args: import('./laser.ts').LaserJob; result: import('./laser.ts').LaserResult }
+  fitLaser: {
+    args: import('./laser-standard.ts').StandardJob
+    result: import('./laser-standard.ts').StandardResult
+  }
   refine: {
     args: import('./refinement.ts').RefineJob
     result: import('./refinement.ts').Refinement

@@ -174,7 +174,7 @@ export function checkedProject(q: Project, ds: Dataset): Project {
     '工程视图与数据不匹配',
   )
   const settings = display(ds, q.settings)
-  const scale = checkedScale(q.scale)
+  const scale = checkedScale(q.scale, ds)
   const standards = q.standards !== undefined ? calibrationFile(ds, q.standards, scale).book : undefined
   const grid = points ? undefined : page(q.grid!, ds)
   const spatial = mode === 'cloud' ? scene(q.scene!, ds) : undefined

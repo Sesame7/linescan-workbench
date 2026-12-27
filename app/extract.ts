@@ -12,6 +12,7 @@ import {
   type Raster,
 } from './model.ts'
 import { clocks, cutLimit, cutName, original, sourceMap } from './cut.ts'
+import { axisMap, sliceAxis } from './laser-axis.ts'
 import { pack } from './pack.ts'
 import { asNpy } from './numeric.ts'
 import { flatProfile, flatValue, type FlatFile } from './flat-field.ts'
@@ -41,7 +42,9 @@ export async function extract(engine: Engine, job: ExtractJob, progress?: Progre
   shape(w, h)
   const { image, height } = ds.defaults,
     measured = ds.axis || ds.paired
-  const scale = checkedScale(job.scale)
+  const scale = checkedScale(job.scale, ds)
+  const laser = ds.cut?.laser
+  const table = laser?.axis && sliceAxis(laser.axis, left, right)
   const cfg = checkedSettings(settings, ds)
   const source = sourceMap(ds, box, cfg.offset)
   const profile = job.flat ? flatProfile(ds, job.flat) : undefined
@@ -52,6 +55,7 @@ export async function extract(engine: Engine, job: ExtractJob, progress?: Progre
     n * ((image ? channels * 8 + 1 : 0) + (height ? 9 : 0) + (measured ? 8 : 0)) +
     (8 * h + w) * 8 +
     (corrected ? n * 9 + w * 16 : 0) +
+    (table ? table.values.length + w * 16 : 0) +
     65536
   check(estimate(image?.rgb ? 3 : 1) <= cutLimit, tooLarge)
   const z = height ? floats(n) : undefined,
@@ -169,12 +173,14 @@ export async function extract(engine: Engine, job: ExtractJob, progress?: Progre
     if ((i & 15) === 15 || w > 32768) await tick(((i + 1) * 0.55) / h)
   }
   const meta = {
-    schema: ds.cut?.laser
-      ? 'linescan-workbench/cut-3'
-      : corrected
-        ? 'linescan-workbench/cut-2'
-        : 'linescan-workbench/cut-1',
-    laser: ds.cut?.laser,
+    schema: table
+      ? 'linescan-workbench/cut-4'
+      : laser
+        ? 'linescan-workbench/cut-3'
+        : corrected
+          ? 'linescan-workbench/cut-2'
+          : 'linescan-workbench/cut-1',
+    laser: table ? { ...laser, axis: table } : laser,
     flat: corrected,
     version,
     ...source,
@@ -200,6 +206,7 @@ export async function extract(engine: Engine, job: ExtractJob, progress?: Progre
     save('image_flags', visible, [h, w])
   }
   save('height', z, [h, w])
+  if (table) save('laser_planes', axisMap(table).pixels, [w, 2])
   if (flat) {
     save('image_raw', flat.raw, [h, w])
     save('image_raw_flags', flat.rawFlags, [h, w])

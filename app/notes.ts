@@ -125,7 +125,7 @@ function bounds(v: Bounds): Bounds {
   return { left: v.left, top: v.top, right: v.right, bottom: v.bottom }
 }
 export function checkedContext(c: Context, ds?: Dataset): Context {
-  const scale = checkedScale(c.scale)
+  const scale = checkedScale(c.scale, ds)
   const settings = checkedSettings(c.settings, ds ?? { defaults: { image: true, height: true } })
   const f = c.focus
   check(f && typeof f === 'object', invalid)

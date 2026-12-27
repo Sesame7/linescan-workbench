@@ -2,6 +2,7 @@ import { type Bounds, type Dataset, type Options, check } from './model.ts'
 import type { Engine } from './data.ts'
 import { median, pace, readWindow, type WindowData, type Progress, areaSize } from './window.ts'
 import { longitudinal } from './line-fit.ts'
+import { axisMap, checkedCalibration, type LaserCalibration } from './laser-axis.ts'
 
 export interface LaserSpec {
   roi: Bounds // frame-local, half open
@@ -15,6 +16,8 @@ export interface LaserSpec {
   depth: number | null // signed mm per pixel of line displacement
   transverse: number | null
   travel: number | null
+  calibration?: LaserCalibration
+  extend?: true
 }
 export interface LaserJob {
   spec: LaserSpec
@@ -22,7 +25,18 @@ export interface LaserJob {
 }
 export const maxFramePixels = 16_000_000
 export const maxLaserSamples = 4_000_000
-export const reasons = ['有效', '缺帧', '无亮线', '多条亮线', '边界截断', '宽度异常', '采样不足']
+export const reasons = [
+  '有效',
+  '缺帧',
+  '无亮线',
+  '多条亮线',
+  '边界截断',
+  '宽度异常',
+  '采样不足',
+  '无标定',
+  '饱和',
+  '超标定范围',
+]
 export const laserPossible = (ds: Dataset) =>
   !!(
     ds.defaults.image &&
@@ -99,6 +113,12 @@ export function checkedLaser(ds: Dataset, s: LaserSpec): LaserSpec {
     '标定比例无效',
   )
   const { first, last, samples } = laserLayout(ds, s)
+  const calibrated = s.calibration !== undefined
+  check(s.extend === undefined || (calibrated && s.extend === true), '外推设置无效')
+  if (calibrated) {
+    check(zero === 0 && depth === null, '两平面标定和固定比例不能叠加')
+    check(ds.linearGray && !ds.cut, '两平面标定需要原始正向单通道灰度帧')
+  }
   check(
     areaSize(s.roi) <= maxFramePixels && samples <= maxLaserSamples && last - first < 50000,
     '提取范围过大，请缩小帧内选区或帧数',
@@ -115,6 +135,8 @@ export function checkedLaser(ds: Dataset, s: LaserSpec): LaserSpec {
     depth,
     transverse,
     travel,
+    ...(calibrated && { calibration: checkedCalibration(ds, s, s.calibration!) }),
+    ...(s.extend && { extend: s.extend }),
   }
 }
 
@@ -125,6 +147,7 @@ export function laserDescription(s: LaserSpec) {
     '阈值 ' + (s.level ?? '自动'),
     '宽度 ' + s.minWidth + ' – ' + s.maxWidth + ' px',
     '每帧有效率 ≥ ' + s.minValid + '%',
+    ...(s.calibration ? ['两平面标定' + (s.extend ? ' · 允许外推' : '')] : []),
   ].join(' · ')
 }
 export interface LaserFrame {
@@ -134,6 +157,8 @@ export interface LaserFrame {
   ambiguous: number
   clipped: number
   saturated: number
+  uncalibrated: number
+  outside: number
   center?: number
   angle?: number
   rms?: number
@@ -204,7 +229,18 @@ export function traceFrame(out: LaserResult, a: WindowData, frame: number, white
   const k = out.frames.length * count
   const threshold = level ?? autoLevel(data)
   check(!a.valid || Number.isFinite(threshold), '光条阈值超出数值范围')
-  const f: LaserFrame = { frame, valid: 0, clipped: 0, ambiguous: 0, saturated: 0 }
+  const f: LaserFrame = {
+    frame,
+    valid: 0,
+    clipped: 0,
+    ambiguous: 0,
+    saturated: 0,
+    uncalibrated: 0,
+    outside: 0,
+  }
+  const c = out.spec.calibration,
+    map = c && axisMap(c.axis)
+  const saturation = c?.saturation ?? white
   if (Number.isFinite(threshold)) f.level = threshold
   out.frames.push(f)
   if (!a.valid) {
@@ -275,10 +311,28 @@ export function traceFrame(out: LaserResult, a: WindowData, frame: number, white
       out.flags[j] = 5
       continue
     }
+    if (saturation !== undefined && peak >= saturation * (1 - 1e-12)) {
+      f.saturated++
+      if (map) {
+        out.flags[j] = 8
+        continue
+      }
+    }
+    if (map && !map.contains(i, start + pos)) {
+      if (!Number.isFinite(map.pixels[2 * i])) {
+        out.flags[j] = 7
+        f.uncalibrated++
+        continue
+      }
+      f.outside++
+      if (!out.spec.extend) {
+        out.flags[j] = 9
+        continue
+      }
+    }
     out.flags[j] = 0
     f.valid++
     sumWidth += length
-    if (white !== undefined && peak >= white * (1 - 1e-12)) f.saturated++
     out.positions[j] = start + pos
   }
   if (f.valid) {
@@ -298,8 +352,11 @@ export function traceFrame(out: LaserResult, a: WindowData, frame: number, white
   return f
 }
 export const laserReview = (f: LaserFrame, s: LaserSpec, n: number) =>
-  f.valid < 3 || 100 * f.valid < s.minValid * n || f.saturated > f.valid * 0.1
-export async function traceLaser(e: Engine, job: LaserJob, progress?: Progress) {
+  f.valid < 3 ||
+  100 * f.valid < s.minValid * n ||
+  f.saturated > (f.valid + (s.calibration ? f.saturated : 0)) * 0.1 ||
+  !!(s.extend && f.outside)
+export async function traceLaser(e: Engine, job: LaserJob, progress?: Progress, standard = false) {
   const ds = e.active
   const s = checkedLaser(ds, job.spec)
   const { first, last, count, samples } = laserLayout(ds, s)
@@ -312,6 +369,7 @@ export async function traceLaser(e: Engine, job: LaserJob, progress?: Progress) 
     const box = frameBox(ds, frame, s.roi)
     const a = await readWindow(e, box, 'image', job.settings, {
       limit: maxFramePixels,
+      mono: standard || !!s.calibration,
       tick,
       from: i / total,
       to: (i + 0.65) / total,
@@ -319,7 +377,13 @@ export async function traceLaser(e: Engine, job: LaserJob, progress?: Progress) 
     const f = traceFrame(out, a, frame, ds.imageWhite)
     if (laserReview(f, s, count)) out.review++
     const worst = out.frames[out.worst]
-    if (f.valid < worst.valid || (f.valid === worst.valid && f.saturated > worst.saturated))
+    const priority = Number(laserReview(f, s, count)) - Number(laserReview(worst, s, count))
+    if (
+      priority > 0 ||
+      (priority === 0 &&
+        (f.valid < worst.valid ||
+          (f.valid === worst.valid && f.saturated + f.outside > worst.saturated + worst.outside)))
+    )
       out.worst = i
   }
   await tick(1, true)

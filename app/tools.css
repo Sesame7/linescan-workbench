@@ -485,6 +485,8 @@
   color: var(--muted);
   flex-wrap: wrap;
 }
+#planesDialog input,
+#planesDialog select,
 #standardDialog input:not([type='file']),
 #standardDialog select {
   height: 34px;

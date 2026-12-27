@@ -85,7 +85,16 @@ export function dataInfo(ws: Workspace, force = false) {
            ds.cut.laser.vertical ? '源图行' : '源图列',
            ds.cut.box.left + (ws.latest?.col ?? Math.floor(grid?.view.col ?? 0)),
          ) +
-         data('光条零位', fmt(ds.cut.laser.zero) + ' px') +
+         (ds.cut.laser.axis
+           ? data(
+               '两平面标定',
+               ds.cut.laser.axis.low +
+                 ' – ' +
+                 ds.cut.laser.axis.high +
+                 ' mm' +
+                 (ds.cut.laser.extend ? ' · 可外推' : ''),
+             )
+           : data('光条零位', fmt(ds.cut.laser.zero) + ' px')) +
          data(
            '位移正向',
            ds.cut.laser.vertical

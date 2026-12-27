@@ -18,6 +18,7 @@ import { exercisePatterns } from './pattern-browser.mjs'
 import { exerciseRegister } from './register-browser.mjs'
 import { exerciseTexture } from './texture-browser.mjs'
 import { exerciseLaser } from './laser-browser.mjs'
+import { exerciseLaserStandards } from './laser-standard-browser.mjs'
 import { exerciseMesh } from './mesh-browser.mjs'
 import { exerciseNotes } from './notes-browser.mjs'
 import { exerciseMasks } from './masks-browser.mjs'
@@ -509,6 +510,7 @@ try {
   await exerciseLaser(page, { click, open, visible, waitText, save, size, photograph, settle })
   await exerciseTexture(page, { click, open, visible, waitText, save, size, photograph, settle })
   await exerciseRegister(page, { click, open, visible, waitText, save, size, photograph, settle })
+  await exerciseLaserStandards(page, { click, open, visible, waitText, save, size, photograph, settle })
   await exerciseProject(page, {
     click,
     open,

@@ -47,7 +47,7 @@ export type Settings = Pick<
 function filters({ reverse, scan, offset, pitch, step, floor, ceiling, missing }: Settings): Settings {
   return { reverse, scan, offset, pitch, step, floor, ceiling, missing }
 }
-export function checkedScale(value: Scale) {
+export function checkedScale(value: Scale, ds?: Dataset) {
   check(value && typeof value === 'object' && !Array.isArray(value), '标定值无效')
   const keys = ['column', 'pitch', 'z', 'x', 'xyz'] as const
   const scale: Scale = {}
@@ -58,6 +58,10 @@ export function checkedScale(value: Scale) {
       scale[k] = n
     }
   check(Object.keys(value).length === Object.keys(scale).length, '未知的标定轴')
+  if (ds?.cut?.laser?.axis) {
+    check(scale.z === undefined || scale.z === 1, '两平面高度已是毫米，不能重复缩放')
+    scale.z = 1
+  }
   return scale
 }
 export function checkedSettings(

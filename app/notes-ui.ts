@@ -1,4 +1,4 @@
-import { $, btn, esc, icon, input, download, toast, all } from './ui.ts'
+import { $, btn, esc, icon, input, download, toast, all, modalTask } from './ui.ts'
 import { check, message, type Methods } from './model.ts'
 import type { Workspace } from './workspace.ts'
 import { closeDrawer, onDrawer, showDrawer } from './shell.ts'
@@ -281,19 +281,7 @@ function edit(ws: Workspace, again: () => void, focus: Focus, item?: Note) {
   </form>`
   const select = $<HTMLSelectElement>('noteStatus')
   select.value = item?.status ?? 'review'
-  const controller = new AbortController()
-  const close = () => {
-    controller.abort()
-    ws.signal.removeEventListener('abort', close)
-    dialog.oncancel = null
-    dialog.close()
-    dialog.replaceChildren()
-  }
-  ws.signal.addEventListener('abort', close, { once: true })
-  dialog.oncancel = e => {
-    e.preventDefault()
-    close()
-  }
+  const { close, signal: modal } = modalTask(dialog, ws.signal)
   $('noteCancel').onclick = close
   if (item)
     $('noteRemove').onclick = () => {
@@ -320,10 +308,10 @@ function edit(ws: Workspace, again: () => void, focus: Focus, item?: Note) {
       const status = select.value as Decision
       const proof =
         item ??
-        (await ws.client.call('evidence', context, controller.signal, done => {
+        (await ws.client.call('evidence', context, modal, done => {
           submit.textContent = done + '%'
         }))
-      if (controller.signal.aborted) return
+      if (modal.aborted) return
       const n: Note = {
         ...context,
         ...proof,

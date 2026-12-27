@@ -1,5 +1,5 @@
 import { check, groupLabel, version, type Dataset, type Methods } from './model.ts'
-import { readPlan, documentOf, rawLayout, planText, type Plan } from './plan.ts'
+import { readPlan, documentOf, rawLayout, planText, planesPlan, type Plan } from './plan.ts'
 import { seriesTools } from './series.ts'
 import { dimensions } from './part-rule.ts'
 import { references } from './surface.ts'
@@ -83,7 +83,8 @@ export async function recipeText(file: File) {
   if (file.size <= 65536) return planText(file)
   check(file.size <= maxBytes, '组合方案不能超过 512 KiB')
   const text = await file.text()
-  check(isSuite(text), '单项方案不能超过 64 KiB')
+  const schema = document(text)?.schema
+  check(schema === collection || schema === planesPlan, '普通单项方案不能超过 64 KiB')
   return text
 }
 export function firstLayout(text: string, size: number) {

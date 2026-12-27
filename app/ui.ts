@@ -7,6 +7,24 @@ export const all = <T extends HTMLElement = HTMLElement>(query: string, root: Pa
 export const btn = (id: string) => $<HTMLButtonElement>(id)
 export const input = (id: string) => $<HTMLInputElement>(id)
 export const canvas = (id: string) => $<HTMLCanvasElement>(id)
+/** Tie async form work to both the modal and the current data source. */
+export function modalTask(dialog: HTMLDialogElement, parent: AbortSignal) {
+  const controller = new AbortController()
+  const close = () => {
+    if (controller.signal.aborted) return
+    controller.abort()
+    parent.removeEventListener('abort', close)
+    dialog.oncancel = null
+    dialog.close()
+    dialog.replaceChildren()
+  }
+  parent.addEventListener('abort', close, { once: true })
+  dialog.oncancel = e => {
+    e.preventDefault()
+    close()
+  }
+  return { close, signal: controller.signal }
+}
 export const pressed = (el: HTMLElement, val: boolean) => el.setAttribute('aria-pressed', String(val))
 export const esc = (s: string) =>
   s

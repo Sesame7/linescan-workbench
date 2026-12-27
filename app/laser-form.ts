@@ -1,4 +1,5 @@
-import { clamp, check, type Bounds, type Dataset } from './model.ts'
+import { clamp, check, message, type Bounds, type Dataset } from './model.ts'
+import { planeSources, planesDialog } from './laser-standard-ui.ts'
 import { bindBox, boxFields, field, numeric, select, options } from './box-fields.ts'
 import { $, input } from './ui.ts'
 import { checkedLaser, frameBox, type LaserSpec } from './laser.ts'
@@ -31,6 +32,8 @@ export function laserForm(
   const camera = (id: string, title: string, value: number | null, placeholder: string) =>
     `<label>${title}${numeric(id, title, value, 'placeholder="' + placeholder + '"')}</label>`
   const scope = ds.first !== ds.last
+  let calibration = s.calibration
+  const possible = ds.linearGray && !ds.cut && (scope || planeSources(ws).length >= 2)
   $('surfaceBody').innerHTML = `<form id="surfaceForm" novalidate>
  <div class="sBlock">
  ${scope ? field('范围', `<select id="laserFrames">${options({ all: '全部帧', one: '单帧' })}</select>`) : ''}
@@ -42,10 +45,17 @@ export function laserForm(
  <div class="sChecks">${camera('laserLevel', '灰度阈值', s.level, '自动')}${camera('laserValid', '有效率 ≥ %', s.minValid, '')}</div>
  ${field('宽度 · px', `<div class="sPair">${numeric('laserMin', '最小宽度', s.minWidth)}<span>–</span>${numeric('laserMax', '最大宽度', s.maxWidth)}</div>`)}
  </div>
- <details class="sBlock" id="laserScale"><summary>线性标定${s.depth ? ' · 已设位移比例' : ''}</summary>
- <div class="sChecks">
+ <details class="sBlock" id="laserScale"><summary id="laserMethod">高度标定</summary>
+ <div class="sChecks" id="laserManual">
  ${camera('laserZero', '零位 · px', s.zero, '0')}
  ${camera('laserDepth', '位移 · mm/px', s.depth, '可为负')}
+ </div>
+ <button type="button" id="laserPlanes" class="rowButton">两平面标定…</button>
+ <div class="sInset" id="laserTable">
+ <div class="sActions"><span id="laserSpan"></span><button type="button" id="laserClear">清除</button></div>
+ <label><input id="laserExtend" type="checkbox" ${s.extend ? 'checked' : ''}> 允许范围外推</label>
+ </div>
+ <div class="sChecks">
  ${camera('laserAcross', '横向 · mm/px', s.transverse, '未标定')}
  ${camera('laserTravel', '步长 · mm/帧', s.travel, '未标定')}
  </div></details>
@@ -100,7 +110,26 @@ export function laserForm(
     check(!el.validity.badInput, '请输入完整数值')
     return el.value === '' ? null : el.valueAsNumber
   }
-  return {
+  const show = () => {
+    $('laserManual').hidden = !!calibration
+    $('laserPlanes').hidden = !possible || !!calibration
+    $('laserTable').hidden = !calibration
+    $('laserMethod').textContent =
+      '高度标定' + (calibration ? ' · 两平面' : input('laserDepth').value ? ' · 固定比例' : '')
+    if (calibration) {
+      const { axis, valid } = calibration
+      $('laserSpan').textContent = axis.low + ' – ' + axis.high + ' mm · ' + valid + '/' + axis.length
+    }
+  }
+  $('laserClear').onclick = () => {
+    calibration = undefined
+    input('laserExtend').checked = false
+    $('dError').hidden = true
+    show()
+  }
+  input('laserDepth').onchange = show
+  show()
+  const form = {
     box(b: Bounds) {
       const local = localBox(ds, b)
       frame = local.frame
@@ -116,11 +145,31 @@ export function laserForm(
         minValid: value('laserValid'),
         minWidth: value('laserMin'),
         maxWidth: value('laserMax'),
-        zero: value('laserZero'),
-        depth: optional('laserDepth'),
+        zero: calibration ? 0 : value('laserZero'),
+        depth: calibration ? null : optional('laserDepth'),
+        ...(calibration && {
+          calibration,
+          ...(input('laserExtend').checked && { extend: true as const }),
+        }),
         transverse: optional('laserAcross'),
         travel: optional('laserTravel'),
       })
     },
   }
+  $('laserPlanes').onclick = () => {
+    try {
+      planesDialog(ws, form.read(), c => {
+        calibration = c
+        input('laserDepth').value = ''
+        input('laserZero').value = '0'
+        $('dError').hidden = true
+        show()
+        $('laserTable').scrollIntoView({ block: 'nearest' })
+      })
+    } catch (e) {
+      $('dError').textContent = message(e)
+      $('dError').hidden = false
+    }
+  }
+  return form
 }
