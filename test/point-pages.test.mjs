@@ -198,6 +198,7 @@ test('XYZ and counted PTS pages preserve column assignments, missing positions, 
     assert.equal(ds.pointRecords, 3)
     assert.deepEqual([...engine.points.xyz], [3, -1, 0, 8, -2, 1])
     assert.deepEqual([...engine.points.rgb], [23, 18, 65, 5, 6, 7])
+    if (path.endsWith('.pts')) assert.deepEqual([...engine.points.intensity], [0.3, 0])
     assert.deepEqual([...engine.points.sourceIds], [0, 2])
   }
 })

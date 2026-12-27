@@ -13,7 +13,7 @@ import { organizedPairs } from './organized.ts'
 
 export const IMAGE = /^(bmp|tif|tiff|png|jpg|jpeg|webp|pgm|pfm|npy)$/i
 const TEXT = /^(csv|tsv|txt|asc)$/i
-const CLOUD = /^(ply|pcd|xyz|pts|xyzrgb|obj|stl|las|laz)$/i
+const CLOUD = /^(ply|pcd|xyz|xyzi|pts|xyzrgb|obj|stl|las|laz)$/i
 export const ext = (path: string) => path.split('.').pop()!.toLowerCase()
 export const parent = (path: string) => path.split('/').slice(0, -1).join('/')
 export const order = new Intl.Collator('zh-Hans', { numeric: true, sensitivity: 'base' })
@@ -370,7 +370,7 @@ export async function catalog(
       } else {
         const pages = /^la[sz]$/.test(suffix)
           ? await lasPages(file, suffix === 'laz')
-          : /^(pts|xyzrgb|xyz)$/.test(suffix)
+          : /^(pts|xyzrgb|xyzi|xyz)$/.test(suffix)
             ? await tablePages(file, suffix)
             : await pointPages(file, suffix)
         if (pages) {

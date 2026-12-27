@@ -71,9 +71,8 @@ export function recordStream(h: LasHeader, count: number) {
       }
     },
     finish() {
-      const result = out.finish()
+      const result = out.finish(undefined, intensity)
       check(!result.rejected && result.total === count, 'LAS 有效点数与文件头不符')
-      result.intensity = intensity
       return result
     },
   }

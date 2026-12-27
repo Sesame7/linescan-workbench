@@ -7,6 +7,24 @@ import { ply, pcd } from '../app/points.ts'
 import { csvRows } from './process-browser.mjs'
 export async function exerciseMap(page, { open, click, waitText, visible, save, size, photograph }) {
   await size(1440, 900)
+  await open(
+    {
+      name: 'readings.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from('12,2,3,2\n10,1,7,4\n11,2,4,-5.5\n13,4,1,50\n'),
+    },
+    'readings.csv',
+  )
+  await click('#info')
+  await page.selectOption('#layout', 'xyzi')
+  await waitText('#cloudStats', '4')
+  await click('#display')
+  await page.selectOption('#cloudColor', 'intensity')
+  await click('#display')
+  await click('#frameButton')
+  await page.fill('#goPoint', '2')
+  await click('#go')
+  await waitText('#probe', '强度 -5.5')
   const bytes = Buffer.from(flange())
   await open({ name: 'sample.tif', mimeType: 'image/tiff', buffer: bytes }, 'sample.tif')
   await click('#info')

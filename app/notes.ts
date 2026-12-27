@@ -1,6 +1,7 @@
 import {
   check,
   passAlias,
+  textModes,
   version,
   type Bounds,
   type Dataset,
@@ -84,7 +85,7 @@ export function validateOrigin(source: Origin): Origin {
     invalid,
   )
   check(
-    (mode === undefined || ['auto', 'matrix', 'xyz', 'xz', 'map', 'map0'].includes(mode)) &&
+    (mode === undefined || textModes.includes(mode)) &&
       (interpret === undefined || interpret === 'image' || interpret === 'height'),
     invalid,
   )

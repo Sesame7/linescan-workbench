@@ -54,7 +54,8 @@ function layoutField(ds: Dataset) {
     if (!ds.organized && !(ds.defaults.image && ds.coordinates)) choices.matrix = '彩色图'
     choices.map = 'XYZ 坐标图'
     choices.map0 = 'XYZ · 全零留空'
-  } else Object.assign(choices, { matrix: '数值矩阵', xz: 'XZ 截面', xyz: 'XYZ 点云' })
+  } else
+    Object.assign(choices, { matrix: '数值矩阵', xz: 'XZ 截面', xyz: 'XYZ 点云', xyzi: 'XYZI · 强度' })
   return `<label class="form-row">${label}<select id="layout">${options(choices)}</select></label>`
 }
 

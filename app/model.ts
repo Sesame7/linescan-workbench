@@ -17,7 +17,8 @@ export type View = Scalar | 'compare' | 'cloud' | 'passes'
 export type Palette = 'lagoon' | 'heat' | 'mono'
 export type MapMode = 'map' | 'map0'
 export type PointGrid = { width: number; height: number }
-export type TextMode = 'auto' | 'matrix' | 'xz' | 'xyz' | MapMode
+export const textModes = ['auto', 'matrix', 'xz', 'xyz', 'xyzi', 'map', 'map0'] as const
+export type TextMode = (typeof textModes)[number]
 export type Kind = 'sequence' | 'image' | 'height' | 'points' | 'table' | 'profile'
 export const rejection = { absent: 1, invalid: 2, x: 4, missing: 8, range: 16 } as const
 export interface Raster {

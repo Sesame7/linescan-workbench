@@ -2811,3 +2811,5 @@ RAW 行记录	RAW line records
 行记录与像素或其他字段重叠	Line record overlaps pixels or another field
 行记录超出可精确表示的整数范围	Line record exceeds the exact integer range
 行前缀字节数无效	Invalid line prefix length
+XYZI · 强度	XYZI · Intensity
+XYZI 需要四列数据	XYZI needs four columns

@@ -7,7 +7,7 @@ import { correctFiles } from './flat.mjs'
 import { train } from '../app/training.ts'
 import { Engine } from '../app/data.ts'
 import { inventory } from '../app/inventory.ts'
-import { check, groupLabel, message, projectArchive, version } from '../app/model.ts'
+import { check, groupLabel, message, projectArchive, textModes, version } from '../app/model.ts'
 import { unpackProject } from '../app/project-pack.ts'
 import { checkedProject, linkedGroups, readProject } from '../app/project.ts'
 import { choiceFor } from '../app/notes.ts'
@@ -45,7 +45,7 @@ const usage = `LineScan Workbench ${version}
   --group N       One-based group number, repeatable
   --frames        Check each frame of a single selected group
   --sample NAME   strip, reference or gauge
-  --mode MODE     auto, matrix, xz, xyz, map (HxWx3 or organized PCD) or map0 (zero triples missing)
+  --mode MODE     auto, matrix, xz, xyz, xyzi, map (HxWx3 or organized PCD) or map0 (zero triples missing)
   --interpret AS  image or height (single channel)
   --full          Include uncropped frames
   --history FILE  Compare with an earlier run.json (repeat for up to 32 reports)
@@ -234,7 +234,7 @@ export async function cli({ signatures, alignment, ranges }, args = process.argv
       q.list || ((q.project || q.inject || q.flat || q.plan || q.train) && q.out),
       '请选择方案与新输出目录，使用 --help 查看用法',
     )
-    check(!q.mode || ['auto', 'matrix', 'xz', 'xyz', 'map', 'map0'].includes(q.mode), '无效的数据布局')
+    check(!q.mode || textModes.includes(q.mode), '无效的数据布局')
     check(!q.interpret || ['image', 'height'].includes(q.interpret), '无效的通道')
     check(
       q.sample ? ['strip', 'reference', 'gauge'].includes(q.sample) && !paths.length : paths.length,

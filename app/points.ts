@@ -80,13 +80,14 @@ export class PointWriter {
     if (this.ids) this.ids[this.count] = this.count + this.skipped
     return this.count++
   }
-  finish(note?: string): Points {
+  finish(note?: string, intensity?: Points['intensity']): Points {
     check(this.count > 0, '没有可用的三维坐标')
     const len = this.count * 3
     return {
       kind: 'points',
       xyz: this.values.subarray(0, len),
       rgb: this.colors?.subarray(0, len),
+      ...(intensity && { intensity: intensity.subarray(0, this.count) }),
       format: this.format,
       total: this.count + this.skipped,
       rejected: this.skipped,
@@ -392,8 +393,7 @@ function vertices(
       }
     return grid
   }
-  const points = writer!.finish(note)
-  if (intensity) points.intensity = intensity.subarray(0, points.xyz.length / 3)
+  const points = writer!.finish(note, intensity)
   if (organized && !page) points.organized = organized
   if (trace) {
     check(!points.rejected, '编码器点云含有无效坐标')

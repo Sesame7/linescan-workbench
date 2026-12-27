@@ -20,6 +20,51 @@ import { projectIdentity } from '../app/evidence.ts'
 
 const sample = [0, 0, 0, 2, 5, -3, -4, 7, 12, 9, NaN, 6, 3, 4, 8, 2, 4, 0]
 const box = { left: 0, top: 0, right: 3, bottom: 2 }
+test('named intensity, explicit XYZI and PTS RGB preserve signed readings after invalid coordinates', async () => {
+  const numbers = [3, -1, 0, 1.25, 7, NaN, 0, 4, 8, -2, 1, -5, 13, 2, -1, NaN]
+  const data = '3 -1 0 1.25\n7 NaN 0 4\n8 -2 1 -5\n13 2 -1 NaN'
+  for (const [file, mode = 'auto', color = false] of [
+    [input('data.xyzi', data)],
+    [input('data.pts', '4\n' + data)],
+    [input('data.csv', 'I,z,x,y\n1.25,0,3,-1\n4,0,7,NaN\n-5,1,8,-2\n,-1,13,2')],
+    [
+      input(
+        'data.csv',
+        'intensity,z,x,y,r,g,b\n1.25,0,3,-1,5,6,7\n4,0,7,NaN,3,2,1\n-5,1,8,-2,11,12,13\n,-1,13,2,30,40,50',
+      ),
+      'auto',
+      true,
+    ],
+    [
+      input(
+        'mix.pts',
+        '4\n3 -1 0 1.25 5 6 7\n7 NaN 0 4 3 2 1\n8 -2 1 -5 11 12 13\n13 2 -1 NaN 30 40 50',
+      ),
+      'auto',
+      true,
+    ],
+    [input('data.tsv', data), 'xyzi'],
+    [input('array.npy', npy('<f8', [4, 4], Float64Array.from(numbers))), 'xyzi'],
+  ]) {
+    const { ds, engine, settings } = await open([file], 0, mode)
+    assert.equal(ds.totalPoints, 3)
+    assert.equal(ds.dropped, 1)
+    assert.deepEqual([...engine.points.intensity], [1.25, -5, NaN])
+    if (color) assert.deepEqual([...engine.points.rgb], [5, 6, 7, 11, 12, 13, 30, 40, 50])
+    const p = readPoint(engine.points, 1)
+    assert.deepEqual(p.xyz, [8, -2, 1])
+    assert.equal(p.intensity, -5)
+    const cloud = await makeCloud(engine, {}, settings)
+    const reloaded = ply(await plyBlob(cloud, undefined, { ds, settings }).arrayBuffer())
+    assert.deepEqual(reloaded.intensity, engine.points.intensity)
+  }
+  const ordinary = await open([input('numeric.csv', data)])
+  assert.notEqual(ordinary.ds.kind, 'points')
+  const xyz = await open([input('positions.xyz', data)])
+  assert.equal(xyz.engine.points.intensity, undefined)
+  await assert.rejects(open([input('short.xyzi', '1 2 3')]), /四列/)
+  await assert.rejects(open([input('bad.xyzi', '0 0 1 1\n0 0 2')]), /列数/)
+})
 test('PCD intensity stays registered across sparse readings, pseudocolor, direct lookup and image mode', async () => {
   const file = (value = 4095) =>
     input(

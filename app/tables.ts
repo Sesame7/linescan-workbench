@@ -8,7 +8,7 @@ import { checkedScale, type Scale } from './scale.ts'
 
 export function arrayAsTable(r: Raster, mode: TextMode): Decoded {
   if (r.channels !== 1) {
-    check(mode !== 'xyz' && mode !== 'xz', '多通道数组请使用图像或 XYZ 坐标图布局')
+    check(mode !== 'xyz' && mode !== 'xz' && mode !== 'xyzi', '多通道数组请使用图像或 XYZ 坐标图布局')
     return r
   }
   const { width, height, data } = r
@@ -24,15 +24,20 @@ export function arrayAsTable(r: Raster, mode: TextMode): Decoded {
       axis: Float64Array.from({ length: height }, (_, i) => data[2 * i]),
     }
   }
-  if (mode === 'xyz') {
-    check(width === 3 || width === 6, '点云数组需为 N × 3 或 N × 6（含 RGB）')
-    const writer = new PointWriter('XYZ · NPY', height)
+  if (mode === 'xyz' || mode === 'xyzi') {
+    if (mode === 'xyzi') check(width === 4, 'XYZI 需要四列数据')
+    else check(width === 3 || width === 6, '点云数组需为 N × 3 或 N × 6（含 RGB）')
+    const writer = new PointWriter(mode === 'xyzi' ? 'XYZI · NPY' : 'XYZ · NPY', height)
+    const intensity = mode === 'xyzi' ? new Float64Array(height) : undefined
     for (let i = 0; i < data.length; i += width) {
       if (width === 6)
         writer.add(data[i], data[i + 1], data[i + 2], data[i + 3], data[i + 4], data[i + 5])
-      else writer.add(data[i], data[i + 1], data[i + 2])
+      else {
+        const at = writer.add(data[i], data[i + 1], data[i + 2])
+        if (intensity && at >= 0) intensity[at] = data[i + 3]
+      }
     }
-    return writer.finish()
+    return writer.finish(undefined, intensity)
   }
   return r
 }
@@ -72,8 +77,15 @@ function headerTerm(s: string) {
     .toLowerCase()
     .replace(/[\s[(].*$/, '')
 }
-function rowsAsXYZ(lines: string[], sep: string, header: string[], suffix: string, page = false) {
-  const writer = new PointWriter(suffix.toUpperCase(), page ? lines.length : undefined, page)
+function rowsAsXYZ(
+  lines: string[],
+  sep: string,
+  header: string[],
+  suffix: string,
+  page = false,
+  xyzi = false,
+) {
+  const writer = new PointWriter(suffix.toUpperCase(), Math.min(MAX_POINTS, lines.length), page)
   const match = (keys: string[], fallback = -1) => {
     const i = header.findIndex(x => keys.includes(x))
     return i < 0 ? fallback : i
@@ -84,31 +96,30 @@ function rowsAsXYZ(lines: string[], sep: string, header: string[], suffix: strin
   const r = match(['red', 'r']),
     g = match(['green', 'g']),
     b = match(['blue', 'b'])
+  const namedIntensity = match(['intensity', 'i'])
+  const width = header.length || fields(lines[0], sep).length
+  const explicit = xyzi || suffix === 'xyzi'
+  const pts = !header.length && suffix === 'pts' && (width === 4 || width === 7)
+  const column = namedIntensity >= 0 ? namedIntensity : explicit || pts ? 3 : -1
+  if (explicit) check(width === 4 && new Set([x, y, z, column]).size === 4, 'XYZI 需要四列数据')
+  const intensity = column >= 0 ? new Float64Array(Math.min(MAX_POINTS, lines.length)) : undefined
   for (let i = 0; i < lines.length; i++) {
     const cells = fields(lines[i], sep)
     if (cells.length < 3) throw new Error('第 ' + (i + 1) + ' 行缺少 XYZ 坐标')
-    const rgb = suffix === 'pts' && cells.length === 7 ? 4 : cells.length === 6 ? 3 : -1
-    if (r >= 0 && g >= 0 && b >= 0)
-      writer.add(
-        num(cells[x]),
-        num(cells[y]),
-        num(cells[z]),
-        num(cells[r]),
-        num(cells[g]),
-        num(cells[b]),
-      )
-    else if (!header.length && rgb >= 0)
-      writer.add(
-        num(cells[x]),
-        num(cells[y]),
-        num(cells[z]),
-        num(cells[rgb]),
-        num(cells[rgb + 1]),
-        num(cells[rgb + 2]),
-      )
-    else writer.add(num(cells[x]), num(cells[y]), num(cells[z]))
+    if (intensity) check(cells.length === width, '第 ' + (i + 1) + ' 行列数不一致')
+    const rgb = header.length ? -1 : pts && width === 7 ? 4 : cells.length === 6 ? 3 : -1
+    const hasColor = rgb >= 0 || (r >= 0 && g >= 0 && b >= 0)
+    const slot = writer.add(
+      num(cells[x]),
+      num(cells[y]),
+      num(cells[z]),
+      hasColor ? num(cells[rgb >= 0 ? rgb : r]) : undefined,
+      hasColor ? num(cells[rgb >= 0 ? rgb + 1 : g]) : undefined,
+      hasColor ? num(cells[rgb >= 0 ? rgb + 2 : b]) : undefined,
+    )
+    if (intensity && slot >= 0) intensity[slot] = num(cells[column])
   }
-  return writer.finish()
+  return writer.finish(undefined, intensity)
 }
 function profileTable(lines: string[], at: number) {
   const [h, w] = fields(lines[at + 2], ',')
@@ -291,7 +302,7 @@ function numericRows(text: string) {
 
 export const textLimit = 128 * 1024 * 1024
 export async function tablePages(file: Blob, suffix: string) {
-  if (!['xyz', 'xyzrgb', 'pts'].includes(suffix) || file.size < 6 * MAX_POINTS) return
+  if (!['xyz', 'xyzi', 'xyzrgb', 'pts'].includes(suffix) || file.size < 6 * MAX_POINTS) return
   const data = new Uint8Array(await file.slice(0, 262144).arrayBuffer())
   const start = data[0] === 239 && data[1] === 187 && data[2] === 191 ? 3 : 0
   const head = new TextDecoder().decode(data)
@@ -363,7 +374,7 @@ export function textData(text: string, suffix: string, mode: TextMode = 'auto'):
     const exported = exportedCurve(lines, sep, header)
     if (exported) return exported
     if (
-      ['xyz', 'xyzrgb', 'pts'].includes(suffix) ||
+      ['xyz', 'xyzi', 'xyzrgb', 'pts'].includes(suffix) ||
       (hasX && hasY && hasZ) ||
       (!header.length && w === 3 && h > 3)
     )
@@ -371,7 +382,8 @@ export function textData(text: string, suffix: string, mode: TextMode = 'auto'):
     else if ((hasX && hasZ) || (!header.length && w === 2 && h >= 2)) mode = 'xz'
     else mode = 'matrix'
   }
-  if (mode === 'xyz') return rowsAsXYZ(lines, sep, header, suffix)
+  if (mode === 'xyz' || mode === 'xyzi')
+    return rowsAsXYZ(lines, sep, header, suffix, false, mode === 'xyzi')
   if (mode === 'xz') {
     check(w >= 2, 'XZ 截面至少需要两列')
     const axis = new Float64Array(h),
