@@ -10,6 +10,12 @@ function lookup(key: string, table: Record<string, string>) {
 }
 export const displayLabel = (value: string) => lookup(value, labels)
 export const wireUnit = (unit: string) => lookup(unit, units)
+// Count suffixes are translated before bundling. Never rewrite user-supplied titles or records.
+export function lineLabel(count: string | number, suffix = ' 行') {
+  return (
+    count + (english && Math.abs(Number(count)) === 1 ? suffix.replace(/\blines\b/, 'line') : suffix)
+  )
+}
 export function displayFormat(name: string) {
   if (!english) return name
   return name

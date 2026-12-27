@@ -21,7 +21,7 @@ import { laserCSV, laserNPZ } from './laser-output.ts'
 import { featureCSV } from './feature-output.ts'
 import { surfaceCSV } from './surface-output.ts'
 import { countsOf, pixelSummary } from './scores.ts'
-import { displayLabel } from './locale.ts'
+import { displayLabel, lineLabel } from './locale.ts'
 import { inspectScan, causes, primaryFinding } from './inspection.ts'
 import { inspectionCSV } from './report.ts'
 import { centerColumn } from './stripes.ts'
@@ -216,9 +216,9 @@ async function inspectItem(
           Number((g.max - g.min).toPrecision(6)) +
           (g.field.unit ? ' ' + g.field.unit : '')
         : '',
-      g.over && g.over + ' 行超限',
-      g.invalid && g.invalid + ' 行无法测量',
-      g.brief && g.brief + ' 行短段',
+      g.over && lineLabel(g.over, ' 行超限'),
+      g.invalid && lineLabel(g.invalid, ' 行无法测量'),
+      g.brief && lineLabel(g.brief, ' 行短段'),
     ])
     const canSave = details && g.count * 180 <= bytes
     return {
@@ -231,7 +231,7 @@ async function inspectItem(
       valid: g.valid,
       total: g.count,
       over: g.over,
-      note: note || g.valid + ' 行',
+      note: note || lineLabel(g.valid),
       trend: trend(g),
       ...position(ds, line, a.spec.channel === 'height' ? settings.offset : undefined),
       ...(i === undefined ? {} : seriesLocation(s, i, g.field.id)),

@@ -57,6 +57,25 @@ interface Field {
   pitch?: number
 }
 export const zoneMetric = (id: string) => typeof id === 'string' && id.endsWith('_zone')
+// A tool can report different quantities. Keep the tool as context only when
+// the field itself doesn't already identify it.
+export function seriesContext(tool: SeriesTool, field: string) {
+  const label = seriesTools[tool]
+  if (label.toLowerCase().split(' / ').includes(field.toLowerCase())) return ''
+  return tool === 'joint' ? '接缝' : label
+}
+export function limitText({ low, high, metric }: Pick<Rule, 'low' | 'high' | 'metric'>, unit = '') {
+  if (low === null && high === null) return '未设限'
+  const range =
+    zoneMetric(metric) && high !== null
+      ? '公差带宽 ≤ ' + 2 * high
+      : low === null
+        ? '≤ ' + high
+        : high === null
+          ? '≥ ' + low
+          : low + ' – ' + high
+  return range + (unit ? ' ' + unit : '')
+}
 const tracks = new Map([
   ['center', '中心'],
   ['centroid', '加权中心'],
@@ -127,14 +146,15 @@ export function contourDelta(s: Series, i: number) {
   return col === undefined ? NaN : s.values[col === s.extremeCols!.low[i] ? 1 : 2][i]
 }
 export const MAX_LINES = 2_000_000
-export function profileInfo(ds: Dataset, channel: Scalar) {
+type ProfileSource = Pick<Dataset, 'axis' | 'paired'> & { ordinate?: Dataset['ordinate'] | null }
+export function profileInfo(ds: ProfileSource, channel: Scalar) {
   const measured = channel === 'height' && (ds.axis || ds.paired)
   const kind = ds.ordinate ?? (channel === 'image' ? 'gray' : ds.paired ? 'range' : 'z')
   const numeric = kind === 'range' || kind === 'z'
   const name = { gray: '灰度', range: 'R', z: 'Z', coverage: '有效率 (%)', mean: '均值' }[kind]
   return { name, numeric, measured }
 }
-export function fieldsFor(ds: Dataset, channel: Scalar, tool: SeriesTool, scale: Scale): Field[] {
+export function fieldsFor(ds: ProfileSource, channel: Scalar, tool: SeriesTool, scale: Scale): Field[] {
   const { name, numeric, measured } = profileInfo(ds, channel)
   const xs = measured ? scale.x : scale.column
   const { xu, zu, unit } = profileUnits(name, numeric, measured, xs, numeric ? scale.z : undefined)

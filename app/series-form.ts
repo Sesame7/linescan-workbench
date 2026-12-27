@@ -1,4 +1,5 @@
 import { check, lineCount, message, type Dataset, type Scalar, type Bounds } from './model.ts'
+import { lineLabel } from './locale.ts'
 import { referenceField, bindReference } from './contour-form.ts'
 import { maxRadius } from './locate.ts'
 import { contourLabel, contourScale, type Contour } from './contour.ts'
@@ -249,7 +250,7 @@ export function seriesForm(
     const whole = n === lines && first.valueAsNumber === 0
     $('sWhole').hidden = whole
     $('sCount').textContent =
-      n > 0 && n <= lines ? (whole ? '全部 · ' : '') + n.toLocaleString('en-US') + ' 行' : ''
+      n > 0 && n <= lines ? (whole ? '全部 · ' : '') + lineLabel(n.toLocaleString('en-US')) : ''
     error('')
     try {
       actions.changed(read(true))

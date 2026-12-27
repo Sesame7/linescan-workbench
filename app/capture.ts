@@ -1,7 +1,8 @@
 import { clamp } from './model.ts'
 import { palettes } from './palette.ts'
 import { $, q, all, canvas, input, toast, download, fmt, comma } from './ui.ts'
-import { INVALID, seriesTools, interval, why, states } from './series.ts'
+import { INVALID, seriesContext, limitText, interval, why, states } from './series.ts'
+import { lineLabel } from './locale.ts'
 import type { Workspace } from './workspace.ts'
 
 function chartCaption() {
@@ -174,14 +175,14 @@ export async function snapshot(ws: Workspace) {
       gap = compact ? 23 : 27
     const { rule, field } = g
     const value = i >= 0 && i < g.count && g.state[i] !== INVALID ? fmt(g.values[i], 5) : '—'
-    const limits = g.limited
-      ? (rule.low ?? '不限') + ' ～ ' + (rule.high ?? '不限') + '   ·   连续 ' + rule.consecutive + ' 行'
-      : '未设限'
-    const tool = seriesTools[spec.tool] === field.name ? '' : seriesTools[spec.tool] + ' · '
+    const limits =
+      limitText(rule) +
+      (g.limited && rule.consecutive > 1 ? '   ·   连续 ' + lineLabel(rule.consecutive) : '')
+    const title = [seriesContext(spec.tool, field.name), field.name].filter(Boolean).join(' · ')
     ctx.fillStyle = g.over ? '#ad452d' : g.invalid || g.brief ? '#855611' : '#12665e'
     ctx.font = '600 15px "Segoe UI","Microsoft YaHei",sans-serif'
     ctx.fillText(
-      tool + field.name + ' ' + field.unit + '     ' + g.verdict + '    /    ' + comma(g.count) + ' 行',
+      title + ' ' + field.unit + '     ' + g.verdict + '    /    ' + lineLabel(comma(g.count)),
       x,
       top,
       max,
@@ -197,12 +198,11 @@ export async function snapshot(ws: Workspace) {
         (spec.end - 1),
       limits + '   ·   有效率 ≥ ' + rule.minValid + '%',
       '超限 ' +
-        comma(g.over) +
-        ' 行    短段 ' +
-        comma(g.brief) +
-        ' 行    无法测量 ' +
-        comma(g.invalid) +
-        ' 行',
+        lineLabel(comma(g.over)) +
+        '    短段 ' +
+        lineLabel(comma(g.brief)) +
+        '    无法测量 ' +
+        lineLabel(comma(g.invalid)),
       '最小 ' + fmt(g.min, 4) + '    均值 ' + fmt(g.mean, 4) + '    最大 ' + fmt(g.max, 4),
       '扫描行 ' + line + '     ' + value + ' ' + field.unit + '     ' + status,
     ]

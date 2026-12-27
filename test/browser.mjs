@@ -235,7 +235,8 @@ try {
   }
   for (const name of selected) {
     page.setDefaultTimeout(name === 'sample' ? 45000 : 15000)
-    if (name === 'viewer' && !(await visible('#openFirst'))) await page.reload()
+    if ((name === 'viewer' || name === 'synthetic') && !(await visible('#openFirst')))
+      await page.reload()
     console.log('Browser test · ' + name)
     await cases[name](page, ui)
   }

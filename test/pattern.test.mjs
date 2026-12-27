@@ -6,6 +6,7 @@ import { defaultPattern, checkPattern, gradePattern } from '../app/pattern.ts'
 import { regionCSV } from '../app/region-output.ts'
 import { csvRows } from './process-browser.mjs'
 import { evaluate } from '../app/batch.ts'
+import { description } from '../app/batch-output.ts'
 import { makePlan, readPlan } from '../app/plan.ts'
 import { stripFiles, stripWidth } from '../app/strip.ts'
 import { sweep } from '../app/sweep.ts'
@@ -171,6 +172,7 @@ test('calibrated centre straightness uses full width with symmetric limits and r
     const saved = makePlan(ds, job.settings, job.scale, action)
     const plan = readPlan(JSON.stringify(saved), ds)
     assert.ok(plan.schema.endsWith('plan-3'))
+    assert.match(description(plan), /中心最小区域偏差 · 公差带宽 ≤ 1 mm/)
     for (const scale of [{ column: 0.1 }, { pitch: 0.1 }, {}])
       assert.throws(() => makePlan(ds, job.settings, scale, action))
     const batch = await evaluate(engine, plan, 3e6)

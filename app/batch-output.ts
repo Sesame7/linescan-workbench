@@ -11,7 +11,7 @@ import { evaluationCSV, evaluationTable } from './mask-report.ts'
 import { esc, fmt } from './ui.ts'
 import { references, signs } from './surface.ts'
 import { dimensions } from './part-rule.ts'
-import { seriesTools, levelLabel } from './series.ts'
+import { checkRule, fieldsFor, seriesContext, levelLabel, limitText } from './series.ts'
 import { displayLabel } from './locale.ts'
 import { contourLabel } from './contour.ts'
 import { laserDescription } from './laser.ts'
@@ -32,13 +32,6 @@ import {
   type Decision,
 } from './suite.ts'
 
-export function limits(low: number | null, high: number | null, unit: string) {
-  if (low === null && high === null) return '未设限'
-  return (
-    (low === null ? '≤ ' + high : high === null ? '≥ ' + low : low + ' – ' + high) +
-    (unit ? ' ' + unit : '')
-  )
-}
 export function description(p: Plan) {
   try {
     return condition(p)
@@ -90,9 +83,12 @@ function condition(p: Plan) {
       a.spec.windows +
       ' 窗'
     )
-  if (a.kind === 'series')
+  if (a.kind === 'series') {
+    const { channel, tool } = a.spec
+    const { name } = checkRule(a.rule, fieldsFor(p.input, channel, tool, p.scale))
     return [
-      seriesTools[a.spec.tool],
+      seriesContext(tool, name),
+      name,
       a.spec.contour
         ? contourLabel(a.spec.contour) + (a.spec.contour.center ? ' · 扣除中位差' : ' · 直接比较')
         : '',
@@ -104,12 +100,13 @@ function condition(p: Plan) {
           a.spec.seam.level +
           ' mm'
         : '',
-      limits(a.rule.low, a.rule.high, displayLabel(p.unit)),
+      limitText(a.rule, displayLabel(p.unit)),
       a.rule.consecutive > 1 ? '连续 ' + a.rule.consecutive + ' 行' : '',
       a.spec.tracking ? '跟踪 ±' + a.spec.tracking.radius + ' 列' : '',
     ]
       .filter(Boolean)
       .join(' · ')
+  }
   if (a.kind === 'surface')
     return [
       a.spec.peer?.name ?? references[a.spec.baseline],
@@ -144,7 +141,7 @@ function condition(p: Plan) {
     ? '点云处理 · ' + displayLabel(p.unit)
     : dimensions[rule.metric] +
         ' · ' +
-        limits(rule.low, rule.high, rule.metric === 'count' ? '个' : displayLabel(p.unit))
+        limitText(rule, rule.metric === 'count' ? '个' : displayLabel(p.unit))
 }
 export const asValue = (v?: number, unit?: string) =>
   Number.isFinite(v) ? fmt(v, 5) + (unit ? ' ' + unit : '') : '—'

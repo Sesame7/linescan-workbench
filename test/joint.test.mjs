@@ -6,6 +6,7 @@ import { jointProfile } from '../app/joint.ts'
 import { sweep } from '../app/sweep.ts'
 import { grade, interval, seriesLocation, why } from '../app/series.ts'
 import { readPlan } from '../app/plan.ts'
+import { description } from '../app/batch-output.ts'
 import { jointScale, jointSpec, jointSuite, jointSample } from '../scripts/joint-sample.mjs'
 
 const pins = [5, 30, 90, 115],
@@ -84,6 +85,10 @@ test('independent slopes report included angle and test both edges at their own 
 test('the same panel sweep reproduces known intervals across frame boundaries and excludes all ambiguous rows', async () => {
   const { engine, ds } = await open([input('joint.zip', zipSync(jointSample(), { level: 1 }))], 1)
   const tasks = jointSuite(ds).tasks
+  const conditions = tasks.map(t => description(t.plan))
+  assert.match(conditions[0], /^间隙 · .*2.9 – 3.5 mm/)
+  assert.match(conditions[1], /^面差 · .*-0.25 – 0.25 mm/)
+  assert.match(conditions[2], /基面夹角 · .*≤ 2 °/)
   const plan = readPlan(JSON.stringify(tasks[0].plan), ds)
   assert.deepEqual(plan.action.spec, jointSpec())
   const job = { spec: jointSpec(), settings: ds.defaults, scale: jointScale }

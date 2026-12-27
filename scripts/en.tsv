@@ -373,8 +373,6 @@ X、Y · mm/单位	X, Y · mm/unit
 跟踪基准列	Tracking columns
 ·    扫描行	· Scan lines
 ·   有效率 ≥	· Coverage ≥
-行    短段	lines in short runs
-行    无法测量	unmeasurable lines
 短段	Short runs
 无法测量	Unmeasurable
 区间   ·	intervals ·
@@ -1985,7 +1983,7 @@ px 缺测	px missing
 范围外	Outside range
 列   ·	cols ·
 匹配	Match
-带宽 ≤	Width ≤
+公差带宽 ≤	Tolerance width ≤
 回查原始采集	Inspect source capture
 逐行趋势，左右方向键定位	Line trend. Use left and right arrows to navigate.
 定位扫描行	Go to scan line
@@ -2756,6 +2754,7 @@ mm · 有效率 ≥	mm · Coverage ≥
 接缝内有效采样不足	Insufficient measured samples in gap
 接缝边缘投影交叉	Projected gap edges overlap
 间隙 / 面差	Gap / flush
+接缝	Joint
 测宽深度	Gap depth
 接缝测量需要高度通道	Panel gaps require height data
 间隙	Gap

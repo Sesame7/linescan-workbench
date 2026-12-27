@@ -131,6 +131,7 @@ export async function exerciseLanguage(
 
 // The release bundle includes a smaller edition without any real capture.
 export async function exerciseSynthetic(page, { click, save, loaded, waitText, content }) {
+  const home = page.url()
   await click('#trySample')
   await loaded()
   await waitText('#fileTitle', '示例')
@@ -155,8 +156,22 @@ export async function exerciseSynthetic(page, { click, save, loaded, waitText, c
     await loaded()
     await waitText('#fileTitle', '02-shift')
     await page.waitForSelector('#panels[aria-busy=false]')
+    await waitText('#sOver', lang === 'en' ? '82 lines' : '82 行')
+    assert.equal(await content('#sShort b'), lang === 'en' ? '1 line' : '1 行')
+    await page.keyboard.press('a')
+    for (const metric of lang === 'en'
+      ? ['Gap ·', 'Flush ·', 'Panel angle ·']
+      : ['间隙 ·', '面差 ·', '基面夹角 ·'])
+      await waitText('#batchItems', metric)
+    await click('#batchRun')
+    await waitText('#batchGroups', lang === 'en' ? '73 unmeasurable lines' : '73 行无法测量')
+    if (lang === 'en') {
+      const text = await content('#batchGroups')
+      assert.match(text, /1 line in short runs/)
+      assert.doesNotMatch(text, /\p{Script=Han}/u)
+    }
   }
-  console.log(
-    'Both synthetic editions: simulated initial view, rollback on a vehicle project and portable project restore OK',
-  )
+  await page.goto(home)
+  await page.waitForSelector('#openFirst')
+  console.log('Both synthetic editions: sample, rollback, project restore and panel checks OK')
 }

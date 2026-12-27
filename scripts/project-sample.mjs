@@ -20,6 +20,11 @@ export async function projectSample() {
   const ds = await engine.open(args)
   const batch = jointSuite(ds),
     plan = batch.tasks[0].plan
+  // Projects preserve their editable labels across languages. Let the viewer
+  // show the translated metric beside each stable drawing symbol.
+  batch.name = 'Panel 01–03'
+  for (const task of batch.tasks)
+    task.name = { gap: 'W', flush: 'Δh', angle: 'α' }[task.plan.action.rule.metric]
   const p = checkedProject(
     {
       schema: projectSchema,

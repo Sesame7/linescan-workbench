@@ -1,7 +1,7 @@
-import { displayLabel } from './locale.ts'
+import { displayLabel, lineLabel } from './locale.ts'
 import { $, btn, download, esc, fmt, toast, modalTask } from './ui.ts'
 import { message } from './model.ts'
-import { fieldsFor, seriesTools, metricsFor, zoneMetric, levelLabel } from './series.ts'
+import { fieldsFor, seriesTools, checkRule, zoneMetric, levelLabel, limitText } from './series.ts'
 import { contourLabel } from './contour.ts'
 import { directions } from './process-options.ts'
 import { makePlan, readPlan, type Plan, type PlanAction } from './plan.ts'
@@ -58,25 +58,16 @@ function summary(ws: Workspace, p: Plan) {
     if (q.tolerance !== null) pairs.push(['双向最低覆盖率', q.minCoverage + '%'])
   } else if (a.kind === 'series') {
     const { channel, tool, pins, start, end } = a.spec
-    const { metric, low, high, consecutive, minValid } = a.rule
-    const m = metricsFor(fieldsFor(ws.ds, channel, tool, p.scale)).find(f => f.id === metric)!
-    const unit = displayLabel(p.unit) ? ' ' + displayLabel(p.unit) : ''
-    const limits =
-      low === null
-        ? high === null
-          ? '未设限'
-          : '≤ ' + high + unit
-        : high === null
-          ? '≥ ' + low + unit
-          : low + ' – ' + high + unit
+    const { low, high, consecutive, minValid } = a.rule
+    const m = checkRule(a.rule, fieldsFor(ws.ds, channel, tool, p.scale))
     pairs.push(
       [
         '通道',
         (channel === 'image' ? '灰度' : ws.ds.paired ? 'R / X' : '高度') + ' · ' + seriesTools[tool],
       ],
       ['列', pins.join('、')],
-      ['扫描行', p.allLines ? '全部 · ' + end + ' 行' : start + ' – ' + (end - 1)],
-      [m.name, zoneMetric(m.id) && high !== null ? '公差带宽 ' + high * 2 + unit : limits],
+      ['扫描行', p.allLines ? '全部 · ' + lineLabel(end) : start + ' – ' + (end - 1)],
+      [m.name, limitText(a.rule, displayLabel(p.unit))],
     )
     if (!zoneMetric(m.id) && (low !== null || high !== null))
       pairs.push(['连续行数', String(consecutive)])

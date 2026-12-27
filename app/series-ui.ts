@@ -1,4 +1,5 @@
 import { acquired, sourceLabel } from './provenance.ts'
+import { lineLabel } from './locale.ts'
 import { $, all, btn, canvas, comma, download, fmt, icon, input, pressed, toast, esc } from './ui.ts'
 import { check, clamp, lineCount, message, recordAt, type Options } from './model.ts'
 import { edgeGuides, teach, tracker } from './locate.ts'
@@ -26,7 +27,8 @@ import {
   HIGH,
   BRIEF_HIGH,
   MAX_LINES,
-  seriesTools,
+  seriesContext,
+  limitText,
   type Grade,
   type Series,
   type SweepJob,
@@ -501,20 +503,9 @@ export class SeriesPanel {
         : g.shorts.length
           ? 'shorts'
           : 'events'
-    const limits = g.limited
-      ? zone
-        ? '带宽 ≤ ' + fmt(rule.high! * 2, 6)
-        : rule.low === null
-          ? '≤ ' + rule.high
-          : rule.high === null
-            ? '≥ ' + rule.low
-            : rule.low + ' – ' + rule.high
-      : ''
     const description = [
-      seriesTools[spec.tool].toLowerCase().split(' / ').includes(field.name.toLowerCase())
-        ? ''
-        : seriesTools[spec.tool],
-      limits,
+      seriesContext(spec.tool, field.name),
+      g.limited ? limitText(rule) : '',
       rule.consecutive > 1 && g.limited ? '连续 ' + rule.consecutive + ' 行' : '',
     ]
       .filter(Boolean)
@@ -524,7 +515,7 @@ export class SeriesPanel {
     const body = $('seriesBody')
     body.innerHTML = `<div id="sReport">
     <div class="sTop">
-      <div class="sSummary"><strong class="${verdict}" id="sVerdict">${g.verdict}</strong><span>${comma(g.count)} 行</span>${adjustButton()}</div>
+      <div class="sSummary"><strong class="${verdict}" id="sVerdict">${g.verdict}</strong><span>${lineLabel(comma(g.count))}</span>${adjustButton()}</div>
       <div class="sHeadline"><span>${field.name}${field.unit ? ' · ' + field.unit : ''}</span><small>${esc(description)}</small></div>
       <canvas id="sTrend" tabindex="0" aria-label="逐行趋势，左右方向键定位"></canvas>
       <div id="sAt">
@@ -548,9 +539,9 @@ export class SeriesPanel {
         .join('')}</div>
     </div>
     <div class="sTabs" ${!g.over && !g.invalid && !g.brief ? 'hidden' : ''}>
-      <button id="sOver" ${!g.over ? 'disabled' : ''}>超限 <b>${comma(g.over)} 行</b></button>
-      <button id="sShort" class="sBrief" title="未达到连续行数的偏差" ${g.brief ? '' : 'hidden'}>短段 <b>${comma(g.brief)} 行</b></button>
-      <button id="sGaps" ${!g.invalid ? 'disabled' : ''}>无法测量 <b>${comma(g.invalid)} 行</b></button>
+      <button id="sOver" ${!g.over ? 'disabled' : ''}>超限 <b>${lineLabel(comma(g.over))}</b></button>
+      <button id="sShort" class="sBrief" title="未达到连续行数的偏差" ${g.brief ? '' : 'hidden'}>短段 <b>${lineLabel(comma(g.brief))}</b></button>
+      <button id="sGaps" ${!g.invalid ? 'disabled' : ''}>无法测量 <b>${lineLabel(comma(g.invalid))}</b></button>
     </div>
     <div id="sList"></div>
     <div class="sFoot"><button id="sSave">保存方案</button><button id="sDetails">测量详情 ${icon('down')}</button></div>
@@ -668,7 +659,7 @@ export class SeriesPanel {
               ? 'Δ ' + fmt(contourDelta(s, worst), 4)
               : `${kind === HIGH || kind === BRIEF_HIGH ? '↑' : '↓'} ${fmt(g.values[worst], 4)}`
           const range = end === i + 1 ? String(i + start) : `${i + start} – ${end + start - 1}`
-          return `<button data-interval="${i}" data-end="${end}" data-go="${start + worst}" title="定位扫描行 ${start + worst}"><span>${range}</span><small>${comma(end - i)} 行</small><b style="color:${tone(kind)}">${esc(value)}</b></button>`
+          return `<button data-interval="${i}" data-end="${end}" data-go="${start + worst}" title="定位扫描行 ${start + worst}"><span>${range}</span><small>${lineLabel(comma(end - i))}</small><b style="color:${tone(kind)}">${esc(value)}</b></button>`
         })
         .join('') +
       (items.length > pageSize

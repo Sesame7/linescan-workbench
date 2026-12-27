@@ -80,6 +80,7 @@ export async function exercisePatterns(
   await page.fill('#sBandWidth', '1')
   await click('#sStart')
   await waitText('#sOver', '436 行')
+  await waitText('.sHeadline', '公差带宽 ≤ 1')
   await click('[data-extreme="168"]')
   assert.equal(await page.inputValue('#sLine'), '168')
   await click('[data-extreme="48"]')
