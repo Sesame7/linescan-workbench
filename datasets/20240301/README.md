@@ -2,7 +2,9 @@
 
 本数据集及其衍生材料不在项目代码的 MIT 授权范围内。详见[许可范围](../../NOTICE.md)。
 
-[下载 v1](https://github.com/Sesame7/linescan-workbench/releases/tag/data-20240301-v1)　[恢复方法](../../README.md#恢复原始图像)　[原图清单](files.csv)　[压缩包清单](archives.csv)
+[下载车体主段 v1](https://github.com/Sesame7/linescan-workbench/releases/tag/data-20240301-v1)　[恢复方法](../../README.md#恢复原始图像)　[原图清单](files.csv)　[压缩包清单](archives.csv)
+
+本页说明原车体主段。另有[完整采集及恢复工具](supplement/README.md)和[离线全程索引](https://github.com/Sesame7/linescan-workbench/releases/download/data-20240301-supplement-v1/LineScan-20240301-Index.html)，涵盖 494 张灰度图、493 对 R/X 和 4 份雷达记录。
 
 保留两次采集中的车体主段，包含转向架、车侧面板和双格栅。共 202 张灰度图和 203 对 R/X，合计 608 个文件，7,107,922,432 字节。原始文件逐字节保留，未裁切、重编码或遮盖铭牌。部分边界帧含连接结构。
 
@@ -39,7 +41,7 @@
 
 ## 原始采集的整理过程
 
-v1 以连续帧为单位筛选。背景和弱信号段、辅助车辆、端部过渡、孤立末帧、雷达日志以及配置和标记文件均未加入发布包。只使用已发布的图像就能复现预览和分析。
+车体主段 v1 以连续帧为单位筛选。仅用本批的 608 个文件即可复现上述预览和分析。背景和弱信号段、辅助车辆、端部过渡、孤立末帧及雷达日志由[补充发布](supplement/README.md)单独提供。配置和标记文件均未收录。
 
 如持有完整原始采集，可在独立工作副本运行 `python tools/curate.py <原始目录>`。脚本核对两次采集的目录、序号、通道和文件长度，将所选图像及其余图像和雷达日志分开复制，记录校验值。其他文件只列入跳过清单。此脚本仅适用于本批次。
 

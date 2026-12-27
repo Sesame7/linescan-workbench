@@ -74,7 +74,9 @@
 
 ## 用车侧数据试一次
 
-[2024-03-01 车侧扫描](datasets/20240301/README.md) 包含 OUT、IN 两次反向采集。可同时选中发布页里的 26 个 ZIP，或打开恢复后的 `data/20240301/` 文件夹。
+[2024-03-01 车体主段](datasets/20240301/README.md) 包含 OUT、IN 两次反向采集。下面的复核使用原有的 26 个 ZIP，可同时选中这些分包，或打开恢复后的 `data/20240301/` 文件夹。
+
+想看两次采集的全程，可先下载 [2.8 MB 离线索引](https://github.com/Sesame7/linescan-workbench/releases/download/data-20240301-supplement-v1/LineScan-20240301-Index.html)，按帧查看灰度、R 轮廓和对应的原图分包。[补充数据](datasets/20240301/supplement/README.md)含辅助车辆、连接段、背景、弱回波和雷达记录。
 
 1. 在 **OUT** 中打开 **双通道**，移动光标查看灰度与 R/X 的帧行对应。按 `J` 定位灰度第 132 帧第 949 行，对应 R/X 第 133 帧第 794 行。
 2. 切换 **两次过车** 查看同一局部的配准结果。配准位置是估计值，两次采集的车辆身份未经独立核实。
@@ -91,7 +93,7 @@
 
 ## 恢复原始图像
 
-Git 仓库保存源码、小型示例和校验清单。26 个 ZIP 存放在 GitHub Releases，无需 Git LFS。恢复原图需 Python 3.11 或更新版本，建议预留 10 GB 可用空间。
+Git 仓库保存源码、小型示例和校验清单。原图分包存放在 GitHub Releases，无需 Git LFS。使用 Python 3.11 或更新版本。只恢复车体主段建议预留 10 GB 可用空间。
 
 ```sh
 git clone https://github.com/Sesame7/linescan-workbench.git
@@ -106,6 +108,8 @@ python tools/restore.py
 | 只下载 OUT | `python tools/restore.py --direction out` |
 | 已有完整 ZIP 目录 | `python tools/restore.py --archives work/release` |
 | 仅校验已有原图 | `python tools/restore.py --verify` |
+
+要保留两个方向的**完整采集**，可直接解压[恢复工具包](https://github.com/Sesame7/linescan-workbench/releases/download/data-20240301-supplement-v1/LineScan-Restore-20240301.zip)，或在本仓库运行 `python tools/restore.py --complete`。建议预留 24 GB。42 个 ZIP 合计约 3.11 GB，恢复后在 `data/complete/20240301/` 得到 1,484 个原文件。用 `python tools/restore.py --complete --verify` 离线核验。[恢复范围与分包说明](datasets/20240301/supplement/README.md#恢复和核验)
 
 ## 开发与验证
 

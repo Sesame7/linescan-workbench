@@ -47,7 +47,9 @@ The first command repeats the saved group. The second checks all three parts and
 
 ## Explore a real scan
 
-The [rail vehicle dataset](datasets/20240301/README.md) contains 608 files from two passes in opposite directions. Open all 26 ZIP files together or restore the files locally. In **OUT**, choose **Dual** and jump to intensity frame 132, row 949. The aligned height reading is in frame 133, row 794. **Passes** compares corresponding regions using an estimated alignment.
+The [rail vehicle body sample](datasets/20240301/README.md) contains 608 files from two passes in opposite directions. Open all 26 ZIP files together or restore the files locally. In **OUT**, choose **Dual** and jump to intensity frame 132, row 949. The aligned height reading is in frame 133, row 794. **Passes** compares corresponding regions using an estimated alignment.
+
+For both complete passes, open the [2.8 MB offline index](https://github.com/Sesame7/linescan-workbench/releases/download/data-20240301-supplement-v1/LineScan-20240301-Index.html) and choose **English**. It includes per-frame download links, auxiliary vehicles, sparse returns, background and radar plots.
 
 The scan lacks a verified distance scale along the vehicle. Treat the surface as relative geometry. The identity of the vehicle across passes has not been independently confirmed. The grille counts and low-coverage intervals are useful for review and do not establish a mechanical fault.
 
@@ -59,6 +61,8 @@ cd linescan-workbench
 python tools/restore.py
 python tools/restore.py --verify
 ```
+
+For all 1,484 original files, extract the [restore kit](https://github.com/Sesame7/linescan-workbench/releases/download/data-20240301-supplement-v1/LineScan-Restore-20240301.zip) or use this repository. Allow 24 GB of free space. Run `python tools/restore.py --complete`, then `python tools/restore.py --complete --verify` to check the result offline. See the [dataset notes](datasets/20240301/supplement/README.md#english) for scope and limitations.
 
 ## Build and test
 

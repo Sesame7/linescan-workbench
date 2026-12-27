@@ -1,0 +1,1028 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>LineScan · 2024-03-01 · 车侧采集索引</title>
+    <!-- @@LICENSE@@ -->
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        color-scheme: light;
+        --ink: #152c32;
+        --muted: #516971;
+        --line: #d6e1e0;
+        --green: #08685c;
+        --sel: #86f2d1;
+      }
+      body {
+        margin: 0;
+        background: #f4f7f7;
+        color: var(--ink);
+        font:
+          14px/1.5 'Segoe UI',
+          'Microsoft YaHei UI',
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+      }
+      main,
+      .bar {
+        width: min(1320px, 94%);
+        margin: auto;
+      }
+      header {
+        background: white;
+        border-bottom: 1px solid var(--line);
+      }
+      .bar,
+      nav,
+      .row,
+      .flex,
+      .tabs,
+      .info,
+      .jumps,
+      #download,
+      .bandLabel,
+      .files,
+      .legend {
+        display: flex;
+        align-items: center;
+      }
+      .bar {
+        min-height: 62px;
+        gap: 16px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        font-size: 17px;
+        letter-spacing: -0.55px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 600;
+        border-left: 1px solid var(--line);
+        padding-left: 16px;
+      }
+      .date {
+        color: var(--muted);
+        font-size: 13px;
+      }
+      nav {
+        margin-left: auto;
+        gap: 22px;
+        font-size: 13px;
+      }
+      button,
+      input,
+      summary,
+      a {
+        font: inherit;
+        color: inherit;
+      }
+      button,
+      summary,
+      a {
+        cursor: pointer;
+      }
+      button {
+        background: transparent;
+        color: var(--muted);
+        border: 0;
+        padding: 7px 12px;
+        font-weight: 500;
+        border-radius: 6px;
+      }
+      button:hover {
+        background: #e4edeb;
+        color: var(--green);
+      }
+      button:disabled {
+        cursor: default;
+        opacity: 0.46;
+        background: transparent;
+      }
+      a {
+        color: var(--green);
+        font-weight: 600;
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      :focus-visible {
+        outline: 3px solid #c9861e;
+        outline-offset: 3px;
+      }
+      #language {
+        padding: 5px 9px;
+        border: 1px solid var(--line);
+      }
+      .row {
+        justify-content: space-between;
+        margin: 18px 0 13px;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .flex {
+        gap: 12px;
+      }
+      .tabs {
+        padding: 3px;
+        background: #e2eae9;
+        border-radius: 8px;
+      }
+      .tabs button {
+        font-weight: 650;
+        font-size: 13px;
+        min-width: 62px;
+      }
+      .tabs [aria-pressed='true'] {
+        background: #fff;
+        color: var(--green);
+        box-shadow: 0 1px 3px #09272a26;
+      }
+      .jumps {
+        gap: 3px;
+        flex-wrap: wrap;
+      }
+      .jumps [aria-pressed='true'] {
+        color: #075c52;
+        background: #d9eee8;
+      }
+      small,
+      .muted,
+      .bandLabel,
+      .legend,
+      footer {
+        color: var(--muted);
+        font-size: 13px;
+      }
+      #overview,
+      .track {
+        position: relative;
+        overflow: hidden;
+        background: #08141d;
+        border-radius: 7px;
+        cursor: crosshair;
+        touch-action: pan-y;
+        user-select: none;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      #overview {
+        height: 44px;
+        cursor: pointer;
+      }
+      #window {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        border: 2px solid var(--sel);
+        border-radius: 4px;
+        box-shadow: 0 0 0 2000px #0a1a24a3;
+        pointer-events: none;
+      }
+      #ticks {
+        display: flex;
+        justify-content: space-between;
+        font:
+          12px/1.7 Consolas,
+          monospace;
+        color: var(--muted);
+        padding: 0 1px;
+        margin: 2px 0 7px;
+      }
+      .track {
+        aspect-ratio: var(--ratio, 5.32);
+      }
+      .track::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: var(--pos);
+        width: var(--span);
+        box-sizing: border-box;
+        border-inline: 1px solid var(--sel);
+        background: #84f9cc10;
+        pointer-events: none;
+      }
+      .bandLabel {
+        justify-content: space-between;
+        height: 29px;
+        gap: 5px;
+      }
+      .bandLabel strong {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .legend {
+        gap: 8px;
+        font-size: 12px;
+      }
+      #scale {
+        width: 104px;
+        height: 7px;
+        border-radius: 4px;
+      }
+      .info {
+        padding: 14px 0 12px;
+        gap: 18px;
+        flex-wrap: wrap;
+      }
+      #stepper {
+        background: white;
+        border: 1px solid #c5d4d3;
+        border-radius: 7px;
+        gap: 0;
+        overflow: hidden;
+      }
+      #stepper button {
+        padding: 5px 9px;
+        line-height: 1;
+        font-size: 22px;
+        color: var(--green);
+      }
+      #frame {
+        text-align: center;
+        border: 0;
+        width: 51px;
+        font-weight: 600;
+        padding: 6px 0;
+        color: var(--ink);
+        appearance: textfield;
+        background: transparent;
+      }
+      #frame::-webkit-inner-spin-button,
+      #frame::-webkit-outer-spin-button {
+        appearance: none;
+      }
+      #stamp {
+        font-family: Consolas, monospace;
+        font-size: 15px;
+      }
+      #download {
+        gap: 7px;
+        margin-left: auto;
+        flex-wrap: wrap;
+      }
+      #download a {
+        padding: 9px 14px;
+        background: var(--green);
+        color: white;
+        font-size: 13px;
+        border-radius: 7px;
+        display: inline-flex;
+        gap: 8px;
+        align-items: center;
+      }
+      #download a:hover {
+        background: #07574d;
+        text-decoration: none;
+      }
+      #download a span {
+        color: #c6f3e6;
+        font-size: 12px;
+        font-weight: 400;
+      }
+      #download a svg {
+        width: 16px;
+        height: 16px;
+        stroke: currentColor;
+        stroke-width: 1.7;
+        fill: none;
+      }
+      #note {
+        color: #95510b;
+        margin: 0 0 12px;
+      }
+      #note:empty {
+        display: none;
+      }
+      summary {
+        padding: 13px 0;
+        font-weight: 600;
+        user-select: none;
+      }
+      details {
+        border-top: 1px solid var(--line);
+      }
+      details[open] {
+        padding-bottom: 12px;
+      }
+      details p,
+      footer {
+        margin: 5px 0 12px;
+        line-height: 1.65;
+      }
+      details .flex {
+        flex-wrap: wrap;
+      }
+      .files {
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .files code {
+        background: #e6edec;
+        padding: 4px 7px;
+        border-radius: 4px;
+        font-size: 13px;
+        overflow-wrap: anywhere;
+      }
+      #radar {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+      }
+      .plot {
+        min-width: 0;
+      }
+      .plot canvas {
+        height: 86px;
+        margin: 6px 0;
+      }
+      #archives {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+        gap: 4px 14px;
+        margin-bottom: 12px;
+      }
+      #archives a {
+        display: flex;
+        justify-content: space-between;
+        border-bottom: 1px solid var(--line);
+        font-size: 13px;
+        padding: 5px 0;
+      }
+      #archives small {
+        font-weight: 400;
+      }
+      footer {
+        border-top: 1px solid var(--line);
+        padding: 12px 0 22px;
+        margin: 0;
+        font-size: 12px;
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      #failure {
+        color: #9a4e19;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (min-width: 1000px) and (max-height: 840px) {
+        main {
+          width: min(90%, 138vh);
+        }
+        .bar {
+          min-height: 52px;
+        }
+        .row {
+          margin: 10px 0;
+        }
+        #overview {
+          height: 32px;
+        }
+        #ticks {
+          margin: 0;
+        }
+        .info {
+          padding: 10px 0;
+        }
+      }
+      @media (max-width: 850px) {
+        .bar {
+          gap: 10px;
+        }
+        .brand b,
+        .date {
+          display: none;
+        }
+        nav {
+          gap: 15px;
+        }
+        h1 {
+          border: none;
+          padding: 0;
+        }
+        .info {
+          gap: 10px;
+        }
+        #download {
+          margin-left: 0;
+        }
+        .row {
+          gap: 6px;
+        }
+        .jumps button {
+          padding: 6px 10px;
+        }
+      }
+      @media (max-width: 620px) {
+        main,
+        .bar {
+          width: calc(100% - 28px);
+        }
+        .bar {
+          min-height: 54px;
+          gap: 8px;
+        }
+        h1 {
+          font-size: 14px;
+        }
+        .brand svg {
+          width: 27px;
+        }
+        nav {
+          gap: 10px;
+          font-size: 12px;
+        }
+        nav a:first-child {
+          display: none;
+        }
+        #language {
+          padding: 3px 5px;
+        }
+        .row {
+          margin: 12px 0 7px;
+          display: block;
+        }
+        .row > .flex {
+          justify-content: space-between;
+        }
+        .tabs button {
+          padding: 6px 10px;
+          min-width: 56px;
+        }
+        .jumps {
+          margin-top: 6px;
+          gap: 1px;
+          justify-content: space-between;
+        }
+        .jumps button {
+          font-size: 13px;
+          padding: 5px 6px;
+        }
+        #overview {
+          height: 36px;
+        }
+        #ticks {
+          margin-bottom: 0;
+        }
+        #scale {
+          width: 68px;
+        }
+        .legend {
+          gap: 4px;
+        }
+        #stamp {
+          font-size: 13px;
+        }
+        #download {
+          width: 100%;
+        }
+        #download a {
+          padding: 8px 10px;
+          justify-content: center;
+          flex: 1;
+          white-space: nowrap;
+        }
+        .info {
+          gap: 8px;
+          justify-content: space-between;
+        }
+        #frame {
+          width: 42px;
+        }
+        #stepper button {
+          padding: 6px;
+        }
+        small,
+        .muted,
+        .bandLabel,
+        .legend,
+        .bandLabel strong {
+          font-size: 12px;
+        }
+        #radar {
+          grid-template-columns: 1fr;
+        }
+        .files code {
+          font-size: 11px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <div class="brand">
+          <svg width="33" height="33" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+            <rect x="1" y="1" width="34" height="34" rx="9" fill="#12665e" />
+            <g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8">
+              <path d="M7.75 14 18 8.8 28.25 14 18 19.2Z" stroke="#fff" />
+              <path d="m7.75 18.4 10.25 5.2 10.25-5.2" stroke="#c3f6e6" />
+              <path d="m7.75 22.8 10.25 5.2 10.25-5.2" stroke="#7fd4bf" />
+            </g></svg
+          ><b>LineScan</b>
+        </div>
+        <h1 data-en="Scan index">车侧采集索引</h1>
+        <span class="date">2024.03.01</span>
+        <nav>
+          <a
+            id="workbench"
+            href="https://github.com/Sesame7/linescan-workbench/releases/download/v1.0.0/LineScan-Workbench.html"
+            data-en="Workbench"
+            >工作台</a
+          >
+          <a
+            id="restore"
+            href="https://github.com/Sesame7/linescan-workbench/releases/download/data-20240301-supplement-v1/LineScan-Restore-20240301.zip"
+            data-en="Restore kit"
+            >恢复工具包</a
+          >
+          <button id="language">English</button>
+        </nav>
+      </div>
+    </header>
+    <main>
+      <p id="failure">正在读取离线索引…</p>
+      <div id="explore" hidden>
+        <div class="row">
+          <div class="flex">
+            <div class="tabs" role="group" aria-label="方向 / Pass">
+              <button id="out">OUT</button><button id="in">IN</button>
+            </div>
+            <span class="muted" id="total"></span>
+          </div>
+          <div class="jumps" id="jumps" role="group" aria-label="区段 / Sections">
+            <button data-en="Auxiliary">辅助车辆</button><button data-en="Body">车体主段</button
+            ><button data-en="End">端部</button><button data-en="Sparse">弱回波</button
+            ><button data-en="Last">末帧</button>
+          </div>
+        </div>
+        <div id="overview">
+          <canvas id="all" aria-label="全程灰度 / Full intensity strip"></canvas>
+          <div id="window"></div>
+        </div>
+        <div id="ticks"></div>
+        <div id="stage">
+          <div class="bandLabel"><strong data-en="Intensity">灰度</strong><span id="span"></span></div>
+          <div class="track"><canvas id="gray" aria-label="灰度 / Intensity"></canvas></div>
+          <div class="bandLabel">
+            <strong data-en="Range · R">轮廓 · R</strong>
+            <div class="legend">800 <canvas id="scale"></canvas> 2400</div>
+          </div>
+          <div class="track"><canvas id="depth" aria-label="轮廓 / Range"></canvas></div>
+        </div>
+        <div class="info">
+          <div class="flex" id="stepper">
+            <button id="prev" aria-label="上一帧 / Previous frame">‹</button>
+            <input id="frame" type="number" min="1" inputmode="numeric" aria-label="帧号 / Frame" />
+            <button id="next" aria-label="下一帧 / Next frame">›</button>
+          </div>
+          <span id="stamp"></span><span class="muted" id="coverage"></span>
+          <div id="download"></div>
+        </div>
+        <div id="note" role="status"></div>
+        <details id="details">
+          <summary data-en="Frame details">帧详情</summary>
+          <div class="files" id="paths"></div>
+          <p id="counts"></p>
+          <p
+            class="muted"
+            data-en="Both strips use frame numbers in recorded order without alignment. Each cell averages up to 19 × 19 samples. Intensity is brightened. R averages finite pairs with positive R and X other than −1 or −1,000,000. Colors saturate at the scale ends. Coverage includes the background."
+          >
+            两条带按采集帧号排列，未校正行偏移。每格最多取 19 × 19 点均值。灰度经提亮，R 仅统计有限值、R
+            &gt; 0 且 X 不为 −1 或 −1000000 的点对。超出色标按端点显示，覆盖率包含背景。
+          </p>
+          <a
+            href="https://github.com/Sesame7/linescan-workbench/releases/download/data-20240301-supplement-v1/frames.csv"
+            data-en="Frame table · CSV"
+            >逐帧统计 · CSV</a
+          >
+        </details>
+        <details id="logs">
+          <summary id="radarTitle"></summary>
+          <div id="radar"></div>
+          <small id="radarScale"></small>
+          <p
+            class="muted"
+            data-en="Each dot is a recorded value on the pass time axis. Units and synchronization with the camera are unverified."
+          >
+            每个点代表一条原始读数，横轴为本次采集的雷达记录时间。单位及与相机的同步关系未经确认。
+          </p>
+          <a id="radarLink" data-en="Download all four logs · ZIP">下载全部 4 份记录 · ZIP</a>
+        </details>
+        <details>
+          <summary data-en="All 42 archives · 3.11 GB">全部 42 个分包 · 3.11 GB</summary>
+          <div id="archives"></div>
+          <a
+            href="https://github.com/Sesame7/linescan-workbench/tree/main/datasets/20240301/supplement"
+            data-en="Dataset notes and verification"
+            >数据说明与校验方法</a
+          >
+        </details>
+      </div>
+      <footer>
+        <span data-en="2024-03-01 · 494 BMP · 493 R/X pairs">2024-03-01 · 494 张灰度图 · 493 对 R/X</span
+        ><span
+          data-en="MIT covers original code by Sesame7 only. Recordings and derived data are excluded."
+          >MIT 仅适用于 Sesame7 自有代码。采集及衍生资料不在授权范围内。</span
+        >
+      </footer>
+    </main>
+    <script id="model" type="application/json">
+      @@MODEL@@
+    </script>
+    <script id="samples" type="application/octet-stream">
+      @@SAMPLES@@
+    </script>
+    <script>
+      'use strict'
+      const $ = id => document.getElementById(id)
+      const { frames, radar, bundles, across, along } = JSON.parse($('model').textContent)
+      const link = entry =>
+        'https://github.com/Sesame7/linescan-workbench/releases/download/' +
+        entry.release +
+        '/' +
+        entry.name
+      const volume = entry =>
+        entry.bytes < 1e6
+          ? Math.round(entry.bytes / 1e3) + ' kB'
+          : (entry.bytes / 1e6).toFixed(1) + ' MB'
+      const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
+      const pad = x => String(x).padStart(3, '0')
+      const label = (cn, en) => (english ? en : cn)
+      const paint = [
+        '#524797',
+        '#3378c1',
+        '#20b9c5',
+        '#79dfbf',
+        '#d4e576',
+        '#ffbd54',
+        '#f07844',
+        '#bb3963',
+        '#692866',
+      ]
+      const markers = {
+        out: [
+          [9, 31, 17],
+          [32, 132, 48],
+          [133, 134, 133],
+          [135, 139, 137],
+          [243, 243, 243],
+        ],
+        in: [
+          [153, 176, 167],
+          [52, 152, 138],
+          [49, 51, 51],
+          [10, 20, 15],
+          [251, 251, 251],
+        ],
+      }
+      let english = false,
+        pass = 'out',
+        selected = 17,
+        visible = 23,
+        first = 9
+      let rows, pixels, layers
+      const jumps = [...$('jumps').children]
+      const staticText = [...document.querySelectorAll('[data-en]')].map(node => [
+        node,
+        node.textContent,
+      ])
+      const downloadIcon =
+        '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v10m-4-4 4 4 4-4M3 12v5h14v-5"/></svg>'
+
+      function color(index) {
+        if (!index) return [9, 21, 31]
+        const t = ((index - 1) / 254) * (paint.length - 1)
+        const i = Math.min(paint.length - 2, Math.floor(t))
+        return [1, 3, 5].map(offset => {
+          const hex = n => parseInt(paint[n].slice(offset, offset + 2), 16)
+          return hex(i) + (t - i) * (hex(i + 1) - hex(i))
+        })
+      }
+      function canvas(w, h) {
+        const el = document.createElement('canvas')
+        el.width = w
+        el.height = h
+        return el
+      }
+      function sheet(channel, origin) {
+        const layer = canvas(along * rows.length, across)
+        const context = layer.getContext('2d')
+        const raster = context.createImageData(layer.width, layer.height)
+        const palette = Array.from({ length: 256 }, (_, n) =>
+          channel ? color(n) : Array(3).fill(255 * Math.pow(n / 165, 0.7)),
+        )
+        let src = (origin * 2 + channel) * along * across
+        for (let f = 0; f < rows.length; f++) {
+          for (let y = 0; y < across; y++) {
+            let k = 4 * (y * layer.width + f * along)
+            for (let x = 0; x < along; x++) {
+              const rgb = palette[pixels[src++]]
+              raster.data[k++] = rgb[0]
+              raster.data[k++] = rgb[1]
+              raster.data[k++] = rgb[2]
+              raster.data[k++] = 255
+            }
+          }
+          src += along * across
+        }
+        context.putImageData(raster, 0, 0)
+        return layer
+      }
+      function renderOverview() {
+        const origin = frames.indexOf(rows[0])
+        layers = [sheet(0, origin), sheet(1, origin)]
+        const target = $('all')
+        target.width = 2400
+        target.height = 90
+        const c = target.getContext('2d')
+        c.imageSmoothingQuality = 'high'
+        c.drawImage(layers[0], 0, 0, target.width, target.height)
+        const marks = window.innerWidth < 620 ? 4 : 8
+        $('ticks').replaceChildren()
+        for (let i = 0; i <= marks; i++) {
+          const el = document.createElement('span')
+          el.textContent = pad(1 + Math.round((i * (rows.length - 1)) / marks))
+          $('ticks').append(el)
+        }
+      }
+      function renderStrips() {
+        $('window').style.left = ((first - 1) / rows.length) * 100 + '%'
+        $('window').style.width = (visible / rows.length) * 100 + '%'
+        $('stage').style.setProperty('--ratio', (visible * along) / across)
+        $('stage').style.setProperty('--span', 100 / visible + '%')
+        $('span').textContent =
+          label('未配准 · 帧 ', 'Unaligned · Frames ') + pad(first) + ' – ' + pad(first + visible - 1)
+        for (const [i, id] of ['gray', 'depth'].entries()) {
+          const strip = $(id)
+          strip.width = visible * along
+          strip.height = across
+          strip.getContext('2d').drawImage(layers[i], -(first - 1) * along, 0)
+        }
+      }
+      function download(index, prefix = '') {
+        const asset = bundles[index]
+        const a = document.createElement('a')
+        a.href = link(asset)
+        a.innerHTML = downloadIcon
+        a.append(prefix + asset.name)
+        const size = document.createElement('span')
+        size.textContent = volume(asset)
+        a.append(size)
+        $('download').append(a)
+      }
+      function selectFrame(n, center = false) {
+        selected = clamp(Math.round(n), 1, rows.length)
+        const start = center
+          ? selected - Math.floor(visible / 2)
+          : clamp(first, selected - visible + 1, selected)
+        if (start !== first) {
+          first = clamp(start, 1, rows.length - visible + 1)
+          renderStrips()
+        }
+        const f = rows[selected - 1]
+        $('frame').value = selected
+        $('prev').disabled = selected === 1
+        $('next').disabled = selected === rows.length
+        $('stage').style.setProperty('--pos', ((selected - first) * 100) / visible + '%')
+        jumps.forEach((button, i) => {
+          const [a, b] = markers[pass][i]
+          button.setAttribute('aria-pressed', String(selected >= a && selected <= b))
+          button.title = pass.toUpperCase() + ' ' + (a === b ? pad(a) : pad(a) + '–' + pad(b))
+        })
+        const [h, m, s, ms] = f.name.slice(0, -4).split('_').slice(1).map(Number)
+        $('stamp').textContent = [h, m, s].map(x => String(x).padStart(2, '0')).join(':') + '.' + pad(ms)
+        const paired = f.depth !== undefined,
+          split = paired && f.depth !== f.primary
+        $('coverage').textContent = paired
+          ? label('点对覆盖率 ', 'R/X coverage ') + ((f.pairs / (4096 * 950)) * 100).toFixed(2) + '%'
+          : ''
+        $('download').replaceChildren()
+        download(f.primary, split ? 'BMP · ' : '')
+        if (split) download(f.depth, 'R/X · ')
+        $('note').textContent = !paired
+          ? label('原始采集没有这一帧的 R/X。', 'No R/X pair was recorded for this frame.')
+          : split
+            ? label(
+                '本帧的灰度和 R/X 分属两个压缩包。',
+                'Intensity and R/X are in separate archives for this frame.',
+              )
+            : ''
+        $('paths').replaceChildren()
+        for (const path of paired ? [f.name, selected + '_R.tiff', selected + '_X.tiff'] : [f.name]) {
+          const code = document.createElement('code')
+          code.textContent = path
+          $('paths').append(code)
+        }
+        const num = x => x.toLocaleString('en-US')
+        $('counts').textContent = paired
+          ? label('原分辨率点对 ', 'Full-resolution pairs ') +
+            num(f.pairs) +
+            label('，其中落入车体预览范围的有 ', ' · Inside the body preview window ') +
+            num(f.body) +
+            ' (950 ≤ R < 1650, 100 < X < 1350)'
+          : ''
+      }
+      function jump(i) {
+        const [a, b, target] = markers[pass][i]
+        first = clamp(
+          visible === b - a + 1 ? a : target - Math.floor(visible / 2),
+          1,
+          rows.length - visible + 1,
+        )
+        renderStrips()
+        selectFrame(target)
+      }
+      function setWidth() {
+        visible = window.innerWidth < 620 ? 8 : window.innerWidth < 940 ? 15 : pass === 'in' ? 24 : 23
+      }
+      function switchPass(next) {
+        const active = jumps.findIndex(button => button.getAttribute('aria-pressed') === 'true')
+        pass = next
+        rows = frames.filter(f => f.dir === pass)
+        $('frame').max = rows.length
+        for (const d of ['in', 'out']) $(d).setAttribute('aria-pressed', String(pass === d))
+        $('total').textContent = rows.length + label(' 帧', ' frames')
+        setWidth()
+        renderOverview()
+        jump(Math.max(active, 0))
+        renderRadar()
+      }
+      function renderRadar() {
+        const sets = radar.filter(log => log.dir === pass)
+        const points = sets.flatMap(log => log.values)
+        $('radarTitle').textContent =
+          label('雷达记录 · ', 'Radar logs · ') +
+          pass.toUpperCase() +
+          ' · ' +
+          points.length +
+          label(' 条', ' records')
+        const bounds = i => {
+          const list = points.map(sample => sample[i])
+          return [Math.min(...list), Math.max(...list)]
+        }
+        const [t0, t1] = bounds(0),
+          [lo, hi] = bounds(1)
+        const start = sets.map(s => s.start).sort()[0],
+          end = sets
+            .map(s => s.end)
+            .sort()
+            .at(-1)
+        $('radarScale').textContent =
+          label('时间轴 ', 'Time ') +
+          start +
+          ' – ' +
+          end +
+          ' · ' +
+          label('纵轴 ', 'Y ') +
+          lo +
+          ' – ' +
+          hi
+        $('radar').replaceChildren()
+        for (const log of sets) {
+          const plot = document.createElement('div')
+          plot.className = 'plot'
+          const caption = document.createElement('b')
+          caption.textContent = pass.toUpperCase() + ' / ' + log.channel + '.txt · ' + log.values.length
+          const graph = canvas(1100, 172)
+          const c = graph.getContext('2d')
+          c.strokeStyle = '#cedbd9'
+          for (let y = 6; y <= 166; y += 80) c.strokeRect(0, y, graph.width, 1)
+          c.fillStyle = log.channel === 'radar-in' ? '#036b63' : '#416fbd'
+          for (const [t, v] of log.values) {
+            c.beginPath()
+            c.arc(
+              3 + (1094 * (t - t0)) / (t1 - t0),
+              166 - (160 * (v - lo)) / (hi - lo),
+              2.7,
+              0,
+              2 * Math.PI,
+            )
+            c.fill()
+          }
+          plot.append(caption, graph)
+          $('radar').append(plot)
+        }
+      }
+      function pointer(el, overview) {
+        const seek = e => {
+          const rect = el.getBoundingClientRect()
+          const length = overview ? rows.length : visible
+          const f = clamp(Math.floor(((e.clientX - rect.left) * length) / rect.width), 0, length - 1)
+          selectFrame(f + (overview ? 1 : first), overview)
+        }
+        el.onpointerdown = e => {
+          if (e.button !== 0 || !e.isPrimary) return
+          el.setPointerCapture(e.pointerId)
+          seek(e)
+        }
+        el.onpointermove = e => {
+          if (el.hasPointerCapture(e.pointerId)) seek(e)
+        }
+      }
+      function language() {
+        english = !english
+        document.documentElement.lang = label('zh-CN', 'en')
+        $('language').textContent = label('English', '中文')
+        for (const [node, text] of staticText) node.textContent = label(text, node.dataset.en)
+        document.title = 'LineScan · 2024-03-01 · ' + label('车侧采集索引', 'Scan index')
+        $('workbench').href =
+          'https://github.com/Sesame7/linescan-workbench/releases/download/v1.0.0/LineScan-Workbench' +
+          label('', '-en') +
+          '.html'
+        $('total').textContent = rows.length + label(' 帧', ' frames')
+        renderStrips()
+        selectFrame(selected)
+        renderRadar()
+      }
+      async function start() {
+        const src = atob($('samples').textContent.trim())
+        const compressed = new Uint8Array(src.length)
+        for (let i = 0; i < src.length; i++) compressed[i] = src.charCodeAt(i)
+        const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate'))
+        pixels = new Uint8Array(await new Response(stream).arrayBuffer())
+        if (pixels.length !== frames.length * across * along * 2)
+          throw Error('Unexpected thumbnail dimensions')
+        for (const asset of [...bundles].sort((a, b) => a.name.localeCompare(b.name))) {
+          const a = document.createElement('a')
+          a.href = link(asset)
+          a.textContent = asset.name
+          const size = document.createElement('small')
+          size.textContent = volume(asset)
+          a.append(size)
+          $('archives').append(a)
+          if (asset.name === 'lr-radar.zip') $('radarLink').href = a.href
+        }
+        $('scale').width = 255
+        $('scale').height = 1
+        const ctx = $('scale').getContext('2d')
+        for (let i = 1; i <= 255; i++) {
+          ctx.fillStyle = 'rgb(' + color(i).join(',') + ')'
+          ctx.fillRect(i - 1, 0, 1, 1)
+        }
+        for (const d of ['in', 'out'])
+          $(d).onclick = () => {
+            if (pass !== d) switchPass(d)
+          }
+        jumps.forEach((button, i) => (button.onclick = () => jump(i)))
+        $('language').onclick = language
+        $('frame').onchange = () =>
+          selectFrame(Number.isFinite($('frame').valueAsNumber) ? $('frame').valueAsNumber : selected)
+        $('frame').onkeydown = e => {
+          if (e.key === 'Enter') $('frame').blur()
+        }
+        $('prev').onclick = () => selectFrame(selected - 1)
+        $('next').onclick = () => selectFrame(selected + 1)
+        document.onkeydown = e => {
+          if (e.altKey || e.metaKey || e.ctrlKey || e.target === $('frame')) return
+          if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+            e.preventDefault()
+            selectFrame(selected + (e.key === 'ArrowRight' ? 1 : -1))
+          }
+        }
+        pointer($('overview'), true)
+        for (const el of document.querySelectorAll('.track')) pointer(el, false)
+        window.addEventListener('resize', () => {
+          const old = visible
+          setWidth()
+          if (visible !== old) {
+            renderOverview()
+            selectFrame(selected, true)
+            renderStrips()
+          }
+        })
+        switchPass('out')
+        $('failure').hidden = true
+        $('explore').hidden = false
+      }
+      start().catch(e => {
+        $('failure').textContent =
+          '离线索引读取失败，请用新版浏览器打开完整的 HTML。 / Open the complete HTML in a recent browser.'
+        console.error(e)
+      })
+    </script>
+  </body>
+</html>

@@ -1,4 +1,4 @@
-"""Read-only import of the 2024-03-01 acquisition. Only selected images are releasable."""
+"""Read-only import. The public flag identifies the original body release only."""
 
 import argparse
 import csv

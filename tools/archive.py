@@ -14,7 +14,7 @@ BATCH = 8
 
 
 def validate(row):
-    """Fail closed on renamed files, private frames or an unexpected root."""
+    """The original body release must never silently pick up supplementary frames."""
     d, n, ch = row["direction"], int(row["frame"]), row["channel"]
     parts = row["path"].split("/")
     if d not in ("out", "in") or ch not in ("gray", "R", "X"):
