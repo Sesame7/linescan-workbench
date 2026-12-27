@@ -61,7 +61,7 @@ async function decode(file: RecordFile, mode: TextMode, raw?: Layout): Promise<D
   }
   if (suffix === 'npy') return arrayAsTable(await decodeImage(bytes, suffix), mode)
   if (IMAGE.test(suffix)) return decodeImage(bytes, suffix)
-  if (suffix === 'pcd') return pcd(bytes)
+  if (suffix === 'pcd') return pcd(bytes, mode)
   if (suffix === 'ply') return ply(bytes)
   if (suffix === 'stl') return stl(bytes)
   if (suffix === 'las' || suffix === 'laz') {
@@ -73,6 +73,7 @@ async function decode(file: RecordFile, mode: TextMode, raw?: Layout): Promise<D
 }
 function rasterBytes(r: Raster) {
   const parts = [
+    r.embeddedImage?.data,
     r.axis,
     r.worldY,
     r.mask,
@@ -387,7 +388,9 @@ export class Engine {
     check(primary, '缺少可读取的通道')
     const parsed = startup.get(primary.key) ?? (await this.get(primary))
     if (parsed.note) issues.push(parsed.note)
+    const mapIssue = 'XYZ 坐标图需要三通道浮点 TIFF、NPY 或有序 PCD'
     if (parsed.kind === 'points') {
+      check(!mapMode(mode), mapIssue)
       this.points = parsed
       this.slots.clear()
       if (parsed.rejected) issues.push(`已跳过 ${parsed.rejected.toLocaleString()} 个无效点`)
@@ -397,6 +400,7 @@ export class Engine {
         cols: 0,
         rows: 0,
         totalPoints: parsed.xyz.length / 3,
+        ...(parsed.organized && { organized: parsed.organized, canMap: true }),
         pointOffset: parsed.pointOffset,
         ...(parsed.sourceIds && { pointRecords: parsed.total }),
         ...(parsed.trace && { encoderScan: true, pathScale: { xyz: 1 } }),
@@ -455,6 +459,9 @@ export class Engine {
         delete s.x
       }
     }
+    // Both channels of an organized PCD use the same file and decode cache.
+    if (parsed.embeddedImage) for (const s of slots) s.image = s.height
+    const image = parsed.embeddedImage ?? parsed
     const hasImage = slots.some(s => s.image)
     const hasHeight = slots.some(s => s.height)
     const paired = slots.some(s => s.height && s.x)
@@ -464,7 +471,7 @@ export class Engine {
       if (last === 133 && !slots.at(-1)!.image && first < 133) last = 132
     }
     this.slots = new Map(slots.map(s => [s.number, s]))
-    if (hasImage) base.image = scaleFor(parsed, 'image', !!presets, null)
+    if (hasImage) base.image = scaleFor(image, 'image', !!presets, null)
     let axis = false,
       coordinates: Dataset['coordinates']
     if (hasHeight) {
@@ -502,7 +509,7 @@ export class Engine {
         }
       }
     }
-    check(!mapMode(mode) || coordinates, 'XYZ 坐标图需要三通道浮点 TIFF 或 NPY')
+    check(!mapMode(mode) || coordinates, mapIssue)
     const gaps = last - first + 1 - slots.filter(s => s.number <= last).length
     const absent = slots.filter(s => s.number <= last && hasImage && !s.image).length
     const lost = slots.filter(s => s.number <= last && hasHeight && !s.height).length
@@ -554,9 +561,10 @@ export class Engine {
       other,
       otherId,
       otherHeight,
-      linearGray: hasImage && parsed.channels === 1 && !parsed.inverted,
-      imageWhite: hasImage ? whiteOf(parsed) : undefined,
-      format: coordinates && hasImage ? parsed.format + ' + XYZ' : parsed.format,
+      linearGray: hasImage && image.channels === 1 && !image.inverted,
+      imageWhite: hasImage ? whiteOf(image) : undefined,
+      format: coordinates && hasImage ? image.format + ' + XYZ' : parsed.format,
+      organized: parsed.organized,
       embedded:
         parsed.acquisition && (parsed.acquisition.clock || parsed.acquisition.encoder)
           ? {
@@ -577,7 +585,9 @@ export class Engine {
   async layer(frame: number, channel: Channel): Promise<Raster | undefined> {
     const file = this.slots.get(frame)?.[channel]
     if (!file) return
-    const raster = await this.get(file)
+    const decoded = await this.get(file)
+    const raster =
+      channel === 'image' && decoded.kind === 'raster' ? (decoded.embeddedImage ?? decoded) : decoded
     const ds = this.active
     const expected = rowsForFrame(ds, frame)
     check(

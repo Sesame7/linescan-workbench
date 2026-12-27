@@ -1,4 +1,4 @@
-import { type Raster, type Decoded, type TextMode } from './model.ts'
+import { shape, type MapMode, type Raster, type Decoded, type TextMode } from './model.ts'
 
 export function coordinateName(path: string) {
   return /(?:^|\/)xyz\/[^/]+\.(?:tiff?|npy)$|(?:^|[\/_. -])xyz(?:[_.-]?\d+)?\.(?:tiff?|npy)$/i.test(path)
@@ -15,15 +15,30 @@ export function interpretMap(r: Decoded, path: string, mode: TextMode): Decoded 
   const coordinates = mapMode(mode) ? mode : mode === 'auto' && coordinateName(path) ? 'map' : undefined
   if (!coordinates) return r
   const { width, height, data, format } = r
+  const map = coordinateMap(width, height, coordinates, format, data instanceof Float32Array)
+  for (let i = 0; i < width * height; i++) map.set(i, data[3 * i], data[3 * i + 1], data[3 * i + 2])
+  map.raster.note = r.note
+  return map.raster
+}
+
+/** Write each original record exactly once. Keep holes at their camera pixel. */
+export function coordinateMap(
+  width: number,
+  height: number,
+  coordinates: MapMode,
+  format: string,
+  float32 = false,
+) {
+  shape(width, height, 3)
   const n = width * height
   const axis = new Float64Array(n),
     worldY = new Float64Array(n)
-  const z = data instanceof Float32Array ? new Float32Array(n) : new Float64Array(n)
+  const z = float32 ? new Float32Array(n) : new Float64Array(n)
   const mask = new Uint8Array(n)
-  for (let i = 0; i < n; i++) {
-    const a = (axis[i] = data[3 * i]),
-      b = (worldY[i] = data[3 * i + 1]),
-      c = (z[i] = data[3 * i + 2])
+  function set(i: number, a: number, b: number, c: number) {
+    axis[i] = a
+    worldY[i] = b
+    z[i] = c
     if (
       Number.isFinite(a) &&
       Number.isFinite(b) &&
@@ -32,7 +47,7 @@ export function interpretMap(r: Decoded, path: string, mode: TextMode): Decoded 
     )
       mask[i] = 1
   }
-  return {
+  const raster: Raster = {
     kind: 'raster',
     width,
     height,
@@ -45,6 +60,6 @@ export function interpretMap(r: Decoded, path: string, mode: TextMode): Decoded 
     coordinates,
     mask,
     ordinate: 'z',
-    note: r.note,
   }
+  return { raster, set }
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { unzipSync } from 'fflate'
 import { flange, flangeAt } from '../scripts/map-sample.mjs'
-import { flangeSet } from '../scripts/maps.mjs'
+import { flangeSet, flangePCD } from '../scripts/maps.mjs'
 import { ply } from '../app/points.ts'
 import { csvRows } from './process-browser.mjs'
 export async function exerciseMap(page, { open, click, waitText, visible, save, size, photograph }) {
@@ -97,6 +97,50 @@ export async function exerciseMap(page, { open, click, waitText, visible, save, 
   await photograph('seal-plane')
   await click('#slabContact0')
   await waitText('#probe', '行 186')
+  await open(
+    { name: 'flange.pcd', mimeType: 'application/octet-stream', buffer: flangePCD() },
+    'flange.pcd',
+  )
+  await waitText('#cloudStats', '95,462')
+  await click('#info')
+  assert.deepEqual(await page.locator('#layout option').evaluateAll(nodes => nodes.map(n => n.value)), [
+    'auto',
+    'map',
+    'map0',
+  ])
+  await page.selectOption('#layout', 'map')
+  await waitText('#dimensions', 'XYZ')
+  await page.waitForSelector('#panels[aria-busy=false]')
+  await page.locator('#modes button').last().click()
+  await waitText('#cloudStats', '95,462')
+  await click('#display')
+  await page.check('#useRGB')
+  await click('#display')
+  await page.locator('#modes button').first().click()
+  await page.setInputFiles('#planFile', 'docs/plans/flatness-pcd.lsw.json')
+  await click('#planApply')
+  await waitText('#rulerValue', '0.8183 mm')
+  await click('#rulerClose')
+  await click('#info')
+  assert.equal(await page.inputValue('#layout'), 'map')
+  await page.selectOption('#layout', 'auto')
+  await waitText('#cloudStats', '95,462')
+  await open(
+    [
+      { name: 'with-plan.pcd', mimeType: 'application/octet-stream', buffer: flangePCD() },
+      {
+        name: 'flatness-pcd.lsw.json',
+        mimeType: 'application/json',
+        buffer: await readFile('docs/plans/flatness-pcd.lsw.json'),
+      },
+    ],
+    'with-plan.pcd',
+  )
+  await click('#planApply')
+  await waitText('#rulerValue', '0.8183 mm')
+  console.log(
+    'Organized PCD retains RGB, original layout, matched TIFF flatness and point cloud fallback OK',
+  )
   console.log(
     'Organized TIFF, projected XZ, per-pixel Y, calibration, mesh, native XYZ roundtrip, paired RGB, masks and batch OK',
   )

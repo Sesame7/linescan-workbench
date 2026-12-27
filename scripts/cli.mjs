@@ -9,6 +9,7 @@ import { Engine } from '../app/data.ts'
 import { check, groupLabel, message, version } from '../app/model.ts'
 import {
   firstLayout,
+  coordinateMode,
   targetsFor,
   unpack,
   execute,
@@ -36,7 +37,7 @@ const usage = `LineScan Workbench ${version}
   --group N       One-based group number, repeatable
   --frames        Check each frame of a single selected group
   --sample NAME   strip, reference or gauge
-  --mode MODE     auto, matrix, xz, xyz, map (HxWx3 XYZ) or map0 (zero triples missing)
+  --mode MODE     auto, matrix, xz, xyz, map (HxWx3 or organized PCD) or map0 (zero triples missing)
   --interpret AS  image or height (single channel)
   --full          Include uncropped frames
   --history FILE  Compare with an earlier run.json
@@ -205,9 +206,10 @@ export async function cli({ signatures, alignment, ranges }, args = process.argv
       return
     }
     const text = await readSmall(q.plan, 512 * 1024)
+    const mode = q.mode ?? coordinateMode(text)
     check(!q.frames || groups.length === 1, '逐帧模式请用 --group 指定一组数据')
     const targets = groups.map(g => {
-      const args = { id: g.id, mode: q.mode, interpret: q.interpret, full: !!q.full }
+      const args = { id: g.id, mode, interpret: q.interpret, full: !!q.full }
       if (g.rawBytes)
         try {
           args.raw = firstLayout(text, g.rawBytes)

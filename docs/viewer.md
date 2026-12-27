@@ -53,7 +53,7 @@ scan/
 | NPY、NPZ | 一维或二维数值数组、通道在最后一维的图像和 [XYZ 坐标图](xyz.md)，支持 C 和 Fortran 顺序。包括 8/16/32 位整数、位于安全整数范围内的 64 位整数、16/32/64 位浮点数和布尔值。对象数组不会执行或加载。NPZ 按内部 NPY 文件组织。独立的 N × 2、N × 3、N × 6 数组可手动指定为 XZ、XYZ、XYZRGB，RGB 用 0 到 255。 |
 | RAW、BIN、R16、F32 | [整字节和打包像素](raw.md)，8/16/32 位整数、32/64 位浮点、Mono10p/12p/14p、Mono10Packed/12Packed、Y10P/12P/14P、高位先行位流。可设文件头、行步长及多字节数值字节序。 |
 | CSV、TSV、TXT、ASC | UTF-8，支持逗号、制表符、分号、空白分隔和小数点。带表头时可用 X、Y、Z 或 X、Z 指定坐标。空测点建议用空字段或 NaN。另支持样本所用的 Profile CSV 及两行式 XZ。 |
-| PLY、PCD | PLY 支持文本、大小端二进制、常用标量顶点字段和面。PCD 支持 ASCII、binary 和 binary_compressed。读取 XYZ 和可识别的 RGB。 |
+| PLY、PCD | PLY 支持文本、大小端二进制、常用标量顶点字段和面。PCD 支持 ASCII、binary 和 binary_compressed。读取 XYZ 和可识别的 RGB。[有序 PCD](xyz.md#有序-pcd) 可按 `I` 切换为 XYZ 坐标图。 |
 | LAS、LAZ | 读取 1.2–1.4 的 XYZ 和可用的 RGB。按头部缩放和偏移还原坐标，不转换坐标系。分块 LAZ 支持点格式 0–3、6–8。大文件可按段切换。 |
 | XYZ、XYZRGB、PTS、OBJ、STL | 顶点坐标，可选颜色。OBJ 和 STL 可查看网格与[剖切面](sections.md)，不加载外部材质或贴图。 |
 | ZIP、ZIP64 | 单卷，支持存储和 Deflate，按需解压并核对长度及 CRC。ZIP64 可寻址超过 4 GiB 的归档，中央目录上限 32 MiB，每个解压成员仍限 256 MiB。加密、分卷和嵌套压缩包请先解压。公开的 26 个车侧分包可同时多选。 |

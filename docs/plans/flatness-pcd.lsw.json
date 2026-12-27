@@ -1,0 +1,48 @@
+{
+  "schema": "linescan-workbench/plan-4",
+  "version": "0.49.0",
+  "input": {
+    "cols": 480,
+    "image": "PCD · RGB",
+    "height": "PCD · 32F · XYZ",
+    "rgb": true,
+    "paired": false,
+    "axis": true,
+    "coordinates": "map",
+    "points": null,
+    "ordinate": null,
+    "preset": "",
+    "raw": null
+  },
+  "settings": {
+    "reverse": false,
+    "scan": false,
+    "offset": 0,
+    "pitch": 1,
+    "step": 1,
+    "floor": null,
+    "ceiling": null,
+    "missing": null
+  },
+  "scale": {
+    "z": 1,
+    "x": 1
+  },
+  "allLines": false,
+  "action": {
+    "kind": "flatness",
+    "spec": {
+      "box": {
+        "left": 310,
+        "right": 338,
+        "top": 161,
+        "bottom": 196
+      },
+      "rule": {
+        "limit": 0.3,
+        "minValid": 95
+      }
+    }
+  },
+  "unit": "mm"
+}

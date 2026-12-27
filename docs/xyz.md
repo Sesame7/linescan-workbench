@@ -13,10 +13,18 @@
 
 横截面投影到 XZ 平面，沿任意剖线的横坐标是图像中的投影距离。剖面 CSV 包含原始 X、Y 两列。需要空间距离时用点云测量或在高度图上选择空间测量。
 
+## 有序 PCD
+
+按 [PCL 的行列定义](https://pointclouds.org/documentation/tutorials/pcd_file_format.html)，`HEIGHT` 大于 1 表示点按行列组织。工作台默认打开独立点云。按 **I**，在「点云布局」选择「XYZ 坐标图」或「XYZ · 全零留空」。按原始记录顺序逐行还原，坐标有缺失也保留该像素。带 RGB 的文件可同屏核对颜色和高度。再次选择「XYZ 点云」可切回原来的查看方式。
+
+支持 ASCII、binary 和 binary_compressed。需要完整文件且 `WIDTH × HEIGHT` 等于点记录数，单边不超过 100 万，全图不超过 600 万点。以设备提供的 X、Y、Z 为准，不自动应用 VIEWPOINT，也不推测毫米比例。独立点云模式的有效点号会跳过缺失点，不能直接拿它除以图宽推算原始行号。
+
+用 `node scripts/maps.mjs --pcd` 生成 `work/flange.pcd`。将它和[平面度方案](plans/flatness-pcd.lsw.json)一起拖入，点「应用」复测。命令行运行 `node dist/LineScan-CLI.mjs --plan docs/plans/flatness-pcd.lsw.json --out work/pcd-report work/flange.pcd`。该模拟件与下方配对样本 002 使用相同的测量值和颜色，980 点均有效，最小区域宽度 0.8183 mm。不同格式可比较数值，载入方案时仍会校验原通道和数据类型。
+
 ## 保存与迁移
 
 - [选区 NPZ](native.md) 中的 `x.npy`、`y.npy`、`height.npy` 形状相同。重复裁剪仍保留原始坐标。三角网 PLY 保存当前显示几何，可能包含平滑结果。
-- 命令行用 `--mode map` 或 `--mode map0` 显式选择布局。自动模式与网页相同。`--mode xyz` 用于每行一个点的数值表。坐标图两种零值策略的方案会分别校验。
+- 和数据同时打开的检测方案会指定 XYZ 布局和零值策略。命令行的 `--mode map`、`--mode map0` 或 `--mode auto` 优先于方案。`--mode xyz` 用于每行一个点的数值表。坐标图两种零值策略的方案会分别校验。
 - 格式限制与[条带 TIFF](tiff.md) 一致，要求像素交错。NPY 支持 C 和 Fortran 存储顺序，通道轴须在最后一维。输入顺序应为 XYZ，设备如输出 ZYX 需先调整。
 
 ## 模拟件

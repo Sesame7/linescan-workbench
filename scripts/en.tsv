@@ -492,7 +492,9 @@ NPZ · 平场灰度	NPZ · Flat field
 灰度与高度尺寸不同，请分别打开	Image and height dimensions differ. Open separately.
 XYZ 坐标图不能与独立 X 通道混用	XYZ map cannot be combined with a separate X channel
 X 与高度通道的尺寸不符	X and height dimensions differ
-XYZ 坐标图需要三通道浮点 TIFF 或 NPY	XYZ map requires three-channel floating-point TIFF or NPY
+XYZ 坐标图需要三通道浮点 TIFF、NPY 或有序 PCD	XYZ map requires floating-point TIFF or NPY with three channels or an organized PCD
+需要具有完整行列尺寸的非分段 PCD	Use a single organized PCD with valid grid dimensions.
+PCD 行列尺寸不一致，仅显示独立点云	PCD grid dimensions are inconsistent. Showing the point cloud only.
 缺少	Missing
 帧，保留空位	frames. Gaps preserved.
 帧缺少图像	frames lack images
@@ -2153,6 +2155,7 @@ Profile 内置	Embedded profile
 数值矩阵	Matrix
 XYZ 点云	XYZ cloud
 三通道布局	3 channels
+点云布局	Cloud layout
 彩色图	Color
 XYZ 坐标图	XYZ map
 XYZ · 全零留空	XYZ · Ignore (0,0,0)

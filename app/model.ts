@@ -16,10 +16,14 @@ export type Scalar = 'image' | 'height'
 export type View = Scalar | 'compare' | 'cloud' | 'passes'
 export type Palette = 'lagoon' | 'heat' | 'mono'
 export type MapMode = 'map' | 'map0'
+export type PointGrid = { width: number; height: number }
 export type TextMode = 'auto' | 'matrix' | 'xz' | 'xyz' | MapMode
 export type Kind = 'sequence' | 'image' | 'height' | 'points' | 'table' | 'profile'
 export const rejection = { absent: 1, invalid: 2, x: 4, missing: 8, range: 16 } as const
 export interface Raster {
+  /** Grid geometry and a registered image can arrive together in a PCD file. */
+  organized?: PointGrid
+  embeddedImage?: Raster
   flat?: { raw: Float64Array; rawFlags: Uint8Array; bias: Float64Array; gain: Float64Array }
   clockUs?: boolean
   transect?: import('./transect.ts').SavedPath
@@ -49,6 +53,7 @@ export interface Raster {
   note?: string
 }
 export interface Points {
+  organized?: PointGrid
   /** Local record numbers when a binary page contains invalid coordinates. */
   sourceIds?: Uint32Array
   trace?: import('./scan-vertices.ts').ScanTrace
@@ -140,6 +145,7 @@ export interface Dataset extends Group {
   pointRecords?: number
   coordinates?: MapMode
   canMap?: boolean
+  organized?: PointGrid
   encoderScan?: boolean
   imageWhite?: number
   linearGray?: boolean

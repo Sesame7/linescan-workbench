@@ -1,4 +1,17 @@
-import { MAX_FILE, MAX_POINTS, check, clamp, type Points, type Triangles } from './model.ts'
+import {
+  MAX_FILE,
+  MAX_POINTS,
+  check,
+  clamp,
+  type Decoded,
+  type MapMode,
+  type PointGrid,
+  type Points,
+  type Raster,
+  type TextMode,
+  type Triangles,
+} from './model.ts'
+import { coordinateMap, mapMode } from './coordinate-map.ts'
 import { fixedPages, textPages } from './point-pages.ts'
 import { displacement } from './motion.ts'
 import { Faces } from './faces.ts'
@@ -10,6 +23,12 @@ import {
   type ScanBasis,
   type ScanTrace,
 } from './scan-vertices.ts'
+
+function putColor(data: Uint8Array, off: number, r: number, g: number, b: number) {
+  data[off] = clamp(Math.round(r), 0, 255)
+  data[off + 1] = clamp(Math.round(g), 0, 255)
+  data[off + 2] = clamp(Math.round(b), 0, 255)
+}
 
 export class PointWriter {
   private values: Float64Array
@@ -55,9 +74,7 @@ export class PointWriter {
     this.values[off + 2] = z
     if (r !== undefined && g !== undefined && b !== undefined && Number.isFinite(r + g + b)) {
       this.colors ??= new Uint8Array(this.values.length)
-      this.colors[off] = clamp(Math.round(r), 0, 255)
-      this.colors[off + 1] = clamp(Math.round(g), 0, 255)
-      this.colors[off + 2] = clamp(Math.round(b), 0, 255)
+      putColor(this.colors, off, r, g, b)
     }
     if (this.ids) this.ids[this.count] = this.count + this.skipped
     this.count++
@@ -164,6 +181,7 @@ function unpackPCD(buffer: ArrayBuffer, start: number, length: number) {
   return new DataView(out.buffer)
 }
 interface Description {
+  organized?: PointGrid
   kind: 'PLY' | 'PCD'
   start: number
   format: string
@@ -178,11 +196,14 @@ function recordSize(fields: Field[]) {
   const f = fields.at(-1)!
   return f.byte + f.size * f.count
 }
+function vertices(data: ArrayBuffer, header: Description, page?: boolean): Points
+function vertices(data: ArrayBuffer, header: Description, page: false, mode: MapMode): Raster
 function vertices(
   data: ArrayBuffer,
-  { kind, start, format, fields, count: n, note, lists, basis }: Description,
+  { kind, start, format, fields, count: n, note, lists, basis, organized }: Description,
   page = false,
-): Points {
+  mode?: MapMode,
+): Decoded {
   const last = fields.at(-1)!,
     stride = recordSize(fields)
   const field = (...names: string[]) => fields.find(f => names.includes(f.name))
@@ -194,7 +215,15 @@ function vertices(
     green = field('green', 'g', 'diffuse_green'),
     blue = field('blue', 'b', 'diffuse_blue')
   const packed = field('rgb', 'rgba')
-  const writer = new PointWriter(kind, n, page)
+  if (mode) check(organized && n <= MAX_POINTS, '需要具有完整行列尺寸的非分段 PCD')
+  const types = [x, y, z].map(f => f.size * 8 + f.type[0].toUpperCase())
+  const encoding = types.every(t => t === types[0]) ? types[0] : types.join('/')
+  const map =
+    mode && organized
+      ? coordinateMap(organized.width, organized.height, mode, kind + ' · ' + encoding)
+      : undefined
+  let colors: Uint8Array | undefined
+  const writer = map ? undefined : new PointWriter(kind, n, page)
   const code = kind === 'PLY' ? field('lsw_edit') : undefined,
     raw = field('lsw_original_z')
   let edits: Triangles['edits']
@@ -318,9 +347,31 @@ function vertices(
       if (state === 2) edits.filled++
     }
     storeSource?.()
-    writer.add(get(x), get(y), get(z), r, g, b)
+    if (map) {
+      map.set(i, get(x), get(y), get(z))
+      if (r !== undefined && g !== undefined && b !== undefined && Number.isFinite(r + g + b)) {
+        colors ??= new Uint8Array(n * 3)
+        putColor(colors, i * 3, r, g, b)
+      }
+    } else writer!.add(get(x), get(y), get(z), r, g, b)
   }
-  const points = writer.finish(note)
+  if (map) {
+    const grid = map.raster
+    grid.organized = organized
+    if (colors)
+      grid.embeddedImage = {
+        kind: 'raster',
+        width: grid.width,
+        height: grid.height,
+        channels: 3,
+        mode: 'image',
+        format: 'PCD · RGB',
+        data: colors,
+      }
+    return grid
+  }
+  const points = writer!.finish(note)
+  if (organized && !page) points.organized = organized
   if (trace) {
     check(!points.rejected, '编码器点云含有无效坐标')
     points.trace = trace
@@ -433,15 +484,38 @@ function pcdHeader(data: ArrayBuffer): Description {
   const h = Object.fromEntries(lines.map(([key, ...rest]) => [key, rest]))
   const fields = h.fields || h.field
   check(fields && h.type && h.size && h.data, 'PCD 文件头缺少必要字段')
-  const n = Number(h.points?.[0] ?? Number(h.width?.[0]) * Number(h.height?.[0] ?? 1))
+  const width = Number(h.width?.[0]),
+    height = Number(h.height?.[0] ?? 1)
+  const n = Number(h.points?.[0] ?? width * height)
+  const organized =
+    Number.isSafeInteger(width) &&
+    width > 0 &&
+    width <= 1e6 &&
+    Number.isSafeInteger(height) &&
+    height > 1 &&
+    height <= 1e6 &&
+    width * height === n
+      ? { width, height }
+      : undefined
   const result = layout()
   fields.forEach((name: string, i: number) =>
     result.add(name, h.type[i] + h.size[i], Number(h.count?.[i] ?? 1)),
   )
-  return { kind: 'PCD', start, format: h.data[0], fields: result.fields, count: n }
+  return {
+    kind: 'PCD',
+    start,
+    format: h.data[0],
+    fields: result.fields,
+    count: n,
+    organized,
+    note: height > 1 && !organized ? 'PCD 行列尺寸不一致，仅显示独立点云' : undefined,
+  }
 }
 export const ply = (data: ArrayBuffer) => vertices(data, plyHeader(data))
-export const pcd = (data: ArrayBuffer) => vertices(data, pcdHeader(data))
+export function pcd(data: ArrayBuffer, mode: TextMode = 'auto') {
+  const header = pcdHeader(data)
+  return mapMode(mode) ? vertices(data, header, false, mode) : vertices(data, header)
+}
 
 /** Read the header once, without allocating storage for the full cloud. */
 export async function pointPages(file: Blob, suffix: string) {

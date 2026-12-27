@@ -9,6 +9,7 @@ import { readPlan } from './plan.ts'
 import {
   recipeText as planText,
   firstLayout as rawLayout,
+  coordinateMode,
   isSuite,
   isCalibration,
   readNext,
@@ -332,11 +333,12 @@ async function open(
     let firstError = ''
     const first = preferred && index.groups.find(g => g.name === preferred)
     const order = first ? [first, ...index.groups.filter(g => g !== first)] : index.groups
+    const mode = plan === undefined ? undefined : coordinateMode(plan)
     for (const group of strip ? [index.groups[2]] : order) {
       if (group.id >= 3)
         q('#loading span').textContent = '读取数据 · ' + (group.id + 1) + ' / ' + index.groups.length
       try {
-        await choose(client, index, { id: group.id }, token, plan)
+        await choose(client, index, { id: group.id, mode }, token, plan)
         if (current && notebook && !token.signal.aborted) openNotes(current, change, notebook)
         if (firstError && !token.signal.aborted) toast('已跳过无法读取的文件，可在数据列表中重试')
         return

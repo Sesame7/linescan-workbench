@@ -8,7 +8,7 @@ import { cloudSample } from '../scripts/cloud-sample.mjs'
 import { planeFrames } from '../scripts/laser-standards.mjs'
 import { motionSample } from '../scripts/motion-sample.mjs'
 import { seamSample } from '../scripts/seam-sample.mjs'
-import { flangeSet } from '../scripts/maps.mjs'
+import { flangeSet, flangePCD } from '../scripts/maps.mjs'
 import { profileSet } from '../scripts/extrusion.mjs'
 import { npy } from '../app/numeric.ts'
 import { textureSample } from '../scripts/texture-sample.mjs'
@@ -61,6 +61,15 @@ assert.ok(Math.abs(planeResults[2].mean - 0.81832228) < 1e-6)
 assert.deepEqual([planeResults[2].line, planeResults[2].col], [186, 324])
 assert.equal(planeResults[3].valid, 495)
 assert.equal(planeResults[3].total, 980)
+const pcd = join(tmp, 'flange.pcd'),
+  pcdReport = join(tmp, 'flange-pcd'),
+  planPCD = 'docs/plans/flatness-pcd.lsw.json'
+await writeFile(pcd, flangePCD())
+run(['--plan', planPCD, '--strict', '--out', pcdReport, pcd], 2)
+const flangeResult = JSON.parse(await readFile(join(pcdReport, 'run.json'), 'utf8')).groups[0].items[0]
+for (const key of ['status', 'unit', 'mean', 'line', 'col', 'valid', 'total'])
+  assert.equal(flangeResult[key], planeResults[2][key])
+run(['--plan', planPCD, '--mode', 'auto', '--out', join(tmp, 'wrong-layout'), pcd], 1)
 const extrusionSample = join(tmp, 'extrusion.zip'),
   extruded = join(tmp, 'profile-check')
 await writeFile(extrusionSample, profileSet())

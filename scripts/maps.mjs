@@ -17,7 +17,7 @@ const png = (data, channels) => encode({ width: w, height: h, channels, depth: 8
 
 // The camera simulates machining marks and illumination drift, but carries
 // no defect label. Only the registered Z measurements change at the flaw.
-export function pairedMap(index) {
+function planes(index) {
   const xyz = new Float32Array(w * h * 3),
     rgb = new Uint8Array(w * h * 3),
     truth = new Uint8Array(w * h)
@@ -51,6 +51,10 @@ export function pairedMap(index) {
     )
     rgb.set([level - 13, level, Math.min(255, level + 8)], p)
   }
+  return { xyz, rgb, truth, pixels }
+}
+export function pairedMap(index) {
+  const { xyz, rgb, truth, pixels } = planes(index)
   const name = String(index).padStart(3, '0')
   return {
     files: {
@@ -60,6 +64,35 @@ export function pairedMap(index) {
     },
     pixels,
   }
+}
+// Identical simulated capture to xyz/002.tiff + rgb/002.png, in one PCD file.
+export function flangePCD(index = 2) {
+  const { xyz, rgb } = planes(index)
+  const header = Buffer.from(
+    [
+      '# .PCD v0.7',
+      'VERSION .7',
+      'FIELDS x y z rgba',
+      'SIZE 4 4 4 4',
+      'TYPE F F F U',
+      'COUNT 1 1 1 1',
+      'WIDTH ' + w,
+      'HEIGHT ' + h,
+      'VIEWPOINT 0 0 0 1 0 0 0',
+      'POINTS ' + w * h,
+      'DATA binary',
+      '',
+    ].join('\n'),
+  )
+  const data = Buffer.alloc(w * h * 16)
+  for (let i = 0; i < w * h; i++) {
+    for (let c = 0; c < 3; c++) {
+      data.writeFloatLE(xyz[3 * i + c], i * 16 + c * 4)
+      data[16 * i + 14 - c] = rgb[3 * i + c]
+    }
+    data[16 * i + 15] = 255
+  }
+  return Buffer.concat([header, data])
 }
 export function flangeSet() {
   const files = {},
@@ -108,6 +141,21 @@ export function flatnessPlan(ds) {
   )
 }
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+  if (process.argv[2] === '--pcd') {
+    const file = process.argv[3] ?? 'work/flange.pcd'
+    const data = flangePCD()
+    await writeFile(file, data)
+    const e = new Engine()
+    await e.index([{ path: 'flange.pcd', file: new Blob([data]) }])
+    const ds = await e.open({ id: 0, mode: 'map' })
+    const plan = flatnessPlan(ds)
+    plan.version = JSON.parse(
+      await readFile(new URL('../package.json', import.meta.url), 'utf8'),
+    ).version
+    await writeFile(new URL('../docs/plans/flatness-pcd.lsw.json', import.meta.url), toJSON(plan))
+    console.log(file, w, h, ds.defaults.height.type)
+    process.exit(0)
+  }
   const data = flangeSet()
   const file = process.argv[2] ?? 'work/flange-pair.zip'
   await writeFile(file, data)

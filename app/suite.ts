@@ -157,6 +157,13 @@ export async function recipeText(file: File) {
   check(multi(schema) || schema === mappedPlan, '普通单项方案不能超过 64 KiB')
   return text
 }
+/** Use the saved zero policy only as a decode hint. unpack still verifies every input. */
+export function coordinateMode(text: string) {
+  const doc = document(text)
+  const input = (multi(doc?.schema) ? doc?.tasks?.[0]?.plan : doc)?.input
+  if (input?.coordinates === 'map' || input?.coordinates === 'map0')
+    return input.coordinates as 'map' | 'map0'
+}
 export function firstLayout(text: string, size: number) {
   const doc = document(text)
   if (doc?.schema === calibrationSchema) {

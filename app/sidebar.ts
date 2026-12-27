@@ -1,4 +1,5 @@
 import { simulationLabel } from './line-stream.ts'
+import { options } from './box-fields.ts'
 import { displayFormat } from './locale.ts'
 import type { Workspace } from './workspace.ts'
 import { mixForm, bindMix, setControls } from './mix.ts'
@@ -44,6 +45,18 @@ export function missingFrames(ds: Dataset, settings: Options) {
   }
   return missing
 }
+function layoutField(ds: Dataset) {
+  if (!ds.canMap && !ds.array && !ds.text) return ''
+  const label = ds.organized ? '点云布局' : ds.canMap ? '三通道布局' : ds.array ? '数组布局' : '表格布局'
+  const choices: Record<string, string> = { auto: ds.organized ? 'XYZ 点云' : '自动识别' }
+  if (ds.canMap) {
+    if (!ds.organized && !(ds.defaults.image && ds.coordinates)) choices.matrix = '彩色图'
+    choices.map = 'XYZ 坐标图'
+    choices.map0 = 'XYZ · 全零留空'
+  } else Object.assign(choices, { matrix: '数值矩阵', xz: 'XZ 截面', xyz: 'XYZ 点云' })
+  return `<label class="form-row">${label}<select id="layout">${options(choices)}</select></label>`
+}
+
 export function dataInfo(ws: Workspace, force = false) {
   const { ds, index, grid, settings: opts } = ws
   const missing = missingFrames(ds, opts)
@@ -88,6 +101,7 @@ export function dataInfo(ws: Workspace, force = false) {
    ${ds.path ? '<p>' + esc(ds.path) + '</p>' : ''}<dl class="long">
    ${data('格式', [ds.defaults.image?.type, ds.defaults.height?.type].flatMap(v => (v ? [displayFormat(v)] : [])).join(' / ') || displayFormat(ds.format))}
    ${ds.kind === 'points' ? data('有效点', comma(ds.totalPoints!)) : data(ds.frames > 1 && !ds.streamLines ? '每帧' : '尺寸', comma(ds.cols) + ' × ' + comma(ds.streamLines ?? ds.rows))}
+   ${ds.kind === 'points' && ds.organized ? data('尺寸', comma(ds.organized.width) + ' × ' + comma(ds.organized.height)) : ''}
    ${ds.frames > 1 && !ds.streamLines ? data('帧号', ds.first + ' – ' + ds.last) : ''}
    ${ds.tiffPages && ds.tiffPages > 1 ? data('TIFF 页数', comma(ds.tiffPages)) : ''}
    ${ds.cut?.flat ? data('平场目标响应', fmt(ds.cut.flat.target)) : ''}
@@ -151,7 +165,7 @@ export function dataInfo(ws: Workspace, force = false) {
    ${ds.solo != null ? '<button id="sequence" class="rowButton">返回连续扫描</button>' : ''}
    ${ws.args.raw ? '<button id="editRaw" class="rowButton">更改 RAW 格式</button>' : ''}
    ${ds.canReinterpret ? '<button id="asScalar" class="rowButton">作为' + (opts.height ? '灰度' : '高度') + '图打开</button>' : ''}
-   ${ds.canMap ? '<label class="form-row">三通道布局<select id="layout"><option value="auto">自动识别</option><option value="matrix">彩色图</option><option value="map">XYZ 坐标图</option><option value="map0">XYZ · 全零留空</option></select></label>' : ds.text || ds.array ? '<label class="form-row">' + (ds.array ? '数组布局' : '表格布局') + '<select id="layout"><option value="auto">自动识别</option><option value="matrix">数值矩阵</option><option value="xz">XZ 截面</option><option value="xyz">XYZ 点云</option></select></label>' : ''}
+   ${layoutField(ds)}
    </fieldset>
    ${source ? '<fieldset><h3>' + (ws.latest ? '上次取样' : '视图中心') + '</h3><dl class="long">' + source + '</dl></fieldset>' : ''}
    ${ds.frames > 1 && !ds.streamLines ? '<details><summary>帧与通道</summary><div id="frameList"></div></details>' : ''}
@@ -196,9 +210,7 @@ export function dataInfo(ws: Workspace, force = false) {
     $('asScalar').onclick = () => ws.choose({ ...ws.args, interpret: opts.height ? 'image' : 'height' })
   if (ds.text || ds.array || ds.canMap) {
     const layout = $<HTMLSelectElement>('layout')
-    if (ds.canMap && ds.defaults.image && ds.coordinates)
-      layout.querySelector('[value="matrix"]')?.remove()
-    layout.value = ws.args.mode || 'auto'
+    layout.value = ds.organized ? (ds.coordinates ?? 'auto') : ws.args.mode || 'auto'
     layout.onchange = () =>
       ws.choose({ ...ws.args, mode: layout.value as TextMode, interpret: undefined })
   }
