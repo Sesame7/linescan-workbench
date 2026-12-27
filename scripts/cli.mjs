@@ -22,7 +22,8 @@ import { runGroup } from '../app/batch.ts'
 import { simulate } from './simulate.mjs'
 import { simulateFiles } from '../app/simulation.ts'
 import { evaluationCSV } from '../app/mask-report.ts'
-import { archive, historyText, reportHTML, summaryCSV, readHistory } from '../app/batch-output.ts'
+import { archive, historyText, reportHTML, summaryCSV } from '../app/batch-output.ts'
+import { historyCSV, loadHistory } from '../app/history.ts'
 
 const usage = `LineScan Workbench ${version}
   node LineScan-CLI.mjs --train --out <new directory> <paired images and masks> [...]
@@ -42,7 +43,7 @@ const usage = `LineScan Workbench ${version}
   --mode MODE     auto, matrix, xz, xyz, map (HxWx3 or organized PCD) or map0 (zero triples missing)
   --interpret AS  image or height (single channel)
   --full          Include uncropped frames
-  --history FILE  Compare with an earlier run.json
+  --history FILE  Compare with an earlier run.json (repeat for up to 32 reports)
   --pictures      Include local image crops for flagged rows in the HTML report
   --verify-files  Decode source frames, pages and sidecars in the inventory
   --compact       Skip per-check CSVs and the ZIP
@@ -93,10 +94,7 @@ const options = Object.fromEntries([
   ['record', { type: 'boolean' }],
   ['rate', { type: 'string' }],
   ['lag', { type: 'string' }],
-  ...['plan', 'inject', 'flat', 'sample', 'mode', 'interpret', 'out', 'history'].map(k => [
-    k,
-    { type: 'string' },
-  ]),
+  ...['plan', 'inject', 'flat', 'sample', 'mode', 'interpret', 'out'].map(k => [k, { type: 'string' }]),
   ...[
     'list',
     'train',
@@ -110,6 +108,7 @@ const options = Object.fromEntries([
     'verify-files',
   ].map(k => [k, { type: 'boolean' }]),
   ['group', { type: 'string', multiple: true }],
+  ['history', { type: 'string', multiple: true }],
 ])
 export async function cli({ signatures, alignment, ranges }, args = process.argv.slice(2)) {
   try {
@@ -282,10 +281,11 @@ export async function cli({ signatures, alignment, ranges }, args = process.argv
       q.compact ? 0 : detailBudget,
       !!q.pictures,
     )
-    const old = q.history ? readHistory(run, await readSmall(q.history, 64 * 1024 * 1024)) : undefined
+    const old = q.history ? await loadHistory(run, q.history, readSmall) : undefined
     const { dir, save } = await outputDirectory(q.out)
     await save('report.html', reportHTML(run, old))
     await save('summary.csv', summaryCSV(run, old))
+    if (old?.earlier) await save('history.csv', historyCSV(run, old))
     const masks = evaluationCSV(run)
     if (masks) await save('evaluation.csv', masks)
     await save('run.json', historyText(run))

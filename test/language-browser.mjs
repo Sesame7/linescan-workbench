@@ -77,6 +77,16 @@ export async function exerciseLanguage(
     if (baseline) {
       await page.setInputFiles('#historyFile', baseline)
       await waitText('#batchGroups', 'Δ 0 mm')
+      await click('#compareHistory')
+      const historical = [0, 1].map(i => {
+        const past = JSON.parse(baseline.buffer)
+        past.time = new Date(Date.UTC(2025, 0, i + 1)).toISOString()
+        return { ...baseline, name: i + '.json', buffer: Buffer.from(JSON.stringify(past)) }
+      })
+      await page.setInputFiles('#historyFile', historical)
+      await waitText('#batchGroups', 'σ 0 · 2/2')
+      if (lang === 'en')
+        assert.doesNotMatch(await page.locator('#batchDialog').innerText(), /\p{Script=Han}/u)
     }
     await click('#batchClose')
     return { name: 'run.json', mimeType: 'application/json', buffer: Buffer.from(zip['run.json']) }

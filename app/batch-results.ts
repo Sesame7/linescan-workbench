@@ -1,4 +1,6 @@
 import { check, message } from './model.ts'
+import { differentNames, historical, historyCSV, loadHistory } from './history.ts'
+import { historySpark, spark } from './spark.ts'
 import { pictureCount } from './report-figures.ts'
 import { evaluationTable, evaluationCSV } from './mask-report.ts'
 import { imageResult, pixelSummary, type ReviewFilter } from './scores.ts'
@@ -19,10 +21,8 @@ import {
   change,
   location,
   summaryCSV,
-  readHistory,
   skipped,
   reportHTML,
-  spark,
   type Comparison,
 } from './batch-output.ts'
 
@@ -51,7 +51,8 @@ export function renderResults(state: ResultState, follow: Follow, edit: () => vo
     alarm: '无前景误报',
   }
   const single = run.suite.tasks.length === 1
-  const trends = run.groups.some(g => g.items.some(r => r.trend?.length))
+  const multiple = !!old?.earlier
+  const trends = multiple || run.groups.some(g => g.items.some(r => r.trend?.length))
   const heading =
     single && run.suite.tasks[0].name !== name ? name + ' · ' + run.suite.tasks[0].name : name
   const tile = (s: ResultState['filter'], n: number) =>
@@ -65,7 +66,7 @@ export function renderResults(state: ResultState, follow: Follow, edit: () => vo
   const missing = skipped(run)
   const photos = pictureCount(run)
   const head = `<div class="batchLine"><strong>${esc(heading)}</strong><div class="batchActions">
-    <input hidden type="file" id="historyFile" accept=".json">
+    <input hidden type="file" id="historyFile" accept=".json" multiple>
     <button id="compareHistory" title="载入报告包中的 run.json">${old ? '清除对照' : '历史对照'}</button><button id="batchEdit">${icon('tune')}调整方案</button>
   </div></div>
   <div id="batchFilters">${tile('all', run.groups.length)}${Object.entries(counts)
@@ -75,13 +76,14 @@ export function renderResults(state: ResultState, follow: Follow, edit: () => vo
       '',
     )}${evaluated.length && evaluated.length < run.groups.length ? tile('evaluated', evaluated.length) : ''}${table ? maskFilter('unmatched') + maskFilter('alarm') : ''}</div>
     ${table ? `<details id="batchMasks"><summary>参考掩膜核对</summary><div>${table}</div><button id="batchMaskCSV">核对 CSV</button></details>` : ''}
-  ${old ? `<small>对照 ${esc(new Date(old.time).toLocaleString())} · Δ 均值变化 · ${old.groups.filter(Boolean).length} 组匹配</small>` : ''}
+  ${old?.earlier ? `<small>${old.earlier.length + 1} 份历史 · Δ 对上次 · σ 为历史样本标准差</small>` : old ? `<small>对照 ${esc(new Date(old.time).toLocaleString())} · Δ 均值变化 · ${old.groups.filter(Boolean).length} 组匹配</small>` : ''}
   ${photos ? `<small>${photos}</small>` : ''}
+  ${differentNames(old) ? '<small class="dWarning">单组名称不同，请确认测量对象一致。</small>' : ''}
   ${missing ? `<small class="dWarning">${missing} 项明细超出存档上限，已保留汇总。</small>` : ''}`
   $('batchMain').innerHTML =
-    `<div class="batchInfo">${head}<div class="batchLabels ${trends ? '' : 'noTrend'}"><span>${single ? '数据组' : '检测项'}</span><span>逐行趋势</span><span>均值 / 范围</span><span>结果</span></div></div><div class="batchScroll ${trends ? '' : 'noTrend'} ${single ? 'oneTask' : ''}" id="batchGroups"></div>`
+    `<div class="batchInfo">${head}<div class="batchLabels ${trends ? '' : 'noTrend'}"><span>${single ? '数据组' : '检测项'}</span><span>${multiple ? '历次均值' : '逐行趋势'}</span><span>${multiple ? '本次 / 历史 σ' : '均值 / 范围'}</span><span>结果</span></div></div><div class="batchScroll ${trends ? '' : 'noTrend'} ${single ? 'oneTask' : ''}" id="batchGroups"></div>`
   $('batchFoot').innerHTML = `<div id="batchPages"></div><div class="batchActions">
-    <button id="batchCSV">汇总 CSV</button>
+    ${multiple ? '<button id="pastCSV">历史 CSV</button>' : ''}<button id="batchCSV">汇总 CSV</button>
     <button id="batchHTML">报告 HTML</button>
     <button class="solid" id="batchZip">${icon('save')}报告包</button>
   </div>`
@@ -95,23 +97,28 @@ export function renderResults(state: ResultState, follow: Follow, edit: () => vo
   }
   const history = input('historyFile')
   history.onchange = async () => {
-    const file = history.files?.[0]
-    if (!file) return
+    const files = Array.from(history.files ?? [])
+    if (!files.length) return
     history.value = ''
+    btn('compareHistory').disabled = true
     try {
-      check(file.size <= 64 * 1024 * 1024, '历史记录过大')
-      const text = await file.text()
+      const old = await loadHistory(run, files, (file, limit) => {
+        check(file.size <= limit, '历史记录过大')
+        return file.text()
+      })
       if (!history.isConnected) return
-      state.old = readHistory(run, text)
+      state.old = old
       $('batchError').hidden = true
       renderResults(state, follow, edit, pack)
     } catch (e) {
       if (history.isConnected) {
         $('batchError').textContent = message(e)
         $('batchError').hidden = false
+        btn('compareHistory').disabled = false
       }
     }
   }
+  if (old?.earlier) $('pastCSV').onclick = () => download(historyCSV(run, old), name + '-history.csv')
   $('batchCSV').onclick = () => download(summaryCSV(run, old), name + '-summary.csv')
   $('batchHTML').onclick = () =>
     download(
@@ -155,8 +162,10 @@ export function renderResults(state: ResultState, follow: Follow, edit: () => vo
             ? pixelSummary(r.score)
             : [r.note, location(r)].filter(Boolean).join(' · ')
           const value = r.mean === undefined ? '' : asValue(r.mean, r.unit)
-          const range =
-            r.min !== undefined && r.max !== undefined && r.max !== r.min
+          const past = historical(old, i, j, r)
+          const range = past
+            ? 'σ ' + fmt(past.sd, 5) + ' · ' + past.n + '/' + (past.series.length - 1)
+            : r.min !== undefined && r.max !== undefined && r.max !== r.min
               ? fmt(r.min, 4) + ' – ' + fmt(r.max, 4)
               : ''
           const metric = r.metric ?? names[t.plan.action.kind]
@@ -165,7 +174,7 @@ export function renderResults(state: ResultState, follow: Follow, edit: () => vo
             : ''
           return `<button class="batchRow" data-check="${i}-${j}" ${view ? 'title="打开并复测"' : 'disabled'}>
           <span><strong>${esc(single ? (g.displayName ?? g.name) : t.name)}</strong>${single || (!t.from && metric === t.name) ? '' : `<small>${t.from ? product(run.suite.tasks[0].plan) + ' · ' : ''}${esc(metric)}</small>`}</span>
-          <span class="batchSpark ${r.status}">${spark(r)}</span>
+          <span class="batchSpark ${r.status}">${past ? historySpark(past) : spark(r)}</span>
           <span><b>${value ? esc(value) : ''}</b><small>${esc(range)}</small></span>
           <span><b class="batchStatus ${r.status}">${statusText[r.status]}</b>${auditLabel ? ` <b class="batchStatus review">· ${auditLabel}</b>` : ''}<small>${esc(detail)}</small>${previous}</span>
           ${view ? icon('next') : ''}</button>`

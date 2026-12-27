@@ -68,6 +68,33 @@ export async function exerciseBatch(
   await page.setInputFiles('#historyFile', baseline)
   await waitText('#batchGroups', 'Δ 0 mm')
   await click('#compareHistory')
+  const past = n => {
+    const doc = JSON.parse(strFromU8(zip['run.json']))
+    doc.time = new Date(Date.UTC(2024, 2, n)).toISOString()
+    for (const { items } of doc.groups) {
+      items[0].mean -= n / 10
+      if (n === 2) items[0].status = 'review'
+    }
+    return { ...baseline, name: 'past-' + n + '.json', buffer: Buffer.from(JSON.stringify(doc)) }
+  }
+  await page.setInputFiles('#historyFile', [past(2), past(2)])
+  await waitText('#batchError', '时间重复')
+  await page.setInputFiles('#historyFile', [past(1), past(3), past(2)])
+  await waitText('#batchMain', '3 份历史')
+  assert.equal(await visible('#batchError'), false)
+  await waitText('#batchGroups', 'σ 0.14142 · 2/3')
+  await waitText('#batchGroups', 'Δ +0.3 mm')
+  assert.ok((await page.locator('svg[aria-label^="历次均值"]').count()) > 0)
+  await size(320, 710)
+  await size(1440, 900)
+  await photograph('batch-history')
+  const csv = await readFile(await save('#pastCSV', 'history.csv'), 'utf8')
+  assert.equal(csvRows(csv).length, 48)
+  const multi = unzipSync(await readFile(await save('#batchZip', 'history.zip')))
+  assert.deepEqual(Buffer.from(multi['history.csv']), Buffer.from(csv))
+  assert.match(strFromU8(multi['report.html']), /本次 − 历史均值/)
+  assert.deepEqual(JSON.parse(strFromU8(multi['run.json'])), JSON.parse(baseline.buffer))
+  await click('#compareHistory')
   await click('[data-check="2-2"]')
   await waitText('#dAt', '帧 3 · 行 68 · 列 90')
   await page.keyboard.press('a')

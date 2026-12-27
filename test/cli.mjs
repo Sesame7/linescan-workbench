@@ -206,6 +206,22 @@ assert.match(await readFile(join(next, 'report.html'), 'utf8'), /Δ 0 mm/)
 assert.match(await readFile(join(next, 'report.html'), 'utf8'), /id="crop-1-2"/)
 assert.doesNotMatch(await readFile(join(next, 'run.json'), 'utf8'), /"photo"/)
 assert.doesNotMatch(await readFile(join(first, 'report.html'), 'utf8'), /<img /)
+const historyDir = join(tmp, 'history')
+const early = join(tmp, 'past.json')
+await writeFile(early, JSON.stringify({ ...doc, time: '2022-01-01T00:00:00.000Z' }))
+run([...sample, '--history', join(first, 'run.json'), '--history', early, '--out', historyDir])
+const csv = await readFile(join(historyDir, 'history.csv'), 'utf8')
+assert.equal(csv.trim().split(/\r?\n/).length, 37)
+assert.deepEqual(
+  Buffer.from(unzipSync(await readFile(join(historyDir, 'report.zip')))['history.csv']),
+  Buffer.from(csv),
+)
+assert.match(
+  await readFile(join(historyDir, 'summary.csv'), 'utf8'),
+  /history_sample_sd,delta_from_history_mean/,
+)
+assert.match(await readFile(join(historyDir, 'report.html'), 'utf8'), /样本标准差/)
+run([...sample, '--history', early, '--history', early, '--out', join(tmp, 'duplicate-time')], 1)
 run([...sample, '--group', '1', '--out', next], 1)
 run([...sample, '--frames', '--group', '1', '--out', join(tmp, 'frames'), '--strict'])
 run(

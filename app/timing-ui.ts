@@ -11,7 +11,7 @@ import { aborted } from './client.ts'
 import { $, all, btn, comma, download, esc, fmt, input, pressed } from './ui.ts'
 import { numeric, select, field } from './box-fields.ts'
 import type { Workspace } from './workspace.ts'
-import { spark } from './batch-output.ts'
+import { spark } from './spark.ts'
 import { showSampling } from './motion-ui.ts'
 import type { Scale } from './scale.ts'
 import type { Sampling } from './motion.ts'
@@ -235,7 +235,7 @@ export class TimingView {
       max = Math.max(...values)
     const plot =
       min < max
-        ? `<div class="tPlot"><span>${value(min)} – ${value(max)} ${r.axis}</span>${spark({ min, max, trend: r.ranges, status: 'info', note: '' })}</div>`
+        ? `<div class="tPlot"><span>${value(min)} – ${value(max)} ${r.axis}</span>${spark({ min, max, trend: r.ranges })}</div>`
         : ''
     const rows = r.issues
       .map(

@@ -1,7 +1,9 @@
 import { sourceFields, sourceLabel, sourceValues } from './provenance.ts'
 import { pack } from './pack.ts'
 import { pictureCount, pictureCSS, pictureKey, reportFigures, rasterLocation } from './report-figures.ts'
-import { check } from './model.ts'
+import { differentNames, historical, historyCSV, historyText, type Comparison } from './history.ts'
+import { historySpark, spark } from './spark.ts'
+export { historyText, readHistory, type Comparison } from './history.ts'
 import { row, csvBlob } from './csv.ts'
 import { poses } from './point-pair.ts'
 import { imageResult, scoreColumns, scoreCells } from './scores.ts'
@@ -15,7 +17,7 @@ import { contourLabel } from './contour.ts'
 import { laserDescription } from './laser.ts'
 import { patternDescription } from './pattern.ts'
 import { flatnessDescription } from './flatness.ts'
-import { windowAction, type Plan } from './plan.ts'
+import type { Plan } from './plan.ts'
 import { featureDescription, heightUnit } from './feature.ts'
 import {
   decision,
@@ -23,13 +25,11 @@ import {
   statusText,
   toJSON,
   names,
-  runSchema,
   product,
   sequence,
   type Run,
   type Summary,
   type Decision,
-  type Suite,
 } from './suite.ts'
 
 export function limits(low: number | null, high: number | null, unit: string) {
@@ -150,85 +150,7 @@ export const asValue = (v?: number, unit?: string) =>
   Number.isFinite(v) ? fmt(v, 5) + (unit ? ' ' + unit : '') : '—'
 export const location = (r: Summary) =>
   [rasterLocation(r), sourceLabel(r.source)].filter(Boolean).join(' · ')
-export const historyText = (run: Run) =>
-  JSON.stringify(run, (key, v) =>
-    key === 'csv' || key === 'npz' || key === 'ply' || key === 'photo' ? undefined : v,
-  ) + '\n'
-const signature = (s: Suite) => {
-  const q = structuredClone(s.tasks)
-  for (const task of q) {
-    // Display titles may differ across languages. Require the same ordered
-    // checks, generation dependencies, input layouts, settings and limits.
-    task.name = ''
-    const p = task.plan
-    p.version = ''
-    const a = p.action
-    if (!p.allLines) continue
-    if (a.kind === 'series') a.spec.end = 0
-    if (windowAction(a)) a.spec.box.bottom = 0
-  }
-  return JSON.stringify([s.schema, q])
-}
-export interface Comparison {
-  time: string
-  groups: ({ status: Decision; mean?: number }[] | null)[]
-}
-/** The manifest contains no source blobs. Never execute its plans. A history
- * match requires the same checks and a unique name on both sides. */
-export function readHistory(run: Run, text: string): Comparison {
-  check(text.length <= 64 * 1024 * 1024, '历史记录过大')
-  let data: Run
-  try {
-    data = JSON.parse(text.replace(/^\uFEFF/, ''))
-  } catch {
-    throw new Error('无法解析历史记录')
-  }
-  const issue = '历史记录无效'
-  check(
-    data?.schema === runSchema &&
-      data.suite &&
-      Array.isArray(data.suite.tasks) &&
-      Array.isArray(data.groups) &&
-      data.groups.length <= 5000 &&
-      typeof data.time === 'string' &&
-      Number.isFinite(Date.parse(data.time)),
-    issue,
-  )
-  let matches = false
-  try {
-    matches = signature(run.suite) === signature(data.suite)
-  } catch {
-    throw new Error(issue)
-  }
-  check(matches, '历史记录中的检测条件不同')
-  const index = new Map<string, number>()
-  data.groups.forEach((g, i) => {
-    check(
-      typeof g?.name === 'string' && Array.isArray(g.items) && g.items.length === run.suite.tasks.length,
-      issue,
-    )
-    index.set(g.name, index.has(g.name) ? -1 : i)
-  })
-  const used = new Set<string>(),
-    duplicated = new Set<string>()
-  for (const g of run.groups) {
-    if (used.has(g.name)) duplicated.add(g.name)
-    used.add(g.name)
-  }
-  const groups = run.groups.map(g => {
-    const id = run.groups.length === 1 && data.groups.length === 1 ? 0 : index.get(g.name)
-    if (duplicated.has(g.name) || id === undefined || id < 0) return null
-    return data.groups[id].items.map(r => {
-      check(typeof r?.status === 'string' && Object.hasOwn(statusText, r.status), issue)
-      return {
-        status: r.status,
-        mean: typeof r.mean === 'number' && Number.isFinite(r.mean) ? r.mean : undefined,
-      }
-    })
-  })
-  check(groups.some(Boolean), '未找到可唯一对应的历史数据组')
-  return { time: new Date(data.time).toISOString(), groups }
-}
+
 export function change(r: Summary, old?: Comparison, i = 0, j = 0) {
   const last = old?.groups[i]?.[j]
   if (!last) return ''
@@ -294,13 +216,26 @@ export function summaryCSV(run: Run, old?: Comparison) {
       ...(learned ? ['training_image'] : []),
       ...(audited ? ['mask_result', ...scoreColumns, 'mask_error'] : []),
       ...(old ? ['previous_time_utc', 'previous_status', 'previous_mean', 'delta_mean'] : []),
+      ...(old?.earlier
+        ? [
+            'history_count',
+            'history_included',
+            'history_min',
+            'history_mean',
+            'history_max',
+            'history_range',
+            'history_sample_sd',
+            'delta_from_history_mean',
+          ]
+        : []),
     ]),
   ]
   run.groups.forEach((g, i) => {
     const overall = decision(g.items)
     g.items.forEach((r, j) => {
       const { name, plan } = run.suite.tasks[j],
-        last = old?.groups[i]?.[j]
+        last = old?.groups[i]?.[j],
+        past = historical(old, i, j, r)
       lines.push(
         row([
           run.time,
@@ -346,6 +281,18 @@ export function summaryCSV(run: Run, old?: Comparison) {
                 last?.mean === undefined || r.mean === undefined ? undefined : r.mean - last.mean,
               ]
             : []),
+          ...(past
+            ? [
+                past.series.length - 1,
+                past.n,
+                past.min,
+                past.mean,
+                past.max,
+                past.range,
+                past.sd,
+                past.delta,
+              ]
+            : []),
         ]),
       )
     })
@@ -354,27 +301,7 @@ export function summaryCSV(run: Run, old?: Comparison) {
 }
 const detailName = (i: number, j: number) =>
   'details/' + String(i + 1).padStart(4, '0') + '-' + String(j + 1).padStart(2, '0') + '.csv'
-export function spark(r: Summary) {
-  if (!r.trend?.length || !Number.isFinite(r.max) || !Number.isFinite(r.min)) return ''
-  const span = r.max! - r.min!
-  const y = (v: number) => (span ? Math.round(2 + (22 * (r.max! - v)) / span) : 13)
-  const k = 120 / r.trend.length
-  if (r.trend.length === r.total) {
-    // Single observations can be connected without implying the order of a
-    // min/max bucket. Never draw across invalid measurements.
-    let path = ''
-    for (const [i, v] of r.trend.entries()) {
-      if (!v) continue
-      path += (r.trend[i - 1] ? 'L' : 'M') + fmt((i + 0.5) * k, 2) + ' ' + y(v[0])
-      if (!r.trend[i - 1] && !r.trend[i + 1]) path += 'h0.1'
-    }
-    return `<svg viewBox="0 0 120 26" width="120" height="26" aria-label="逐行测量值" role="img"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="${path}"/></svg>`
-  }
-  const path = r.trend
-    .map((v, i) => (v ? 'M' + fmt((i + 0.5) * k, 2) + ' ' + y(v[0]) + 'V' + (y(v[1]) - 1) : ''))
-    .join('')
-  return `<svg viewBox="0 0 120 26" width="120" height="26" aria-label="沿扫描行的最小至最大值" role="img"><path fill="none" stroke="currentColor" stroke-width="${Math.max(1, k)}" d="${path}"/></svg>`
-}
+
 const badge = (d: Decision) => `<b class="${d}">${statusText[d]}</b>`
 const countText = (run: Run) =>
   Object.entries(tally(run))
@@ -410,6 +337,24 @@ function reportRows(run: Run, old?: Comparison) {
 }
 export const skipped = (run: Run) =>
   run.groups.reduce((s, g) => s + g.items.filter(r => r.detailSkipped).length, 0)
+function historyTable(run: Run, old?: Comparison) {
+  if (!old?.earlier) return ''
+  const count = old.earlier.length + 1
+  const rows = run.groups
+    .map((g, i) =>
+      g.items
+        .map((r, j) => {
+          const a = historical(old, i, j, r)!
+          return `<tr><td>${esc(g.displayName ?? g.name)}<small>${esc(run.suite.tasks[j].name)}${a.unit ? ' · ' + esc(a.unit) : ''}</small></td><td>${a.n} / ${count}</td><td>${historySpark(a)}</td>${[a.mean, a.range, a.sd, a.delta].map(v => '<td class="num">' + fmt(v, 5) + '</td>').join('')}</tr>`
+        })
+        .join(''),
+    )
+    .join('')
+  return `<section><h3>历次结果</h3><small>${esc(old.earlier[0].time)} – ${esc(old.time)}</small>
+  <p>每份历史记录等权。未匹配、无读数、需复核、未完成和基准件不参与统计。曲线末位为本次，缺值断开。</p>
+  <table><thead><tr><th>数据组 / 检测项</th><th>纳入次数</th><th>历次均值</th><th class="num">历史均值</th><th class="num">极差</th><th class="num">样本标准差</th><th class="num">本次 − 历史均值</th></tr></thead>
+  <tbody>${rows}</tbody></table></section>`
+}
 export function reportHTML(run: Run, old?: Comparison) {
   const masks = evaluationTable(run)
   const heading = esc(run.suite.name)
@@ -435,9 +380,11 @@ export function reportHTML(run: Run, old?: Comparison) {
   <header><small>LineScan Workbench　v${esc(run.version)}　·　${esc(run.time)}</small>
   <h1>${heading}　检测报告</h1><strong>${run.groups.length} 组 / ${run.suite.tasks.length} 项</strong>　　 ${countText(run)}
   ${counts ? `<small>${counts}</small>` : ''}
-  ${old ? '<p>历史对照　' + esc(old.time) + '　·　Δ 为本次均值减去上次均值</p>' : ''}</header>
+  ${old ? '<p>历史对照　' + esc(old.time) + '　·　Δ 为本次均值减去上次均值</p>' : ''}
+  ${differentNames(old) ? '<small>单组名称不同，请确认测量对象一致。</small>' : ''}</header>
   ${masks ? `<section><h3>参考掩膜核对</h3>${masks}</section>` : ''}
   ${reportRows(run, old)}
+  ${historyTable(run, old)}
   ${pictures}
   <section><h3>检测条件</h3><table><thead><tr><th>检测项</th><th>类型</th><th>条件</th></tr></thead><tbody>${rules}</tbody></table></section>
   <footer>行列从 0 开始。趋势按原始行序显示各段最小值至最大值。单组内任一项超限即标为超限，其他未完成或需复核项独立保留。${omitted ? '有 ' + omitted + ' 项仅留摘要。' : ''}</footer></html>`
@@ -454,6 +401,7 @@ export async function archive(
     ['run.json', new Blob([historyText(run)])],
   ]
   if (old) files.push(['previous.json', new Blob([JSON.stringify(old)])])
+  if (old?.earlier) files.push(['history.csv', historyCSV(run, old)])
   const masks = evaluationCSV(run)
   if (masks) files.push(['evaluation.csv', masks])
   run.groups.forEach((g, i) =>

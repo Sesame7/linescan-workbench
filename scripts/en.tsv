@@ -2770,3 +2770,21 @@ mm · 有效率 ≥	mm · Coverage ≥
 持续缺测列	Persistent missing columns
 固定窄条 ≥ %	Persistent bands ≥ %
 固定窄条取 1–4 列，至少 32 行有数据。工件纹理也可能命中。	Checks bands 1–4 columns wide with at least 32 usable rows. Part texture can also match.
+历次结果	Run history
+每份历史记录等权。未匹配、无读数、需复核、未完成和基准件不参与统计。曲线末位为本次，缺值断开。	Each past run has equal weight. Unmatched groups, missing values, review cases, errors and reference items are excluded. The current run is at the right. Missing values break the line.
+数据组 / 检测项	Group / check
+纳入次数	Included
+历次均值	Run means
+历史均值	Past mean
+样本标准差	Sample SD
+本次 − 历史均值	Current − past mean
+份历史 · Δ 对上次 · σ 为历史样本标准差	past runs · Δ vs last · σ is the historical sample SD
+本次 / 历史 σ	Current / past σ
+历史 CSV	History CSV
+历史记录中的计量单位不同	Unit mismatch in historical results
+一次可对照 1–32 份历史记录	Select 1–32 run files
+历史记录合计不能超过 128 MiB	History files exceed 128 MiB in total
+多次对照只能使用早于本次的记录	Use past runs only for a multi-run comparison
+历史记录时间重复	Duplicate run timestamp
+历次均值，末位为本次	Run means with the current run at right
+单组名称不同，请确认测量对象一致。	Single-group names differ. Check that the same subject was measured.
