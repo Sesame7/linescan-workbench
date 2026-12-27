@@ -420,27 +420,22 @@ export class Workspace {
         (this.ds.derived || this.ds.faces || this.scene.range!.sampled !== this.ds.totalPoints)
       $('saveNative').hidden = !native && !points
       $('saveSimulation').hidden = !native || !canSimulate(this.ds) || this.mode === 'passes'
+      $('saveScope').hidden = !native
+      $('saveScan').hidden = !native || !canScanCSV(this.ds, native.box)
       $('savePCD').hidden = true
-      $('saveScan').hidden = true
       if (points) {
         $('saveNative').innerHTML = icon('cloud') + '全部实测点 PLY'
         $('saveNative').title = '全部有限 XYZ 与源文件颜色'
       } else if (native) {
         const { left, right, top, bottom } = native.box
         const dimensions = right - left + ' × ' + (bottom - top)
-        const source = native.label + ' · '
-        $('saveNative').innerHTML = icon('roi') + source + '原值 NPZ'
-        $('saveNative').title = dimensions
-        if (canScanCSV(this.ds, native.box)) {
-          $('saveScan').hidden = false
-          $('saveScan').innerHTML = icon('roi') + source + '逐点 CSV'
-          $('saveScan').title = dimensions
-        }
+        $('saveScope').innerHTML = native.label + '<span>' + dimensions + '</span>'
+        $('saveNative').innerHTML = icon('roi') + '原值 NPZ'
+        $('saveNative').removeAttribute('title')
         const unit = bottom - top > 1 && pcdUnit(this.ds, this.settings, this.ruler.scaleValues)
         if (unit) {
           $('savePCD').hidden = false
-          $('savePCD').innerHTML = icon('cloud') + source + '有序 PCD · ' + unit
-          $('savePCD').title = dimensions
+          $('savePCD').innerHTML = icon('cloud') + '有序 PCD · ' + unit
         }
       }
       $('savePlan').hidden = !this.hasCurrentPlan

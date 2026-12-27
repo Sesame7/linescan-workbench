@@ -46,6 +46,7 @@ function showMenu(control: HTMLElement, menuId: string) {
   const rect = control.getBoundingClientRect()
   menu = $(menuId)
   menu.hidden = false
+  menu.scrollTop = 0
   anchor = control
   anchor.setAttribute('aria-expanded', 'true')
   const w = menu.offsetWidth,
@@ -65,12 +66,15 @@ function showMenu(control: HTMLElement, menuId: string) {
   if (menuId === 'jump') q<HTMLInputElement>('#locate input').select()
 }
 export function bindMenus(before: (id: string) => void) {
-  for (const el of all('[data-menu]'))
+  for (const el of all('[data-menu]')) {
+    const id = el.dataset.menu!
+    el.setAttribute('aria-controls', id)
+    el.setAttribute('aria-expanded', 'false')
     el.onclick = () => {
-      const id = el.dataset.menu!
       before(id)
       showMenu(el, id)
     }
+  }
   $('closeDrawer').onclick = closeDrawer
   document.addEventListener('pointerdown', e => {
     const t = e.target as HTMLElement
@@ -96,17 +100,26 @@ export function bindMenus(before: (id: string) => void) {
         closeDrawer()
       }
     }
-    if (
-      menu &&
-      ['ArrowUp', 'ArrowDown'].includes(e.key) &&
-      !(e.target instanceof HTMLInputElement && e.target.type === 'number')
-    ) {
-      const choices = all<HTMLButtonElement>('button:not([hidden])', menu).filter(x => x.offsetParent)
-      if (!choices.length) return
-      const i = choices.indexOf(document.activeElement as HTMLButtonElement)
-      choices[clamp(i + (e.key === 'ArrowDown' ? 1 : -1), 0, choices.length - 1)].focus()
-      e.preventDefault()
+    if (!menu || menu.id === 'jump' || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return
+    if (e.key === 'Tab') {
+      if (menu.contains(document.activeElement)) anchor?.focus()
+      closeMenu()
+      return
     }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
+    if (e.target instanceof HTMLInputElement && (e.key === 'Home' || e.key === 'End')) return
+    const choices = all<HTMLButtonElement>('button:enabled:not([hidden])', menu).filter(
+      x => x.offsetParent,
+    )
+    const n = choices.length
+    if (!n) return
+    const i = choices.indexOf(document.activeElement as HTMLButtonElement)
+    let next = (i + 1) % n
+    if (e.key === 'Home') next = 0
+    if (e.key === 'End') next = n - 1
+    if (e.key === 'ArrowUp') next = i <= 0 ? n - 1 : i - 1
+    choices[next].focus()
+    e.preventDefault()
   })
   window.addEventListener('resize', closeMenu)
 }

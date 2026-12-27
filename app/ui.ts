@@ -63,6 +63,7 @@ const icons: Record<string, string> = {
   info: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v5m0-9v.5',
   wave: 'M2 15h4l3-9 4 13 3-8 2 4h4',
   roi: 'M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4M9 10h6v4H9z',
+  table: 'M3 5h18v14H3zM3 10h18M3 14.5h18M9 10v9m6-9v9',
   inspect:
     'M14 4h5a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h4m0-2h6v5H9zm-1 12 2.5 2.5L16 11',
   tune: 'M4 6h5m4 0h7m-16 6h10m4 0h2M4 18h2m4 0h10M13 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0m5 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0m-8 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0',

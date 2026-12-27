@@ -26,6 +26,8 @@ export async function exerciseMap(page, { open, click, waitText, visible, save, 
   await waitText('#drawer', '扫描表')
   await click('#info')
   await click('[data-menu=saveMenu]')
+  await waitText('#saveScope', '8 × 12')
+  assert.equal((await page.textContent('#saveMenu')).split('视区').length, 2)
   const pixels = await save('#saveScan', 'pixels.csv')
   const csv = await readFile(pixels)
   const px = csvRows(csv.toString())
