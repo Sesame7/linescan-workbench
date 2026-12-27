@@ -1,6 +1,7 @@
 import { $, input, btn, fmt, comma, esc, bytes } from './ui.ts'
 import { dimensions, previewRows, type Layout, type RawPreview } from './raw.ts'
 import { isPacked, packed } from './packing.ts'
+import { displayLabel } from './locale.ts'
 import { canceled } from './client.ts'
 import { message, quantiles, clamp, type Group } from './model.ts'
 import { firstLayout as rawLayout, recipeText as planText } from './suite.ts'
@@ -42,7 +43,7 @@ export function rawDialog(
     <label>每行像素<input id="rawWidth" type="number" min="1" value="${initial?.cols ?? 4096}"></label>
     <label>数值类型<select id="rawType"><optgroup label="整字节"><option value="u1">8 位无符号</option><option value="i1">8 位有符号</option><option value="u2">16 位无符号</option><option value="i2">16 位有符号</option><option value="u4">32 位无符号</option><option value="i4">32 位有符号</option><option value="f4">32 位浮点</option><option value="f8">64 位浮点</option></optgroup>
     <optgroup label="打包像素">${Object.entries(packed)
-      .map(([key, name]) => `<option value="${key}">${name}</option>`)
+      .map(([key, name]) => `<option value="${key}">${displayLabel(name)}</option>`)
       .join('')}</optgroup></select></label>
     <label>用途<select id="rawMode"><option value="image">灰度图</option><option value="height">高度图</option></select></label>
     <details><summary id="rawLayout">字节序与填充</summary>

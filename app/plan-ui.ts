@@ -1,3 +1,4 @@
+import { displayLabel } from './locale.ts'
 import { $, btn, download, esc, fmt, toast, modalTask } from './ui.ts'
 import { message } from './model.ts'
 import { fieldsFor, seriesTools, metricsFor, zoneMetric } from './series.ts'
@@ -51,13 +52,13 @@ function summary(ws: Workspace, p: Plan) {
     )
     if (q.anchors) pairs.push(['对应点', q.anchors.length + ' 对 · 仅原点云'])
     if (q.keep) pairs.push(['拟合保留率', q.keep + '%'])
-    pairs.push(['距离限', q.tolerance === null ? '未设限' : q.tolerance + ' ' + p.unit])
+    pairs.push(['距离限', q.tolerance === null ? '未设限' : q.tolerance + ' ' + displayLabel(p.unit)])
     if (q.tolerance !== null) pairs.push(['双向最低覆盖率', q.minCoverage + '%'])
   } else if (a.kind === 'series') {
     const { channel, tool, pins, start, end } = a.spec
     const { metric, low, high, consecutive, minValid } = a.rule
     const m = metricsFor(fieldsFor(ws.ds, channel, tool, p.scale)).find(f => f.id === metric)!
-    const unit = p.unit ? ' ' + p.unit : ''
+    const unit = displayLabel(p.unit) ? ' ' + displayLabel(p.unit) : ''
     const limits =
       low === null
         ? high === null
@@ -128,7 +129,10 @@ function summary(ws: Workspace, p: Plan) {
       ['通道', channel === 'image' ? '灰度' : ws.ds.paired ? 'R / X' : '高度'],
       ['列', box.left + ' – ' + (box.right - 1)],
       ['扫描行', p.allLines ? '全部' : box.top + ' – ' + (box.bottom - 1)],
-      ['基准', references[baseline] + (level === undefined ? '' : ' · ' + level + ' ' + p.unit)],
+      [
+        '基准',
+        references[baseline] + (level === undefined ? '' : ' · ' + level + ' ' + displayLabel(p.unit)),
+      ],
     )
     if (a.spec.model)
       pairs.push(
@@ -140,7 +144,10 @@ function summary(ws: Workspace, p: Plan) {
       )
     if (a.spec.ridge) pairs.push(...ridgeDetails(a.spec.ridge))
     if (peer) {
-      pairs.push(['参考件', peer.name + (peer.reverse ? ' · 反向' : '')])
+      pairs.push([
+        '参考件',
+        (ws.ds.strip ? displayLabel(peer.name) : peer.name) + (peer.reverse ? ' · 反向' : ''),
+      ])
       if (peer.pass) pairs.push(['定位', '过车配准'])
       else
         pairs.push(
@@ -156,7 +163,7 @@ function summary(ws: Workspace, p: Plan) {
     pairs.push(
       [
         a.spec.model ? '分数阈值' : signs[sign],
-        tolerance === null ? '自动筛查' : tolerance + ' ' + p.unit,
+        tolerance === null ? '自动筛查' : tolerance + ' ' + displayLabel(p.unit),
       ],
       [peer?.block ? '最小连片' : '最小面积', minimum + (peer?.block ? ' 块' : ' px')],
       [peer?.block ? '最低可比率' : '最低有效率', minValid + '%'],
@@ -231,7 +238,7 @@ function summary(ws: Workspace, p: Plan) {
         ['扫描行', area.top + ' – ' + (area.bottom - 1)],
       )
     else pairs.push(['范围', '全部'])
-    pairs.push(['分区', directions[q.direction]], ['单位', p.unit])
+    pairs.push(['分区', directions[q.direction]], ['单位', displayLabel(p.unit)])
     if (q.rule)
       pairs.push([dimensions[q.rule.metric], [q.rule.low ?? '不限', q.rule.high ?? '不限'].join(' – ')])
     if (q.direction !== 'objects')
@@ -288,7 +295,7 @@ export function previewPlan(ws: Workspace, text: string) {
   const dialog = $<HTMLDialogElement>('planDialog')
   dialog.innerHTML = `<div class="drawerHead"><strong>载入检测方案</strong></div>
     <div class="rawOptions">
-     <div class="rawTitle">${esc(ws.ds.name)}</div>
+     <div class="rawTitle">${esc(ws.ds.displayName ?? ws.ds.name)}</div>
      <dl id="planSummary">${summary(ws, plan)}</dl>
      ${fixed ? '<p>固定基准面要求两次采集使用相同坐标系。</p>' : ''}
      <div class="pair"><button id="planCancel">取消</button><button id="planApply" class="solid">应用并运行</button></div>

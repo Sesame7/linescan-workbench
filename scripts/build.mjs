@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { signatures, ranges, alignment } from './manifest.mjs'
 import { sampleData } from './sample-data.mjs'
+import { english } from './english.mjs'
 
 process.chdir(fileURLToPath(new URL('..', import.meta.url)))
 const read = p => readFile(p, 'utf8')
@@ -23,7 +24,7 @@ const define = {
   __EXAMPLE_SIZE__: JSON.stringify(demo.size),
 }
 const debug = process.argv.includes('--debug')
-const bundle = async entry => {
+const bundle = async (entry, locale) => {
   const result = await build({
     entryPoints: ['app/' + entry + '.ts'],
     bundle: true,
@@ -34,7 +35,8 @@ const bundle = async entry => {
     target: 'es2022',
     charset: 'utf8',
     legalComments: 'none',
-    define,
+    define: locale ? { ...define, ...locale.define } : define,
+    plugins: locale ? [locale.plugin] : [],
     supported: { 'inline-script': true },
     metafile: true,
   })
@@ -46,20 +48,18 @@ const bundle = async entry => {
   }
   return result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script')
 }
-const [app, worker] = await Promise.all([bundle('main'), bundle('worker')])
-const styles = await transform(
-  (
-    await Promise.all(
-      ['style', 'controls', 'tools', 'process', 'series', 'batch', 'line', 'registration'].map(name =>
-        read('app/' + name + '.css'),
-      ),
-    )
-  ).join('\n'),
-  {
+const sourceCSS = (
+  await Promise.all(
+    ['style', 'controls', 'tools', 'process', 'series', 'batch', 'line', 'registration'].map(name =>
+      read('app/' + name + '.css'),
+    ),
+  )
+).join('\n')
+const styles = async source =>
+  transform(source, {
     loader: 'css',
     minify: !debug,
-  },
-)
+  })
 const licenses = await Promise.all(
   ['tiff', 'fast-png', 'iobuffer', 'fflate', '@qgustavor/las-reader', 'jpeg-js'].map(
     async pkg => pkg + '\n' + (await read('node_modules/' + pkg + '/LICENSE')),
@@ -77,22 +77,36 @@ const icon = layout
   .match(/<svg\b[^>]*>[\s\S]*?<\/svg>/)?.[0]
   .replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')
 if (!icon) throw Error('Missing application icon')
-const fields = {
-  VERSION: version,
-  ICON: Buffer.from(icon).toString('base64'),
-  APP: app,
-  WORKER: worker,
-  SAMPLE: demo.packed.toString('base64'),
-  CSS: styles.code,
-  LICENSES: licenses.join('\n').replaceAll('--', '- -'),
+async function render(layout, locale) {
+  const [app, worker, css] = await Promise.all([
+    bundle('main', locale),
+    bundle('worker', locale),
+    styles(locale ? locale.css(sourceCSS) : sourceCSS),
+  ])
+  const fields = {
+    VERSION: version,
+    ICON: Buffer.from(icon).toString('base64'),
+    APP: app,
+    WORKER: worker,
+    SAMPLE: demo.packed.toString('base64'),
+    CSS: css.code,
+    LICENSES: licenses.join('\n').replaceAll('--', '- -'),
+  }
+  return layout.replace(/@@([A-Z]+)@@/g, (_, name) => {
+    if (!Object.hasOwn(fields, name)) throw Error('Unknown template field ' + name)
+    return fields[name]
+  })
 }
-const html = layout.replace(/@@([A-Z]+)@@/g, (_, name) => {
-  if (!Object.hasOwn(fields, name)) throw Error('Unknown template field ' + name)
-  return fields[name]
-})
+const html = await render(layout)
+const locale = await english()
+const translated = await render(locale.html(layout), locale)
+const unused = locale.audit()
+if (unused.length) throw Error('Unused English phrases in scripts/en.tsv — ' + unused.join(', '))
 const dest = 'dist/LineScan-Workbench.html'
+const enDest = 'dist/LineScan-Workbench-en.html'
 await mkdir('dist', { recursive: true })
 await writeFile(dest, html)
+await writeFile(enDest, translated)
 const tool = 'dist/LineScan-CLI.mjs'
 const cli = await build({
   stdin: {
@@ -117,6 +131,7 @@ const program =
 await writeFile(tool, program)
 const sums = [
   [dest, html],
+  [enDest, translated],
   [tool, program],
 ].map(([path, body]) => {
   const digest = createHash('sha256').update(body).digest('hex')

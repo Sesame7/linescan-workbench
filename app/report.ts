@@ -1,3 +1,4 @@
+import { cell } from './csv.ts'
 import { causes, position, type Finding, type Report } from './inspection.ts'
 import type { Dataset, Scalar } from './model.ts'
 
@@ -73,7 +74,7 @@ export function inspectionCSV(ds: Dataset, r: Report) {
         'frame',
         ...fields(f.channel, f.start, f.end),
         kind,
-        kind && causes[kind],
+        kind && cell(causes[kind]),
         null,
         f.duplicateOf,
         (f.end - f.start) * r.cols,
@@ -95,7 +96,7 @@ export function inspectionCSV(ds: Dataset, r: Report) {
         'interval',
         ...fields(f.channel, f.start, f.end),
         f.kind,
-        causes[f.kind],
+        cell(causes[f.kind]),
         f.score,
         f.ref,
         ...Array(9).fill(null),

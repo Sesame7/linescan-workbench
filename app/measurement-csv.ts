@@ -1,3 +1,4 @@
+import { cell } from './csv.ts'
 import type { XYZ } from './geometry.ts'
 import type { Result } from './dimensions.ts'
 import type { Scale } from './scale.ts'
@@ -80,9 +81,9 @@ export function measurementCSV(
         'result',
         tool,
         domain,
-        m.name,
+        cell(m.name),
         m.value,
-        m.unit,
+        cell(m.unit),
         ...Array(10).fill(null),
         ...opts,
         ...(processed ? Array(5) : includeIndex ? [null] : []),

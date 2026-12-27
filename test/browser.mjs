@@ -29,6 +29,7 @@ import { exerciseLive, exerciseFileHandle } from './live-browser.mjs'
 import { exerciseStandard } from './standard-browser.mjs'
 import { exerciseFlat } from './flat-browser.mjs'
 import { exerciseProject } from './project-browser.mjs'
+import { exerciseLanguage } from './language-browser.mjs'
 import { exerciseProcessing } from './process-browser.mjs'
 
 const cases = {
@@ -62,6 +63,7 @@ const cases = {
   register: exerciseRegister,
   planes: exerciseLaserStandards,
   project: exerciseProject,
+  language: exerciseLanguage,
   sample: exerciseSample,
 }
 const flags = process.argv.slice(2)

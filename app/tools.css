@@ -126,6 +126,7 @@
 }
 #criteria input {
   width: 102px;
+  flex: 0 0 102px;
   height: 29px;
 }
 #criteria button {

@@ -9,6 +9,7 @@ import { esc, fmt } from './ui.ts'
 import { references, signs } from './surface.ts'
 import { dimensions } from './part-rule.ts'
 import { seriesTools } from './series.ts'
+import { displayLabel } from './locale.ts'
 import { contourLabel } from './contour.ts'
 import { laserDescription } from './laser.ts'
 import { patternDescription } from './pattern.ts'
@@ -52,7 +53,7 @@ function condition(p: Plan) {
       poses[q.method],
       q.tolerance === null
         ? '未设限'
-        : '≤ ' + q.tolerance + ' ' + p.unit + ' · 双向 ≥ ' + q.minCoverage + '%',
+        : '≤ ' + q.tolerance + ' ' + displayLabel(p.unit) + ' · 双向 ≥ ' + q.minCoverage + '%',
     ].join(' · ')
   }
   if (a.kind === 'laser') return laserDescription(a.spec)
@@ -95,7 +96,7 @@ function condition(p: Plan) {
       a.spec.seam
         ? (a.spec.seam.sign === 1 ? '正向' : '负向') + ' · 测宽高度 ' + a.spec.seam.level + ' mm'
         : '',
-      limits(a.rule.low, a.rule.high, p.unit),
+      limits(a.rule.low, a.rule.high, displayLabel(p.unit)),
       a.rule.consecutive > 1 ? '连续 ' + a.rule.consecutive + ' 行' : '',
       a.spec.tracking ? '跟踪 ±' + a.spec.tracking.radius + ' 列' : '',
     ]
@@ -115,7 +116,7 @@ function condition(p: Plan) {
           ]
         : []),
       a.spec.model ? '训练图 ' + a.spec.model.sources.length + ' 张' : signs[a.spec.sign],
-      a.spec.tolerance === null ? '自动筛查' : a.spec.tolerance + ' ' + p.unit,
+      a.spec.tolerance === null ? '自动筛查' : a.spec.tolerance + ' ' + displayLabel(p.unit),
       '最少 ' + a.spec.minimum + (a.spec.peer?.block ? ' 块' : ' px'),
       ...(a.spec.ridge
         ? ['背景距 ' + a.spec.ridge.radius + ' px', '跨度 ≥ ' + a.spec.ridge.span + ' px']
@@ -131,10 +132,10 @@ function condition(p: Plan) {
       .join(' · ')
   const rule = a.params.rule
   return !rule
-    ? '点云处理 · ' + p.unit
+    ? '点云处理 · ' + displayLabel(p.unit)
     : dimensions[rule.metric] +
         ' · ' +
-        limits(rule.low, rule.high, rule.metric === 'count' ? '个' : p.unit)
+        limits(rule.low, rule.high, rule.metric === 'count' ? '个' : displayLabel(p.unit))
 }
 export const asValue = (v?: number, unit?: string) =>
   Number.isFinite(v) ? fmt(v, 5) + (unit ? ' ' + unit : '') : '—'
@@ -150,7 +151,11 @@ export const historyText = (run: Run) =>
   '\n'
 const signature = (s: Suite) => {
   const q = structuredClone(s.tasks)
-  for (const { plan: p } of q) {
+  for (const task of q) {
+    // Display titles may differ across languages. Require the same ordered
+    // checks, generation dependencies, input layouts, settings and limits.
+    task.name = ''
+    const p = task.plan
     p.version = ''
     const a = p.action
     if (!p.allLines) continue
@@ -376,14 +381,16 @@ function reportRows(run: Run, old?: Comparison) {
         .map((r, j) => {
           const item = run.suite.tasks[j]
           const coverage = r.total ? fmt((100 * r.valid!) / r.total, 2) + '%' : ''
-          return `<tr><td>${esc(single ? g.name : item.name)}<small>${esc(r.metric ?? '')}${r.unit ? ' · ' + esc(r.unit) : ''}</small></td>
+          return `<tr><td>${esc(single ? (g.displayName ?? g.name) : item.name)}<small>${esc(r.metric ?? '')}${r.unit ? ' · ' + esc(r.unit) : ''}</small></td>
      <td>${badge(r.status)}<small>${esc(r.note)}</small></td>
      <td class="num">${fmt(r.min, 5)}</td><td class="num">${fmt(r.mean, 5)}</td><td class="num">${fmt(r.max, 5)}</td>
      <td>${coverage || '—'}<small>${esc(location(r))}</small></td>${trends ? `<td>${spark(r)}</td>` : ''}
      ${old ? '<td>' + esc(change(r, old, i, j) || '—') + '</td>' : ''}</tr>`
         })
         .join('')
-      return single ? body : table(`${i + 1}. ${esc(g.name)} ${badge(decision(g.items))}`, body)
+      return single
+        ? body
+        : table(`${i + 1}. ${esc(g.displayName ?? g.name)} ${badge(decision(g.items))}`, body)
     })
     .join('')
   return single ? table(esc(run.suite.tasks[0].name), html) : html

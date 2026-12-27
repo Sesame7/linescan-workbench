@@ -16,7 +16,10 @@ export function flatForm(
   const body = $('syncBody')
   const groups = index.groups.filter(g => g.kind !== 'points' && g.kind !== 'profile')
   const choices = groups
-    .map(g => `<option value="${g.id}">${esc(groupLabel(g))}${g.id === ds.id ? ' · 当前' : ''}</option>`)
+    .map(
+      g =>
+        `<option value="${g.id}">${esc(g.displayName ?? groupLabel(g))}${g.id === ds.id ? ' · 当前' : ''}</option>`,
+    )
     .join('')
   const group = (k: string, label: string, hint: string) =>
     field(label, `<select id="flat${k}"><option value="">${hint}</option>${choices}</select>`)

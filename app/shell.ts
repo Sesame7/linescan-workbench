@@ -1,5 +1,5 @@
 import { $, q, all, btn, icon, esc, input, bytes, pressed } from './ui.ts'
-import { clamp, groupLabel, version, type Index, type Group } from './model.ts'
+import { clamp, displayName, version, type Index, type Group } from './model.ts'
 let menu: HTMLElement | undefined, anchor: HTMLElement | undefined
 let drawerOwner: HTMLElement | undefined
 export function closeMenu() {
@@ -108,7 +108,9 @@ export function listGroups(index: Index, active: number, choose: (id: number) =>
   filter.hidden = index.groups.length < 7
   function refresh(start?: number) {
     const term = filter.value.trim().toLowerCase()
-    const matches = index.groups.filter(g => (g.path + '/' + g.name).toLowerCase().includes(term))
+    const matches = index.groups.filter(g =>
+      (g.path + '/' + (g.displayName ?? g.name)).toLowerCase().includes(term),
+    )
     const perPage = 180
     const offset = start ?? (term ? 0 : Math.floor(active / perPage) * perPage)
     const choices = matches.slice(offset, offset + perPage)
@@ -127,7 +129,7 @@ export function listGroups(index: Index, active: number, choose: (id: number) =>
         const detail = [label, g.files > 1 ? g.files + ' 文件' : '', bytes(g.size)]
           .filter(Boolean)
           .join(' · ')
-        return `<button data-group="${g.id}" aria-pressed="${g.id === active}" title="${esc(g.path + '/' + g.name)}">${icon(which)}<div><b>${esc(g.name)}</b><small>${esc(detail)}</small></div>${g.id === active ? icon('check') : ''}</button>`
+        return `<button data-group="${g.id}" aria-pressed="${g.id === active}" title="${esc(g.path + '/' + g.name)}">${icon(which)}<div><b>${esc(g.displayName ?? g.name)}</b><small>${esc(detail)}</small></div>${g.id === active ? icon('check') : ''}</button>`
       })
       .join('')
     if (offset > 0) list.insertAdjacentHTML('afterbegin', '<button id="prevSets">上一页</button>')
@@ -155,7 +157,7 @@ export function title(group?: Group, count = 0) {
   if (!group) document.body.classList.remove('has-modes')
   $('landing').hidden = !!group
   $('workspace').hidden = !group
-  const name = group ? groupLabel(group) : ''
+  const name = group ? displayName(group) : ''
   $('fileTitle').textContent = name
   btn('switcher').title = name
   btn('switcher').disabled = count < 2

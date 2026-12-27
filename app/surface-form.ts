@@ -27,7 +27,9 @@ export function surfaceForm(
           `<select id="dChannel"><option value="height">${ds.paired ? 'R / X' : '高度'}</option><option value="image">灰度</option></select>`,
         )
       : ''
-  const available = groups.map(g => `<option value="${g.id}">${esc(groupLabel(g))}</option>`).join('')
+  const available = groups
+    .map(g => `<option value="${g.id}">${esc(g.displayName ?? groupLabel(g))}</option>`)
+    .join('')
   const body = $('surfaceBody')
   body.innerHTML = `<form id="surfaceForm" novalidate>
     <div class="sBlock">${channels}${boxFields(ds, spec.box)}</div>

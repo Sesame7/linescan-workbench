@@ -1,0 +1,2636 @@
+打开数据	Open data
+打开数据 (Ctrl+O)	Open data (Ctrl+O)
+打开	Open
+打开文件夹或示例	Open folder or sample
+更多打开方式	More ways to open
+查看模式	View mode
+剖面 (P)	Profile (P)
+剖面	Profile
+选区分析 (R)	Region analysis (R)
+选区	Region
+过车差异 (D)	Compare passes (D)
+过车差异	Compare passes
+差异	Compare
+点云差异 (D)	Compare clouds (D)
+点云差异	Compare clouds
+测量 (M)	Measure (M)
+测量	Measure
+采集检查 (Q)	Acquisition check (Q)
+采集检查	Acquisition check
+检查	Check
+点云处理 (T)	Process cloud (T)
+点云处理	Process cloud
+处理	Process
+分析工具	Analysis tools
+分析工具 (K)	Analysis tools (K)
+显示设置 (S)	Display settings (S)
+显示设置	Display settings
+导出	Export
+数据与帮助	Data and help
+数据与帮助 (I)	Data and help (I)
+打开文件夹	Open folder
+查看示例	Explore samples
+测量工具	Measurement tools
+测量类型	Measurement type
+测量详情	Measurement details
+撤销一点 (Backspace)	Undo last point (Backspace)
+撤销一点	Undo last point
+清空测量 (Delete)	Clear measurements (Delete)
+清空测量	Clear measurements
+测量标定	Calibrate measurements
+标定	Calibrate
+导出测量 CSV	Export measurements as CSV
+结束测量	End measurement
+结束测量 (Esc)	End measurement (Esc)
+数据视图	Data view
+主视图	Main view
+对照视图	Reference view
+对照分界	Comparison divider
+三维点云	3D cloud
+返回点云分区 (T)	Back to regions (T)
+移除分区标记	Clear region marker
+移除分区标记 (Esc)	Clear region marker (Esc)
+视图控制	View controls
+正视	Front
+斜视	Oblique
+俯视	Top
+缩小 (−)	Zoom out (−)
+缩小	Zoom out
+原始像素 (1)	Actual pixels (1)
+放大 (+)	Zoom in (+)
+放大	Zoom in
+适应窗口 (F)	Fit to window (F)
+适应窗口	Fit to window
+整段扫描导航	Scan navigator
+表面偏差与部件定位 (D)	Surface deviations and part location (D)
+区域检测	Region inspection
+沿扫描行连续测量 (B)	Measure across scan lines (B)
+连续测量	Line measurements
+导出 CSV	Export CSV
+关闭	Close
+关闭剖面	Close profile
+截面曲线	Section plot
+采集校对	Acquisition setup
+导出校对 CSV	Export setup CSV
+结束校对 (Esc)	End setup (Esc)
+结束校对	End setup
+通道对齐	Alignment
+时序	Timing
+平场	Flat field
+区域检测类型	Inspection type
+表面偏差	Surface deviation
+部件定位	Locate parts
+激光线	Laser stripe
+表面偏差标定	Calibrate surface deviation
+导出检测 CSV	Export inspection CSV
+结束表面检测 (Esc)	End surface inspection (Esc)
+结束表面检测	End surface inspection
+连续测量标定	Calibrate line measurements
+逐行导出 CSV	Export line data as CSV
+结束连续测量 (Esc)	End line measurements (Esc)
+结束连续测量	End line measurements
+导出检查 CSV	Export checks as CSV
+关闭检查	Close checks
+空间标定	Spatial calibration
+导出区域尺寸 CSV	Export dimensions as CSV
+结束处理 (Esc)	End processing (Esc)
+结束处理	End processing
+定位原始帧 (J)	Locate source frame (J)
+收起面板	Collapse panel
+采集回放	Scan playback
+载入检测方案	Load plan
+模拟样件	Step gauge
+倾斜样件	Tilted part
+带材样组	Strip samples
+关闭数据	Close data
+标注与复核	Annotations
+批量检测	Batch inspection
+数据详情	Data details
+筛选数据	Filter data
+筛选文件	Filter files
+保存工程 (Ctrl + S)	Save project (Ctrl + S)
+保存工程	Save project
+保存画面 PNG	Save view as PNG
+导出截面 CSV	Export profile CSV
+导出原值 NPZ	Export raw values as NPZ
+导出当前点云 PLY	Export cloud as PLY
+保存检测方案	Save plan
+读取 RAW	Read RAW
+标注	Annotate
+训练像素模型	Train pixel model
+两平面标定	Two-plane calibration
+标准件与复核	Standards and checks
+取消	Cancel
+关闭通知	Dismiss
+需要灰度与高度通道	Both image and height channels are required
+至少需要 48 行和 4 列	At least 48 lines and 4 columns are required
+起始偏移超出范围	Initial offset is out of range
+搜索半径应在 1 至 8192 行之间	Search radius must be 1–8,192 lines
+每个窗口至少需要 48 行，最多 15 个窗口	Use at least 48 lines per window and at most 15 windows
+允许误差应为非负整数	Tolerance must be a nonnegative integer
+触及搜索边界	At search boundary
+存在相似位置	Ambiguous match
+相关偏低	Low correlation
+有效共同特征不足	Too few shared features
+局部偏移不一致	Local offsets disagree
+可信窗口不足	Too few reliable windows
+未设限	No limits
+正常	Pass
+需复核	Review
+超限	Out of spec
+有效率需要逐行的高度统计	Coverage requires height statistics for each line
+有效率阈值应在 0 到 100 之间	Coverage threshold must be 0–100
+选区超出原始数据	Region extends beyond the source
+请缩小选区后再分析	Select a smaller region
+逐列中位至少需要三行	Column medians need at least 3 lines
+逐行中位至少需要三列	Row medians need at least 3 columns
+拟合范围或有效点不足	Insufficient span or valid points for a fit
+趋势面计算超出范围	Trend surface out of numeric range
+参数无效	Invalid parameters
+· 双向 ≥	· Both ways ≥
+内置时序	Embedded timing
+刻度	ticks
+脉冲/行	pulses/line
+允许 ±	Tolerance ±
+等距	Equal pitch
+mm · 取样偏差 ≤	mm · sample error ≤
+实测点云 mm	Measured cloud in mm
+目标	Target
+行 ·	lines ·
+行	lines
+窗	windows
+· 直接比较	· Direct
+· 扣除中位差	· Median removed
+负向	Negative
+正向	Positive
+· 测宽高度	· Width at
+连续	Consecutive
+跟踪 ±	Track ±
+列	cols
+过车配准	Pass alignment
+中位数	Median
+训练图	Training images
+张	images
+自动筛查	Auto screen
+最少	Min.
+块	blocks
+背景距	Background offset
+跨度 ≥	Span ≥
+曝光	Exposure
+相对细节	Relative detail
+有效率	Coverage
+个	count
+点云处理 ·	Process cloud ·
+· 列	· Column
+历史记录过大	History file too large
+无法解析历史记录	Cannot parse history
+历史记录无效	Invalid history
+历史记录中的检测条件不同	Inspection settings differ from history
+未找到可唯一对应的历史数据组	No unique group in history
+状态不变	Status unchanged
+逐行测量值	Line measurements
+沿扫描行的最小至最大值	Min. to max. along scan
+检测项	Check
+数据组	Group
+趋势	Trend
+历史对照	Compare history
+结果	Result
+最小	Min
+均值	Mean
+最大	Max
+有效率 / 定位	Coverage / Location
+·　Δ 为本次均值减去上次均值	· Δ shows the change in mean since the last run
+参考掩膜核对	Reference mask check
+有	There are
+项仅留摘要。	checks with summaries only.
+· 检测报告	· Inspection report
+检测报告	Inspection report
+组 /	groups /
+项	checks
+检测条件	Inspection settings
+类型	Type
+条件	Criteria
+行列从 0 开始。趋势按原始行序显示各段最小值至最大值。单组内任一项超限即标为超限，其他未完成或需复核项独立保留。	Rows and columns start at 0. Trends show the range in each interval in acquisition order. A group fails if any check exceeds a limit. Incomplete checks and items for review remain listed separately.
+全部	All
+模型评估	Model evaluation
+未命中	Missed
+无前景误报	False alarm
+清除对照	Clear baseline
+核对 CSV	Audit CSV
+对照	Compare
+· Δ 均值变化 ·	· Δ mean change ·
+组匹配	groups matched
+项明细超出存档上限，已保留汇总。	details exceeded the archive limit. Summaries retained.
+载入报告包中的 run.json	Load run.json from a report archive
+调整方案	Edit plan
+逐行趋势	Trend by line
+均值 / 范围	Mean / Range
+汇总 CSV	Summary CSV
+报告 HTML	HTML report
+报告包	Report ZIP
+无法核对	Unscored
+无对应记录	No prior result
+打开并复测	Open and recheck
+上一页	Previous
+下一页	Next
+检测方案	Inspection plan
+移除	Remove
+请先移除后续检测	Remove dependent checks first
+名称	Name
+载入并运行此项	Load and run this check
+运行第	Run check
+移除第	Remove check
+当前数据	Current data
+全部数据组 ·	All groups ·
+指定数据组	Selected groups
+当前组逐帧 ·	By frame ·
+关闭 (Esc)	Close (Esc)
+关闭批量检测	Close batch inspection
+批量任务进度	Batch progress
+整理报告	Preparing report
+开始检测	Start inspection
+组　·	groups ·
+添加示例	Add sample
+添加当前项	Add current
+更新此项	Update check
+方案名称	Plan name
+检测范围	Scope
+添加方案	Add plan
+上次结果	Last run
+保存组合方案	Save suite
+运行检测	Run
+添加后续方案	Add next plan
+更新	Update
+一次最多添加 32 个方案文件	Add at most 32 plans at a time
+请添加直接用于生成数据的方案	Choose a plan for the generated data
+同一组合最多 32 项检测	A suite can contain up to 32 checks
+缺少点云参数	Missing cloud settings
+区域数量	Region count
+个区域	regions
+缺少基准	Missing datum
+抽样 ×	Sample ×
+处偏差	deviations
+参考点云内容或点序已变化，请重新选取	Reference points or their order changed. Select the cloud again.
+参考点云自身	Reference cloud itself
+双向最近点距离	Bidirectional nearest distance
+较低覆盖率	Lower coverage
+当前最大	Current max
+· 点	· Point
+参考最大	Reference max
+残差峰谷	Residual range
+直线度	Straightness
+行超限	lines out of spec
+行无法测量	unmeasurable lines
+行短段	lines in short runs
+光条有效率	Stripe coverage
+帧	frames
+帧需复核	frames for review
+点饱和	saturated points
+· 允许外推	· Extrapolation allowed
+部件数量	Part count
+最大相似度	Best match
+处	locations
+偏移	Offset
+高差	Height difference
+数据不完整	Incomplete data
+参考件自身	Reference itself
+高度偏差	Height deviation
+灰度偏差	Intensity deviation
+模型分数	Model score
+处候选	candidates
+处超限	out of spec
+分块	Blocks
+· 已扣中位差	· Median removed
+px 未比较	px not compared
+块未比较	blocks not compared
+配准待复核	Review alignment
+· 灰度相关	· Intensity correlation
+主峰数量	Main peaks
+时序异常记录	Timing exceptions
+条异常	exceptions
+行缺记录	lines without records
+编码器恒为 0	Encoder stays at 0
+mm/行	mm/line
+行 · 重复	lines · Reused
+· 留空	· Empty
+实测	Measured
+点 ·	points ·
+空行	empty lines
+高度偏移	Height offset
+窗超限	windows out of spec
+段	runs
+段提示	flagged runs
+另有未列明区间	Additional intervals omitted
+首项未生成	First step did not produce
+，请检查	, check
+编码器记录	encoder records
+此检测项不生成新数据	This check does not generate data
+无法读取首项生成的数据	Cannot read the first output
+请选择有效的组合方案	Choose a valid suite
+首项未完成，无法检测生成数据	First step incomplete. No generated data to inspect.
+选区不足一个完整分块	Region does not contain a full block
+分块差值超出范围	Block difference out of range
+可比分块不足 9 个，无法扣除中位差	At least 9 comparable blocks are needed for a median correction
+训练至少需要 16 个前景和 32 个背景采样点	Training requires at least 16 foreground and 32 background samples
+训练图中没有可分辨的纹理	No distinctive texture in training images
+起始	Start
+终止	End
+扫描行	Scan lines
+保留选中的列，沿扫描方向取全长	Extend selected columns through the entire scan
+全长	Full scan
+可见	Visible
+范围无效	Invalid range
+列距 · mm/列	Pitch · mm/col
+行距 · mm/行	Pitch · mm/line
+X · mm/单位	X · mm/unit
+Z · mm/单位	Z · mm/unit
+XYZ · mm/单位	XYZ · mm/unit
+等距图的行距已由编码器确定	The encoder sets the line pitch for this grid
+两平面高度已按毫米标定	Two-plane calibration gives heights in mm
+实测点云坐标已是毫米	Measured coordinates are already in mm
+R · mm/单位	R · mm/unit
+X、Y · mm/单位	X, Y · mm/unit
+每转行程 · mm	Travel per revolution · mm
+每转脉冲数	Pulses per revolution
+每行脉冲数	Pulses per line
+用编码器计算行距	Calculate pitch from encoder
+填入行距	Use pitch
+两点实际距离 · mm	Known distance · mm
+按已知长度等比标定	Uniform scale from known length
+填入相同行列距	Set both pitches
+清除标定	Clear calibration
+应用	Apply
+请输入大于 0 且不超过 10⁹ 的数值	Enter a value greater than 0 and at most 10⁹
+请至少填写一个方向的比例	Enter a scale for at least one axis
+缺少三维视角	Missing 3D camera
+三维视角无效	Invalid 3D camera
+坐标跨度超出显示范围	Coordinate span exceeds display range
+视图方向无效	Invalid view orientation
+低于	Below
+厚度	Thickness
+画面有数据未能读取，无法完整保存	Some data could not be read. Cannot save the full view.
+画面尚未加载完整，请稍后再保存	Wait for the view to finish loading
+不限	Any
+·   连续	· Run length
+跟踪基准列	Tracking columns
+·    扫描行	· Scan lines
+·   有效率 ≥	· Coverage ≥
+行    短段	lines in short runs
+行    无法测量	unmeasurable lines
+短段	Short runs
+无法测量	Unmeasurable
+区间   ·	intervals ·
+，列出前 5 段	, first 5 shown
+图片太大，无法保存	Image too large to save
+连续扫描	Continuous scan
+文件编号重复，已单独列出	Duplicate file number. Listed separately.
+一次最多选择 30,000 个文件	Select up to 30,000 files at a time
+超过 256 MiB	Over 256 MiB
+文件太多，请选择更小的目录	Too many files. Choose a smaller folder.
+时序文件未能唯一匹配，可在采集校对中单独打开	No unique timing file. Open it from Acquisition setup.
+未找到可读取的图像、轮廓或点云	No readable images, profiles or clouds found
+已取消	Canceled
+读取进程已停止，请重新打开数据	Reader stopped. Reopen the data.
+没有落在筛选范围内的点	No points within the filters
+网格超过 200 万顶点，请缩小筛选范围	More than 2 million vertices. Narrow the filters.
+筛选后没有完整的三角形	No complete triangles after filtering
+当前区域没有高度信息	No heights in this region
+网格超过 200 万顶点，请缩小选区	More than 2 million vertices. Select a smaller region.
+当前区域没有有效点，请调整范围或选区	No valid points. Adjust the filters or region.
+请选择唯一的基准组	Select one unambiguous reference group
+基准位置无效	Invalid reference position
+搜索半径应为 0 到 64 像素	Search radius must be 0–64 pixels
+过车配准不能叠加手动偏移	Manual offsets cannot be combined with pass alignment
+无效的分块尺寸	Invalid block size
+仅支持对分块结果扣除中位差	Median correction is available for block results only
+未找到配准的另一趟过车数据	No matching pass found
+基准与选区没有重叠	No overlap with the reference
+有效位置过少，无法自动对齐	Too few valid samples for automatic alignment
+匹配度不足，请调整范围或指定偏移	Poor match. Adjust the region or set the offset.
+基准匹配有多解，请加入更多特征或指定偏移	Ambiguous match. Include more features or set the offset.
+匹配触及搜索边界，请增大半径或微调偏移	Match at search boundary. Increase the radius or refine the offset.
+请在本次打开的数据中提供唯一的基准组	Include exactly one matching reference group in this session
+当前数据已是基准组	Current group is the reference
+基准组的通道、列数或数据类型不符	Reference channels, column count or data type differ
+基准组高度坐标不符	Reference height coordinates differ
+记录当前剖面	Record this profile
+当前剖面	This profile
+取指定扫描行中每列的中位数	Take the median per column over the selected scan lines
+区间中位	Median
+表头 x_mm,z_mm、column,z 或 x,z	Headers x_mm,z_mm or column,z or x,z
+导入 CSV	Import CSV
+高度差	Height
+参考高度差	Reference height offset
+直接比较	Direct
+扣除中位差	Subtract median
+测量范围已变化，请重新取样	Range changed. Sample again.
+读取中…	Reading…
+参考 CSV 不能超过 512 KiB	Reference CSV exceeds 512 KiB
+参考截面需要 3 到 4,096 列	Reference needs 3–4,096 columns
+区间中位至少需要三行	Median requires at least three lines
+第	#
+列的有效行需过半且不少于 3 行	needs a majority of valid lines and at least 3 valid readings
+同列实测 X 有变化，请用单行参考或导入 CSV	X varies across lines. Use one profile or import a CSV.
+请先记录或导入参考截面	Record or import a reference profile
+参考截面的横坐标无效	Invalid reference axis
+参考截面行号无效	Invalid reference line number
+参考区间无效	Invalid reference range
+参考截面需要 3 到 4,096 个采样点	Reference needs 3–4,096 samples
+参考截面不能有空洞或无效值	Reference contains missing or invalid points
+参考截面的 X 必须严格单调	Reference X must be strictly monotonic
+此参考截面需要实测 X	Reference requires measured X
+毫米参考截面需要先标定横向与高度	Calibrate width and height for a reference in mm
+请先选择高度剖面范围	Choose a height profile interval
+请将参考截面缩小到 4,096 列以内	Limit the reference to 4,096 columns
+参考截面第	Reference column
+列缺测，请缩小范围或换一行	is missing. Narrow the interval or use another line.
+实测 X	Measured X
+列号	Column
+行中位	line median
+点	points
+参考 CSV 表头须为 x_mm,z_mm、column,z 或 x,z	Use x_mm,z_mm or column,z or x,z as the CSV header
+参考截面最多 4,096 行	Reference limited to 4,096 rows
+参考 CSV 每行需要两个有限数值	Each reference row needs two finite numbers
+当前行缺少 X	X missing on this line
+横坐标无效	Invalid horizontal coordinate
+实测 X 有重复或折返	Measured X repeats or reverses
+截面偏差超出数值范围	Deviation out of numeric range
+与参考截面重合的有效点不足 3 个	Fewer than 3 valid points overlap the reference
+无匹配项	No matches
+原值包的字段或尺寸无效	Invalid raw archive fields or dimensions
+等距取样的行映射不一致	Resampled line mapping mismatch
+图像	Image
+· 等距	· Resampled
+NPZ · 光条峰值	NPZ · Stripe peak
+NPZ · 光条位移	NPZ · Stripe shift
+NPZ · 标定高度	NPZ · Calibrated height
+标定高度与系数不一致	Heights do not match calibration
+平场灰度、原图或系数不一致	Corrected image, original or gains disagree
+NPZ · 平场灰度	NPZ · Flat field
+请单独打开超过 256 MiB 的 RAW 或 TIFF 文件	Open RAW or TIFF files over 256 MiB individually
+请指定 RAW 文件的行宽与格式	Specify the RAW width and format
+单个文本超过 128 MiB，请分段打开	Text file exceeds 128 MiB. Open in sections.
+此数据没有独立参考掩膜	No independent reference mask
+参考掩膜与原图尺寸不符	Mask and source dimensions differ
+找不到该组文件	Group not found
+采集记录按声明的通道读取	Recording uses declared channels
+采集缺少	Missing
+行，保留空位	lines. Gaps preserved.
+参考掩膜需要可整张读取的单页图像，请分别打开	Masks require single pages that fit in memory. Open separately.
+按行分段的 TIFF 不支持单独打开一帧	Cannot isolate a frame in a TIFF split by rows
+该范围没有可用的帧	No frames in this range
+无法解码	Cannot decode
+，已留空	, left blank
+等距图缺少空行标记	Resampled grid lacks gap markers
+等距图在未匹配行含有数据	Unmatched lines contain data
+缺少可读取的通道	No readable channels
+已跳过	Skipped
+个无效点	invalid points
+缺少灰度或高度通道	No image or height channel
+需要三通道浮点 XYZ 坐标图，请核对同名图像	Expected a three-channel floating-point XYZ map. Check the matching image.
+高度通道需要单通道数值图	Height must be a single numeric channel
+灰度与高度尺寸不同，请分别打开	Image and height dimensions differ. Open separately.
+XYZ 坐标图不能与独立 X 通道混用	XYZ map cannot be combined with a separate X channel
+X 与高度通道的尺寸不符	X and height dimensions differ
+XYZ 坐标图需要三通道浮点 TIFF 或 NPY	XYZ map requires three-channel floating-point TIFF or NPY
+缺少	Missing
+帧，保留空位	frames. Gaps preserved.
+帧缺少图像	frames lack images
+帧缺少高度数据	frames lack heights
+帧缺少 X，仅显示 R 原值，不计入统计和点云	frames lack X. Raw R shown only, excluded from statistics and cloud.
+缺少尾帧，末端 795 行没有对应的 R	Last frame missing. Final 795 lines have no R.
+帧尺寸与首帧不一致	frame size differs from the first frame
+帧缺少单通道数值	frame lacks numeric single-channel data
+帧的 XYZ 布局与首帧不一致	frame XYZ layout differs from the first frame
+未找到可对照的车侧采集	No matching vehicle scan
+对应灰度帧格式不符	Matching image frame has a different format
+扫描行在数据范围外	Scan line outside the data
+该行没有可用的	No usable
+高度	Height
+数据	Data
+基准容差应大于零	Datum tolerance must be positive
+选择 3 到 64 个基准点	Select 3–64 datum points
+基准点不在当前点云中	Datum point outside current cloud
+固定基准面附近的点不足，请复核坐标或重新取点	Too few points near the fixed plane. Check coordinates or select again.
+测量结果超出计算范围	Measurement out of numeric range
+距离	Distance
+Δ列	Δcol
+Δ行	Δrow
+最小残差	Min residual
+最大残差	Max residual
+有效点	Valid points
+倾角	Tilt
+总数	Total
+中心	Center
+法向量	Normal
+至少需要两个测点	Select at least two points
+角度需要三个点	An angle requires three points
+角度	Angle
+边长 AB	Side AB
+边长 BC	Side BC
+面积	Area
+周长	Perimeter
+最小区域宽度	Min zone width
+长度	Length
+直径	Diameter
+半径	Radius
+圆心 X	Center X
+圆心 Y	Center Y
+扫描范围超过 6400 万像素，请缩小选区	Scan exceeds 64 million pixels. Select a smaller region.
+标定后的点坐标超出范围	Calibrated point out of range
+实测点超过 200 万，请缩小选区	More than 2 million measurements. Select a smaller region.
+当前区域没有有效高度点	No valid heights in this region
+标注范围内缺少此通道的数据	Channel missing within annotation
+原始内容或标注位置不匹配，已保留当前视图	Source or annotation position differs. Current view retained.
+原值包超过 160 MiB，请框选较小的区域	Raw archive exceeds 160 MiB. Select a smaller region.
+原值包需要扫描行数据	Raw export requires scan lines
+请在原始扫描上按编码器取样	Resample the original scan using the encoder
+XYZ 坐标图已包含逐点坐标	XYZ map already has per-point coordinates
+平场要求相同的单通道图像格式	Flat field requires matching single-channel images
+图像格式发生变化，请分段导出	Image format changed. Export in sections.
+缺少逐点坐标	Missing per-point coordinates
+网格超过 400 万个三角形	Mesh exceeds 4 million triangles
+网格顶点编号无效	Invalid vertex index
+含处理值的网格缺少完整几何信息	Processed mesh lacks complete geometry
+没有有效网格面，已保留有限顶点	No valid faces. Finite vertices retained.
+网格顶点编号越界	Vertex index out of range
+个退化面或多边形	degenerate faces or polygons
+高度隔列采样	Alternate height columns
+灰度	Intensity
+模板通道	Template channel
+使用示例模板	Use sample
+提取选区模板	Capture selection
+限值无效	Invalid limits
+检索方式	Search mode
+区域查找	Find in region
+预定位置	Expected position
+中心列	Center column
+中心行	Center line
+搜索半径	Radius
+允许偏移	Max offset
+最低相似度	Min match
+目标数量	Target count
+仅计数	Count only
+中心高差 ·	Center ΔZ ·
+高差下限	Min ΔZ
+高差上限	Max ΔZ
+反向扫描模板	Reverse template scan
+模板特征	Template features
+重选模板	Replace template
+搜索半径 · px	Radius · px
+允许偏移 · px	Max offset · px
+最低相似度 · %	Min match · %
+采集设置	Acquisition settings
+方案包含模板的归一化分区特征	Plan includes normalized template features
+保存模板方案	Save template plan
+查找部件	Find parts
+检索区或模板尺寸无效	Invalid search or template size
+部件检索未覆盖选区	Search does not cover the region
+最高相似度	Best match
+中心高差	Center ΔZ
+请先提取模板	Capture a template first
+数据参数已更改，请重新检测	Data settings changed. Inspect again.
+部件定位进度	Part search progress
+正在提取模板	Capturing template
+正在查找部件	Searching for parts
+缺测	Missing
+另一个位置	Other location
+· 覆盖	· Coverage
+模板	Template
+可比位置	Comparable locations
+有纹理	Textured
+预定位置实测	At expected location
+高度采样	Height sampling
+隔列	Alternate
+模板方向	Template direction
+反向扫描	Reverse scan
+保存内容	Saved data
+含模板轮廓特征	Includes template features
+存在未能核对的位置	Some positions need review
+调整	Edit
+查看范围	View region
+检测详情	Inspection details
+Δ 列	Δ col
+· 行	· Line
+距前一处	Previous gap
+覆盖	Coverage
+高度实测	Measured height
+偏移超限	Offset exceeded
+高度超限	Height exceeded
+高度缺测	Missing height
+缺少模板所需通道	Template channel missing
+缺少部件模板	Missing part template
+请选择检索方式	Select a search mode
+最低相似度应在 1 到 100 之间	Minimum match must be 1–100
+高度采样设置无效	Invalid height sampling
+模板方向设置无效	Invalid template orientation
+模板大于检索范围	Template exceeds search area
+目标数量应为 0 到	Target count must be an integer from 0 to
+的整数	inclusive
+预定位置的范围应与模板相同	Expected area must match template size
+搜索半径应为 0 到 512 像素	Search radius must be 0–512 pixels
+允许偏移不得大于搜索半径	Allowed offset cannot exceed search radius
+高差检查需要高度数据	Height check requires height data
+高差限值无效	Invalid height limits
+高差下限不能大于上限	Minimum height difference cannot exceed maximum
+预定位置 ±	Expected ±
+相似度 ≥	Match ≥
+隔列采样	Alternate columns
+反向模板	Reversed template
+偏移 ≤	Offset ≤
+数量	Count
+至	to
+原始单位	raw units
+中心高差超出数值范围	Center height difference out of range
+候选过多	Too many candidates
+位置不唯一	Ambiguous location
+有效数据不足	Insufficient valid data
+缺少可辨纹理	No distinctive texture
+数量偏多	Count high
+数量不足	Count low
+未匹配	No match
+未设数量	No count set
+没有可测部件	No measurable parts
+可用	Available
+参考缺测	Reference missing
+参考饱和	Reference saturated
+响应非正	Nonpositive response
+响应偏低	Low response
+饱和值无效	Invalid saturation value
+参考场尺寸无效	Invalid reference dimensions
+参考场统计值无效	Invalid reference statistics
+需要未校正的单通道灰度数据和平场系数	Requires uncorrected grayscale data and flat-field gains
+平场系数	Flat-field gains
+灰度满量程不一致	Intensity ranges differ
+平场列起点不一致	First flat-field column differs
+最低响应应在 1 到 100% 之间	Minimum response must be 1–100%
+没有可用参考列，请核对明暗场与饱和值	No usable columns. Check bright and dark frames and saturation.
+校正系数超出范围	Correction coefficient out of range
+请选择参考数据	Select reference data
+参考场与当前灰度的列数、类型或起点不符	Reference width, type or start column differs
+参考场至少需要 8 行	Reference requires at least 8 lines
+需要未校正的单通道灰度图	Requires an uncorrected grayscale image
+缺少参考场	Missing reference field
+明暗场不能重叠	Bright and dark frames cannot overlap
+列间差异超出数值范围	Column difference out of numeric range
+平场文件过大	Flat-field file too large
+无法解析平场文件	Cannot parse flat-field file
+· 当前	· Current
+起始行	First line
+结束行	Last line
+自动	Auto
+白场	Bright
+选择均匀亮场	Select a uniform bright field
+暗场	Dark
+黑位为 0	Black level 0
+白场行	Bright lines
+暗场行	Dark lines
+饱和值	Saturation
+未指定	Unset
+最低响应百分比	Minimum response percentage
+采样行与参数	Lines and settings
+最低响应 · %	Min response · %
+已载入	Loaded
+列系数	Column gains
+重新标定	Recalibrate
+载入系数	Load gains
+预览校正	Preview
+请选择白场数据	Select a bright field
+参考行范围无效	Invalid reference lines
+平场校正	Flat-field correction
+原始灰度	Raw intensity
+不可用列	Bad columns
+校正预览	Corrected preview
+列不可用	unusable columns
+目标响应	Target response
+正在校正	Correcting
+定位	Locate
+选区没有可校正的数据	No correctable data in this region
+增益	Gain
+选区列中位数的标准差	Std. dev. of column medians in selection
+饱和	Saturated
+校正	Corrected
+原图	Original
+保存系数	Save gains
+校正包 NPZ	Corrected NPZ
+取消 ·	Cancel ·
+空区域没有尺寸	Empty region has no dimensions
+区域尺寸超出计算范围	Region dimensions out of range
+倾斜样件.ply	Tilted part.ply
+角的顶点与端点重合	Angle vertex coincides with endpoint
+面积至少需要三个点	Area requires at least three points
+相邻顶点重合	Adjacent vertices coincide
+多边形边界相交	Polygon edges intersect
+顶点共线或面积过小	Vertices collinear or area too small
+残差超出计算范围	Residual out of numeric range
+至少需要两个点	At least two points required
+测点重合或超出计算范围	Points coincide or exceed numeric range
+测点没有明确的直线方向	No clear line direction
+拟合圆至少需要三个点	Circle fit requires at least three points
+测点近似共线，无法拟合圆	Near-collinear points cannot define a circle
+坐标超出计算范围	Coordinates out of numeric range
+测点共线或平面方向不确定	Collinear points or ambiguous plane
+拟合平面至少需要三个有效点	Plane fit requires three valid points
+高度 · R	Height · R
+· 配准	· Aligned
+读取中 ·	Reading ·
+读取中	Reading
+相机帧	Camera frame
+采集帧	Capture frame
+设备行	Device line
+源行	Source line
+原灰度	Raw intensity
+峰值	Peak
+R 帧/行	R frame/row
+光条行	Stripe row
+光条列	Stripe column
+位移 px	Shift px
+高度 mm	Height mm
+帧/行/列	Frame/row/column
+原始	Raw
+右	Right
+左	Left
+格栅 · 列	Grille · Column
+格栅示例	Grille sample
+筛选数据组	Filter groups
+全选	Select all
+清空	Clear
+已选	Selected
+组	groups
+无匹配	No match
+显示更多 ·	Show more ·
+移除匹配	Deselect matches
+选中匹配	Select matches
+最近点距离超出计算范围	Nearest distance out of numeric range
+配准误差超出计算范围	Registration error out of numeric range
+配准需要两个非退化点集	Registration needs two nondegenerate point sets
+TIFF 文件头不完整	Incomplete TIFF header
+需要常规 TIFF，暂不支持 BigTIFF	Classic TIFF required here. BigTIFF unsupported.
+TIFF 目录位置错误	Invalid TIFF directory offset
+TIFF 目录不完整	Incomplete TIFF directory
+TIFF 标签异常	Invalid TIFF tag
+不支持此 TIFF 颜色编码或通道排列	Unsupported TIFF color or channel layout
+此 TIFF 含旋转标记，请先转为正向图像	TIFF has an orientation tag. Normalize rotation first.
+不支持此 TIFF 数值类型	Unsupported TIFF sample type
+TIFF 解码尺寸过大	Decoded TIFF too large
+TIFF 缺少数据条带	TIFF strips missing
+TIFF 条带不完整	Incomplete TIFF strips
+此 TIFF 的反向光度编码无法无损解码	Cannot decode inverted TIFF photometry losslessly
+TIFF 像素数有误	TIFF pixel count mismatch
+多页 TIFF 仅显示第一页	Showing only the first TIFF page
+BMP 文件头无效	Invalid BMP header
+BMP 像素不完整	Incomplete BMP pixels
+BMP 调色板索引超出范围	BMP palette index out of range
+JPEG 像素数有误	JPEG pixel count mismatch
+此图像格式需要在网页中打开	Open this image format in the browser
+PNG 文件头无效	Invalid PNG header
+PNG · 调色板	PNG · Palette
+PNG 灰度数据长度异常	Invalid PNG grayscale length
+PNG 数据长度异常	Invalid PNG data length
+请先将隔行 16 位 PNG 转为非隔行格式	Remove interlacing from this 16-bit PNG first
+检查阈值超出范围	Inspection threshold out of range
+缺帧	Missing frame
+缺少 X	Missing X
+读取失败	Read failed
+重复帧	Repeated frame
+相邻行相同	Identical adjacent lines
+无有效值	No valid data
+暗部占比高	Too many dark pixels
+高亮占比高	Too many highlights
+细节变弱	Loss of detail
+有效率低	Low coverage
+轮廓跳变	Profile jump
+需要有序扫描数据	Ordered scan data required
+LAS 文件头无效	Invalid LAS header
+仅支持 LAS 1.2 至 1.4	Only LAS 1.2–1.4 supported
+LAS 文件头长度或点数据偏移有误	Invalid LAS header size or point offset
+不支持此 LAS 压缩标记	Unsupported LAS compression flag
+LAS 点格式或记录长度不符	Invalid LAS point format or length
+LAS 点数无效	Invalid LAS point count
+LAS 两处点数不一致	LAS point counts disagree
+LAS 点记录已截断	Truncated LAS point records
+LAS 比例或偏移无效	Invalid LAS scale or offset
+LAS 有效点数与文件头不符	Valid LAS point count differs from header
+请使用 LAZ 压缩点云解码	Use the LAZ decoder for compressed clouds
+大于 600 万点的 LAS 请解压后单独打开	Extract LAS files over 6 million points and open separately
+光条标定表无效	Invalid laser calibration
+标定与当前图像尺寸或满量程不符	Calibration dimensions or intensity range differ
+选区或提取条件已变，请清除标定后重新求解	Region or extraction changed. Clear and repeat calibration.
+核验记录无效	Invalid check record
+范围	Range
+全部帧	All frames
+单帧	One frame
+帧内行	Frame row
+取点方式	Sampling
+逐列 · 求行坐标	By column · find row
+逐行 · 求列坐标	By row · find column
+灰度阈值	Intensity threshold
+有效率 ≥ %	Coverage ≥ %
+宽度 · px	Width · px
+最小宽度	Min width
+最大宽度	Max width
+零位 · px	Zero · px
+位移 · mm/px	Shift · mm/px
+可为负	May be negative
+横向 · mm/px	Across · mm/px
+未标定	Uncalibrated
+步长 · mm/帧	Pitch · mm/frame
+高度标定	Height scale
+两平面标定…	Two planes…
+清除	Clear
+允许范围外推	Allow extrapolation
+保存方案	Save plan
+提取光条	Extract stripe
+请输入完整数值	Enter a complete value
+· 固定比例	· Fixed scale
+· 两平面	· Two planes
+外推	Extrapolate
+选择数据	Select data
+不核验	No check
+帧号	Frame
+低位	Low
+高位	High
+核验	Check
+关闭标定	Close calibration
+标准件	Standard
+高度 · mm	Height · mm
+系数 CSV	Coefficients CSV
+求解	Solve
+采用标定	Use calibration
+请选择不同的标准件或帧号	Select different standards or frame numbers
+标定进度	Calibration progress
+有效列	Valid columns
+有效行	Valid lines
+比例范围	Scale range
+核验 RMS ·	Check RMS ·
+平均偏差	Mean deviation
+最大绝对误差	Max absolute error
+标准件图像的行数、满量程或灰度格式不一致	Standard images differ in height, range or format
+两平面标定需要原始正向单通道灰度帧	Two-plane calibration requires original positive grayscale frames
+请确认相机饱和值	Confirm camera saturation
+请选择标准件并填写已知高度	Select a standard and enter its height
+标定与核验不能重复使用同一帧	Calibration and check must use different frames
+高位应大于低位	Upper height must exceed lower height
+核验高度应在两平面之间	Check height must be between planes
+标定范围不能超过	Calibration limited to
+个采样位置	sample positions
+两平面方向不明确或光条间距小于	Ambiguous orientation or stripe separation below
+方向相反	Opposite direction
+间隔过小	Gap too small
+两平面有效位置不足（	Too few valid positions across planes (
+有效	Valid
+超标定范围	Outside calibration
+无标定	No calibration
+核验有效位置不足（	Too few valid check positions (
+激光线   帧	Laser stripe · Frame
+整体有效率	Overall coverage
+光条提取进度	Stripe extraction progress
+正在提取光条	Extracting stripe
+正在生成高度图	Generating height map
+提取完成	Extraction complete
+复核	Review
+导出 NPZ	Export NPZ
+下载 NPZ 并在当前窗口打开	Download NPZ and open here
+保存并打开高度图	Save and open height map
+中心线	Centerline
+上一帧	Previous frame
+定位相机帧	Locate camera frame
+下一帧	Next frame
+下一处复核	Next review
+当前轮廓 CSV	Profile CSV
+超过 10% 的峰值已饱和	More than 10% of peaks saturated
+包含超标定范围的外推点	Includes extrapolated samples
+有效点不足	Too few valid points
+拟合中心行	Fitted center row
+拟合中心列	Fitted center column
+拟合 RMS	Fit RMS
+平均宽度	Mean width
+多峰 / 截断	Multiple / clipped
+饱和点	Saturated points
+高度区间	Height range
+无标定 /	Uncalibrated /
+超范围	Out of range
+已外推	Extrapolated
+无亮线	No stripe
+多条亮线	Multiple stripes
+边界截断	Clipped at edge
+宽度异常	Width out of range
+采样不足	Too few samples
+需要按帧组织的灰度或彩色图像	Requires grayscale or color frames
+缺少激光线参数	Missing laser settings
+帧内选区应至少为 3 × 3 像素	Select at least 3 × 3 pixels within a frame
+帧号超出当前数据	Frame outside data
+激光线方向或阈值无效	Invalid laser direction or threshold
+光条宽度应为 1 到 65535 之间的整数	Stripe width must be an integer from 1 to 65,535
+最低有效率应在 0 到 100% 之间	Minimum coverage must be 0–100%
+零位超出范围	Zero outside range
+标定比例无效	Invalid calibration scale
+外推设置无效	Invalid extrapolation setting
+两平面标定和固定比例不能叠加	Choose either two planes or a fixed scale
+提取范围过大，请缩小帧内选区或帧数	Select fewer frames or a smaller region
+逐列	By column
+逐行	By row
+阈值	Threshold
+宽度	Width
+每帧有效率 ≥	Frame coverage ≥
+光条阈值超出数值范围	Stripe threshold out of numeric range
+光条强度超出数值范围	Stripe intensity out of numeric range
+LAZ 压缩信息无效或文件已截断	Invalid LAZ compression info or truncated file
+暂不支持带波形的 LAZ，请先转换为 LAS	Waveforms unsupported. Convert to LAS first.
+LAZ 点记录过大，请先转换为 LAS	LAZ point record too large. Convert to LAS first.
+不支持此 LAZ 压缩方式	Unsupported LAZ compression
+不支持此 LAZ 压缩版本	Unsupported LAZ compression version
+LAZ 的单块过大，请先转换为 LAS	LAZ chunk too large. Convert to LAS first.
+无法解码 LAZ，请检查文件或先转换为 LAS	Cannot decode LAZ. Check file or convert to LAS.
+大于 600 万点的 LAZ 请解压外层 ZIP 后单独打开	Extract LAZ files over 6 million points from ZIP and open separately
+LAS 分段过多，请先拆分文件	Too many LAS segments. Split the file first.
+记录被截短或改写，请重新选择文件	Recording truncated or changed. Select it again.
+采集记录超过 256 MiB，请分段记录	Recording exceeds 256 MiB. Record in sections.
+结束标记后仍有数据	Data after end marker
+未定义字段	Unknown field
+单行记录超过 2 MiB	Line record exceeds 2 MiB
+无法解析逐行 JSON	Cannot parse JSON line
+记录头超过 4 KiB	Recording header exceeds 4 KiB
+无法识别采集记录版本	Unrecognized recording version
+采集列数应为 1 至 32768	Width must be 1–32,768 columns
+采集起始序号无效	Invalid starting sequence number
+灰度位数应为 8 或 16	Grayscale depth must be 8 or 16 bits
+通道应标记为 true 或省略	Mark a channel true or omit it
+采集记录需要灰度或高度	Recording needs intensity or height
+X 需要配套的高度通道	X requires a height channel
+缺少有效的采集结束行	No valid closing line
+缺少采集结束行	Missing closing line
+采集跨度应为 1 至 250000 行	Recording must span 1–250,000 lines
+采集记录超过 1600 万通道采样，请分段记录	Recording exceeds 16 million channel samples. Split the capture.
+结束标记后仍有记录	Records after end marker
+无效的行记录	Invalid line record
+结束序号早于最后一条记录或没有数据	Last sequence number precedes final record or no data
+行序号无效或早于起始序号	Invalid line ID or ID before the start
+行号重复或倒序	Duplicate or reversed line ID
+时间戳应为非负整数微秒或 null	Use nonnegative integer microseconds or null
+编码器应为累计整数或 null	Use cumulative encoder counts or null
+列数与记录头不一致	Column count differs from header
+数值无效	Invalid number
+灰度值超出位深	Intensity exceeds bit depth
+采集记录	Recording
+采集未结束或记录不完整	Recording still open or incomplete
+跟随追加写入的 .lsw.jsonl	Follow appends to .lsw.jsonl
+跟随写入	Follow file
+回放文件	Play file
+灰度采集	Intensity scan
+高度采集	Height scan
+暂停	Pause
+回放速度	Playback speed
+最快	Max
+下载采集记录	Download recording
+重播	Replay
+继续	Resume
+停止跟随	Stop following
+接收行数	Lines received
+缺行	Gaps
+平均行频	Mean line rate
+亮端占比	Highlights
+高度有效	Valid heights
+脉冲停滞	Encoder stalled
+按每秒 200 行回放	Play at 200 lines/s
+按设备时间回放	Use device time
+带材 · 模拟采集	Strip · Simulated scan
+回放中	Playing
+跟随中	Following
+已暂停	Paused
+跟随已停止	Following stopped
+回放结束	Playback complete
+采集结束	Capture complete
+未完成	Incomplete
+请选择 .lsw.jsonl 采集记录	Choose an .lsw.jsonl recording
+双边缘参数无效	Invalid edge pair settings
+边缘区间有缺测点	Missing data in edge interval
+对比度不足	Insufficient contrast
+未跨过阈值	No threshold crossing
+目标触边或极性不符	Target touches edge or polarity is wrong
+X 坐标不单调	X is not monotonic
+区间内有多个目标	Multiple targets in interval
+未找到成对边缘	No edge pair found
+跟踪需要至少 5 列	Tracking needs at least 5 columns
+当前剖面缺点，请换一行	Profile has gaps. Choose another line.
+当前区间缺少可跟踪的变化	No distinctive profile to track
+搜索半径应为 1 到 512 列	Search radius must be 1–512 columns
+匹配度应在 10% 至 100% 之间	Match must be 10–100%
+请重新记录跟踪轮廓	Record the tracking profile again
+缺少可匹配的轮廓	No profile to match
+匹配度不足	Low match
+有多个匹配位置	Multiple matches
+匹配触及搜索边界	Match at search boundary
+核对数据 ·	Verify data ·
+返回批检	Back to batch
+生成检测数据	Generate inspection data
+生成检测数据 ·	Generate inspection data ·
+读取数据	Reading data
+整理文件	Indexing files
+请一次打开一份工程	Open one project at a time
+请将工程与其他配置文件分开打开	Open the project separately from other settings
+内置样件的工程请单独打开	Open a built-in sample project on its own
+工程	Project
+每次只能载入一份标注文件	Load one annotation file at a time
+请先打开标注对应的数据	Open the annotated data first
+请分开载入标注和方案或标定	Load annotations separately from plans and calibration
+每次只能载入一个检测方案或标定文件	Load one plan or calibration at a time
+请先打开要检测的数据	Open data to inspect first
+读取数据 ·	Reading data ·
+已跳过无法读取的文件，可在数据列表中重试	Unreadable files skipped. Retry from the data list.
+未找到可读取的数据	No readable data found
+核对数据	Verify data
+导出全部实测点	Export measured points
+原值	Raw values
+已排除	Excluded
+张训练图	training images
+份掩膜无效	invalid masks
+组无法判断	unscored groups
+px 未比较，含前景	px not compared, including foreground
+参与核对	Scored
+有前景命中	Foreground detected
+精确率	Precision
+召回率	Recall
+交并比	IoU
+无前景	No foreground
+处 ·	matches ·
+定位最大连通区域	Locate largest component
+表面检测	Inspect surface
+叠加	Overlay
+检查全部掩膜 ·	Check all masks ·
+取消扫描	Cancel scan
+上一张有前景的图像	Previous image with foreground
+下一张有前景的图像	Next image with foreground
+当前环境无法查重	Duplicate check unavailable here
+跳至重复图像	Go to duplicate image
+跳至标注冲突的图像	Go to conflicting labels
+· 标注冲突	· Conflicting labels
+重复图像	Duplicate images
+组未能读取，原因见清单	groups unreadable. See inventory.
+有前景	Foreground
+掩膜清单	Mask inventory
+参考掩膜	Reference masks
+取消扫描 ·	Cancel scan ·
+参考掩膜超过 1,677 万像素	Reference mask exceeds 16,777,216 pixels
+参考掩膜须为灰度整数图	Reference mask must be integer grayscale
+没有成对的参考掩膜	No paired reference masks
+模板宽高需在 8 到 1024 像素之间	Template width and height must be 8–1,024 pixels
+模板分区数不符	Template tile count mismatch
+模板特征无效	Invalid template features
+模板有效分区少于 90%	Less than 90% of template tiles are valid
+模板对比度不足	Insufficient template contrast
+模板检索数值超出范围	Template search out of numeric range
+相似度无法计算	Cannot calculate match
+有效率 (%)	Coverage (%)
+高度均值	Mean height
+逐行有效率	Coverage by line
+分析通道	Channel
+分析范围	Analysis region
+自由选区	Custom region
+左格栅	Left grille
+右格栅	Right grille
+采样带	Sample band
+有效率阈值	Coverage threshold
+定位最长连续低有效率区间	Locate longest low-coverage interval
+查找重复结构	Find repeating features
+周期	Period
+周期判定条件	Period criteria
+规则	Rule
+一维轮廓	1D profile
+XZ 截面	XZ profile
+· 帧	· Frame
+· 剖线	· Section
+处理选区点云 (T)	Process region cloud (T)
+处理选区点云	Process region cloud
+选区点云	Region cloud
+三维联动 (L)	Link 3D (L)
+三维联动	Link 3D
+低于阈值	Below threshold
+·  最长	· Longest
+有效率按当前筛选条件计算。	Coverage uses the current filters.
+最长连续区间从第	Longest run starts at frame
+帧第	, row
+行开始。有效率按当前筛选条件计算。	. Coverage uses the current filters.
+相对行	Relative row
+这条扫描线没有有效值	No valid values on this scan line
+投影 px	Projection px
+·  最小	· Min
+·  最大	· Max
+·  均值	· Mean
+·  标准差	· Std. dev.
+周期判定 ·	Period check ·
+·  范围	· Range
+·  有效	· Valid
+主峰	Main peaks
+·  弱峰	· Weak peaks
+·  周期	· Period
+主峰间距	Peak spacing
+，偏差超过	, highlighting deviations over
+% 的区间着色。	%.
+橙点为边界弱峰。	Orange dots mark weak boundary peaks.
+间距偏离	Spacing error
+定位间距偏离最大处 ·	Locate largest spacing error ·
+相对列	Relative column
+选区内没有有效值	No valid values in this region
+请先选择有效的扫描行或选区	Select a valid line or region
+网格参数无效	Invalid mesh settings
+坐标跨度过大，无法建立网格	Coordinate span too large to mesh
+逐点 X 数据不插补缺失坐标	Cannot fill missing measured X coordinates
+插补后超过 200 万顶点，请缩小选区	Filling would exceed 2 million vertices. Narrow the region.
+没有可连接的相邻扫描点，请检查选区和高度变化上限	No neighboring samples can be joined. Check region and height jump limit.
+三角网需要至少两行两列	A mesh needs two rows and two columns
+对照方式	Comparison
+并排	Side by side
+卷帘	Wipe
+分界位置	Divider
+不透明度	Opacity
+图像尺寸无效	Invalid image dimensions
+单幅图过大，请分段打开	Image too large. Open in sections.
+数据长度与尺寸不符	Data length differs from dimensions
+等距图 ·	Resampled ·
+实测点云 · mm	Measured cloud · mm
+行数	Lines
+重复	Repeated
+留空	Blank
+最大取样偏差	Max sampling error
+取样	Sampling
+输出	Output
+下载	Download
+保存并打开	Save and open
+按行程等距取样	Resample by encoder distance
+按行程重建	Reconstruct by travel
+等距图 · NPZ	Uniform grid · NPZ
+实测点云 · PLY	Measured cloud · PLY
+指定选区	Selection
+当前视区	Viewport
+目标行距	Target pitch
+列距（mm）	Column pitch (mm)
+横向标定	Transverse scale
+· mm/单位	· mm/unit
+行程	Travel
+mm · 步距	mm · Pitch
+目标行距（mm）	Target pitch (mm)
+最大偏差（mm）	Max error (mm)
+生成等距图	Create grid
+生成实测点云	Create cloud
+请填写有效的横向与高度标定	Enter valid transverse and height scales
+实测点云需要横向与高度标定	Measured cloud needs transverse and height scales
+等距行距应为正数	Grid pitch must be positive
+取样偏差应在 0 至两倍行距之间	Sampling error must be between 0 and twice the pitch
+XYZ 坐标图已包含逐点 Y 坐标	XYZ map already contains measured Y
+取样范围至少需要两行	Sampling requires at least two lines
+实测点云需要高度通道	Measured cloud requires heights
+实测点云不能使用等距取样参数	Uniform grid settings do not apply to measured points
+未知行程输出	Unknown travel output
+缺少编码器记录或脉冲当量	Missing encoder records or pulse scale
+需至少 8 行且每行有一条记录	At least 8 lines needed, with one record each
+运动方向与设定不符	Unexpected travel direction
+行号有缺口或不连续	Nonconsecutive line numbers
+时钟缺失或未递增	Missing or nonincreasing clock
+编码器计数缺失或超出精度	Encoder counts missing or beyond exact range
+编码器停滞或反向	Encoder stopped or reversed
+累计位移超出数值范围	Travel exceeds numeric range
+等距取样参数无效	Invalid resampling settings
+等距取样来源与编码器记录不符	Grid source differs from encoder records
+等距结果需为 2 到 100 万行，请调整行距或选区	Grid must have 2–1,000,000 lines. Adjust pitch or region.
+可匹配的原始行不足，请调整行距或允许偏差	Too few matching lines. Adjust pitch or tolerance.
+点位重合，无法估计间距	Coincident points. Cannot estimate spacing.
+每条标注最多记录 128 个测量点	At most 128 measurement points per annotation
+当前点云	Current cloud
+个点	points
+编辑标注	Edit annotation
+当前标注尚未保存，确定用载入的标注替换？	Replace unsaved annotations with the imported file?
+· 含标定	· With calibration
+记录值 ·	Recorded value ·
+恢复设置并定位	Restore and locate
+记录选区	Mark region
+记录截面	Mark profile
+记录剖线	Mark section
+记录位置	Mark location
+记录点云	Mark cloud
+框选标注	Draw box
+记录测量	Mark measurement
+保存标注 JSON	Save annotations JSON
+撤销删除	Undo delete
+仅导出已确认的图像异常框	Export confirmed image defect boxes only
+此状态下暂无标注	No annotations with this status
+复核状态	Review status
+载入标注	Load annotations
+添加标注	Add annotation
+删除	Delete
+添加	Add
+类别	Class
+备注	Note
+请输入标注类别	Enter a class
+待复核	Pending
+异常	Defect
+忽略	Ignore
+标注内容无效	Invalid annotation
+请打开	Open
+对应的原始数据	source data
+存在多个同名数据组，请单独打开对应数据	Multiple matching groups. Open the source separately.
+的 RAW 布局不匹配	RAW layout differs
+点号超出当前点云	Point ID outside current cloud
+标注所用通道不可用	Annotated channel unavailable
+单份文件最多 3,000 条标注	At most 3,000 annotations per file
+标注文件超过 8 MiB，请分批保存	Annotations exceed 8 MiB. Save in batches.
+标注文件超过 8 MiB	Annotation file exceeds 8 MiB
+无法解析标注文件	Cannot parse annotations
+标注文件版本不兼容	Incompatible annotation version
+原图名称不适合导出	Invalid source name for export
+同名图像的内容不同，请分开导出	Images with the same name differ. Export separately.
+存在同名异尺寸图像，请分开导出	Same name but different image sizes. Export separately.
+没有已确认的图像异常框	No confirmed image defect boxes
+不支持的数值类型	Unsupported number type
+数字数组不完整	Incomplete numeric array
+NPY 文件头无效	Invalid NPY header
+不支持的 NPY 版本	Unsupported NPY version
+NPY 文件头不完整	Incomplete NPY header
+仅支持一维或二维数值 NPY	Only 1D and 2D numeric NPY data supported
+需要数值矩阵或 H × W × 2/3/4 数组	Expected a numeric matrix or H × W × 2/3/4 array
+NPY 数组长度异常	Invalid NPY array length
+NPY 含有超出双精度安全范围的整数	NPY integer exceeds safe double precision
+数组尺寸不符	Array dimensions differ
+便携图像头或图像数据不完整	Incomplete portable image header or data
+仅支持灰度 PFM 和 PGM	Only grayscale PFM and PGM supported
+图像头不完整	Incomplete image header
+PGM 最大灰度有误	Invalid PGM maximum
+PGM 灰度超限	PGM intensity above maximum
+10 位 · 高位先行	10 bit · MSB first
+12 位 · 高位先行	12 bit · MSB first
+14 位 · 高位先行	14 bit · MSB first
+的列数应为	width must be a multiple of
+的倍数	columns
+长	Length
+宽	Width
+Z 跨度	Z range
+拟合直径	Fitted diameter
+最近中心距	Closest centers
+区域判定指标无效	Invalid region metric
+高度差需要基准面	Height difference requires a datum plane
+判定限值无效	Invalid inspection limits
+请设定至少一个判定限值	Set at least one limit
+下限不能大于上限	Lower limit cannot exceed upper limit
+触及边界	Touches boundary
+指标不完整	Incomplete metrics
+区域未列全	Partial region list
+基准不稳	Unstable datum
+基准覆盖不足	Insufficient datum coverage
+抽样结果	Sampled result
+扫描范围无效	Invalid scan range
+主峰 / 弱峰	Main / Weak
+周期 / 自相关	Period / Autocorrelation
+周期判定	Period check
+弱峰上限	Max weak peaks
+间距	Spacing
+间距偏差（%）	Spacing error (%)
+最低有效率（%）	Min coverage (%)
+取当前主峰数与周期	Use current peak count and period
+方向	Direction
+沿扫描行	Along scan
+沿列	Across columns
+特征	Feature
+高峰	Peaks
+低谷	Valleys
+判定条件	Criteria
+间距（列）	Spacing (cols)
+间距（行）	Spacing (lines)
+弱峰 ≤	Weak peaks ≤
+缺少周期规则	Missing period rule
+缺少周期检测通道	Missing channel for period check
+周期方向无效	Invalid period direction
+格栅采样带不匹配	Grille band mismatch
+检测长度应为 64 至 12,000	Inspection length must be 64–12,000
+主峰数量应为 3 至 12,000 的整数	Main peak count must be an integer from 3 to 12,000
+弱峰上限应为非负整数	Max weak peaks must be a nonnegative integer
+间距应在 1 至 12,000 之间	Spacing must be 1–12,000
+间距偏差比例应在 0 至 100% 之间，不含 100%	Spacing tolerance must be at least 0% and below 100%
+有效率应在 0 至 100% 之间	Coverage must be 0–100%
+未检出稳定周期	No stable period
+有效率不足	Low coverage
+信号缺测	Missing signal
+弱峰	Weak peaks
+图块在原图范围外	Tile outside image
+缺少显示范围	Missing display range
+请先选择检测任务	Select an inspection first
+任务	Task
+分区	Regions
+单位	Unit
+基准	Datum
+自动拟合	Auto fit
+固定基准面	Fixed plane
+高度阈值	Height threshold
+曝光占比	Exposure fraction
+轮廓差	Profile difference
+搜索范围	Search range
+窗口数	Windows
+目标偏移	Target offset
+允许误差	Tolerance
+字段	Fields
+按文件	From file
+时间戳	Timestamp
+编码器	Encoder
+时间戳和编码器	Time and encoder
+标称周期	Nominal period
+按记录	From log
+按内置时钟	Embedded clock
+每行脉冲	Pulses per line
+计数方向	Count direction
+递减	Decreasing
+递增	Increasing
+允许偏差	Tolerance
+脉冲当量	Travel per pulse
+等距取样	Uniform grid
+取样偏差	Sample error
+实测点云	Measured cloud
+通道	Channel
+信号	Signal
+逐列均值	Column mean
+逐行均值	Line mean
+隔 4 列中位数	Median every 4 cols
+最低有效率	Min coverage
+张 · 含前景	images · Foreground
+方案内容	Plan data
+含树模型和训练文件指纹	Includes tree model and training file fingerprints
+参考件	Reference
+· 反向	· Reversed
+列 ·	cols ·
+手动	Manual
+比较	Compare
+分数阈值	Min score
+最小面积	Min area
+最小连片	Min cluster
+最低可比率	Min overlap
+含归一化模板特征	Includes normalized features
+帧内列	Frame column
+光条零位	Stripe zero
+位移比例	Shift scale
+标定范围	Calibration range
+有效位置	Valid sites
+核验 RMS	Check RMS
+扫描步长	Scan pitch
+mm/帧	mm/frame
+横向比例	Transverse scale
+全部 ·	All ·
+公差带宽	Tolerance width
+连续行数	Run length
+凸起方向	Protrusion
+数值减小	Decreasing
+数值增大	Increasing
+测宽高度	Width at
+参考截面	Reference profile
+比较方式	Comparison
+横向跟踪	Lateral tracking
+列 · ≥	cols · ≥
+极性	Polarity
+暗带 / 凹槽	Dark / Groove
+亮带 / 凸起	Bright / Raised
+原值阈值	Raw threshold
+最小对比度	Min contrast
+参考点云	Reference cloud
+方式	Method
+· 精配准	· Fine alignment
+全部实测点	All measured points
+对应点	Point pairs
+对 · 仅原点云	pairs · Original clouds only
+拟合保留率	Inliers
+距离限	Distance limit
+双向最低覆盖率	Min bidirectional coverage
+筛选	Filters
+无效值	Missing value
+无	None
+固定基准面要求两次采集使用相同坐标系。	A fixed plane requires both captures to share coordinates.
+应用并运行	Apply and run
+检测方案内容无效	Invalid inspection plan
+方案文件过大	Plan too large
+无法解析检测方案 JSON	Cannot parse plan JSON
+无法识别此检测方案或版本不兼容	Unrecognized or incompatible plan
+方案文件不能超过 512 KiB	Plan limited to 512 KiB
+普通方案文件不能超过 64 KiB	Standard plan limited to 64 KiB
+此方案没有 RAW 布局	Plan has no RAW layout
+固定基准面无效	Invalid fixed plane
+不支持的检测任务	Unsupported inspection
+方案不能引用旧点云索引	A plan cannot reuse old point indices
+无序点云不能按扫描相邻分区	Unordered clouds cannot use scan adjacency
+点云选区无效	Invalid cloud region
+请在原始扫描上核对时序	Check timing on the original scan
+需要连续扫描行	Continuous scan lines required
+此方案需要同单位的内置时序	Plan requires embedded timing in matching units
+方案的整段范围无效	Invalid full scan range
+请先在原始扫描上校对通道	Align channels on the original scan first
+预定位置不能随扫描长度变化	Expected position cannot vary with scan length
+点云对照按全部实测点运行，请移除显示筛选	Clear display filters to compare all measured points
+过车方案缺少正确的起始帧	Incorrect start frame for pass plan
+方案单位与标定不符	Plan units do not match calibration
+检测方案格式与版本不符	Plan format and version differ
+测量范围超出高度图	Measurement outside height map
+测量期间有效点数发生变化	Valid point count changed during measurement
+原坐标	Original coordinates
+自动配准	Auto align
+需要独立点云	Requires an independent point cloud
+参考点云信息不完整	Incomplete reference cloud information
+无法识别的配准方式	Unknown registration method
+距离限应大于零	Distance limit must be positive
+最低覆盖率应大于 0 且不超过 100%	Minimum coverage must be above 0 and at most 100%
+缺少对应点来源	Missing point pair source
+请在两组点云中选取 3 至	Select 3 to
+对点	pairs across the clouds
+对应点索引无效	Invalid point pair index
+对应点不能重复	Point pairs must be unique
+精配准设置无效	Invalid fine alignment settings
+拟合保留率应在 50% 到 100% 之间	Inlier fraction must be 50–100%
+无法核对点云，请在本地文件或安全连接下运行	Open a local file or use a secure connection to verify clouds
+点云没有原始实测点	No original measured points
+找不到唯一的参考点云	Reference cloud missing or ambiguous
+请选择另一份点云	Select another cloud
+当前文件不是点云	Current file is not a point cloud
+参考文件不能解释为点云	Cannot read reference as a cloud
+找不到对应的实测点	No matching measured point
+点数必须在 1 到 600 万之间	Point count must be 1–6 million
+点云超过 600 万点，请分段打开	Over 6 million points. Open in sections.
+没有可用的三维坐标	No usable 3D coordinates
+点云头部不完整	Incomplete point cloud header
+点属性类型不支持	Unsupported point attribute type
+压缩点云大小不符	Compressed cloud size mismatch
+PCD 压缩数据不完整	Incomplete compressed PCD data
+PCD 压缩引用有误	Invalid PCD back-reference
+PCD 压缩段越界	Compressed PCD block out of bounds
+PCD 压缩数据已截断	Truncated compressed PCD data
+点属性表异常	Invalid point attribute table
+点云缺少 X、Y 或 Z	Missing X, Y or Z coordinates
+含处理值的网格缺少原始值或面索引	Processed mesh lacks original values or faces
+不支持的点云数据格式	Unsupported point cloud format
+二进制点云已截断	Truncated binary point cloud
+编码器点云的源行或行程不一致	Source lines or travel differ in encoder cloud
+点云第	Point cloud line
+行列数不足	has too few columns
+网格原值与处理标记不一致	Mesh values and processing flags differ
+编码器点云含有无效坐标	Invalid encoder cloud coordinates
+PLY · 编码器 mm	PLY · Encoder mm
+二进制网格面已截断	Truncated binary mesh face
+网格面的顶点数无效	Invalid vertex count in face
+网格面已截断	Truncated face
+网格面的顶点数不符	Face vertex count mismatch
+不支持该点属性类型	Unsupported point attribute type
+编码器点云的坐标定义重复	Duplicate encoder coordinate definition
+PLY 文件头无效	Invalid PLY header
+请将顶点置于 PLY 数据首段	Put vertices first in the PLY file
+仅显示顶点，未加载网格面	Vertices only. Faces not loaded.
+PCD 文件头缺少必要字段	Missing required PCD fields
+基准两侧	Both sides
+仅正向	Positive
+仅负向	Negative
+空间聚类	Spatial
+扫描相邻	Scan neighbors
+投影距离	Projected distance
+三维距离	3D distance
+最少邻点	Min neighbors
+邻域半径	Search radius
+基准面容差	Plane tolerance
+连接半径	Link radius
+最少区域点数	Min points
+不判定	Off
+基准内点	Plane inliers
+输入点	Input points
+保留点	Kept points
+参考间距	Spacing
+候选点	Candidates
+略去的小区域	Small regions omitted
+去噪	Denoise
+区域提取	Extract regions
+连通方式	Connectivity
+区域判定	Region check
+指标	Metric
+下限	Min
+上限	Max
+恢复默认	Reset defaults
+本次处理	This run
+距离按	Distances in
+计算。留空使用自动值。恢复默认会清除手选基准点。	. Blank uses automatic values. Reset clears manual datum points.
+处理参数 ·	Settings ·
+按到基准面的有向距离提取，正负两侧分开计算。	Extract by signed distance to plane. Each side is analyzed separately.
+跳过基准面，按三维距离聚类。	Cluster by 3D distance without fitting a plane.
+请输入大于零的距离，或留空使用自动值	Enter a positive distance or leave blank for auto
+高度阈值不能为负	Height threshold cannot be negative
+最少点数应为 1 到 600 万的整数	Minimum point count must be an integer from 1 to 6 million
+邻点数应为 0 到 100 的整数	Neighbor count must be an integer from 0 to 100
+相对单位	relative units
+区域内没有有效点	No valid points in region
+点云与区域数量不一致	Cloud and region counts differ
+原始分辨率	Full resolution
+示例分辨率	Sample resolution
+区域	Region
+采样位置	Sample sites
+抽样位置	Subsampled sites
+抽样 ·	Sampled ·
+去噪对照 · 红色标记	Denoise comparison · red marks
+个剔除点	removed points
+去噪 · 剔除	Denoised · removed
+点 · 原始坐标	points · Original coordinates
+· 触及边界	· At boundary
+基准校正 · 倾角	Leveled · Tilt
+当前点云不可用	Current cloud unavailable
+标定 · mm	Scale · mm
+等待点云…	Waiting for cloud…
+参数	Settings
+开始处理	Process
+坐标比例已改变，已清除固定基准	Coordinate scale changed. Fixed plane cleared.
+处理进度	Processing progress
+建立邻域	Finding neighbors
+提取尺寸	Measuring
+分割	Segmenting
+复测进度	Remeasurement progress
+读取原始点	Reading source points
+复测	Remeasure
+测点偏离基准面，请复核选点。	Selected points stray from the plane. Check the selection.
+基准面覆盖率低，请复核选面。	Low plane coverage. Check the datum.
+未找到稳定基准面，可手动取点或改用空间聚类。	No stable plane. Pick points manually or use spatial clustering.
+自动基准	Auto datum
+手选基准	Manual datum
+固定基准	Fixed datum
+另有	Another
+个区域超出显示和导出上限。	regions exceed display and export limits.
+未启用去噪	Denoising off
+剔除 0 点	0 removed
+查看剔除点	Show removed
+剔除	Removed
+没有达到阈值的区域	No regions meet the threshold
+区域 ·	Region ·
+长 × 宽	Length × Width
+查看处理阶段	Processing stages
+调整处理参数	Edit processing settings
+倾角与基准内点比例	Tilt and plane inlier fraction
+在去噪点云中选取基准点	Pick datum points in the denoised cloud
+取点	Pick
+，长	, length
+，宽	, width
+触及范围边界	At region edge
+有缺行	Missing lines
+与相邻区域合并	Merged with neighbor
+分裂后取主区域	Largest after split
+，请复核尺寸。	, verify dimensions.
+极值点索引	Extreme point ID
+极值位置	Extreme location
+恢复此区域的抽样测量值	Restore sampled measurements for this region
+恢复抽样	Use sample
+单独显示	Isolate
+显示全部	Show all
+回到极值点的原始位置	Go to original extreme point
+凸包面积	Hull area
+平方单位	square units
+长边方向	Long axis
+轮廓直径	Outline diameter
+圆拟合 RMS	Circle fit RMS
+Z 范围	Z range
+法向范围	Normal span
+两端各去 5% 后的跨度	Span trimmed 5% at each end
+去最远 5% 后的 ΔH	ΔH excluding farthest 5%
+行范围	Line range
+列范围	Column range
+提取方式	Extraction
+原始输入点	Source points
+匹配抽样点	Matched sample
+抽样长 × 宽	Sampled L × W
+抽样 Z 跨度	Sampled Z span
+抽样 ΔH	Sampled ΔH
+其他分区	Other regions
+并入其他区域抽样点	Merged points from other regions
+缺失行	Missing lines
+区域详情	Region details
+返回分区	Back to regions
+未选中基准点	No datum points selected
+最多选择 64 个基准点	Pick up to 64 datum points
+取基准点	Pick datum
+点选同一平面上至少三个不共线的点。	Pick at least three noncollinear points on one plane.
+处理至少需要三个点	Processing requires at least 3 points
+扫描坐标与点数不符	Scan coordinates and point counts differ
+坐标比例无效	Invalid coordinate scales
+不支持的区域提取方式	Unsupported extraction method
+距离和容差应大于零	Distances and tolerances must be positive
+最少点数应为正整数，最大 600 万	Minimum point count must be a positive integer up to 6 million
+基准点重复	Duplicate datum point
+点位重合或坐标超出计算范围	Points coincide or coordinates overflow
+没有保留点，请增大去噪半径或降低邻点数	No points left. Raise radius or lower neighbor count.
+去噪会剔除已选基准点，请调整参数或重选基准。	Denoising removes selected datum points. Adjust settings or select again.
+请选取完整区间	Select a complete interval
+所选位置没有有效值	No valid value here
+请选两个不同位置	Choose two different sites
+百分点	pp
+横向差	Across
+投影差	Projected span
+需要两段不重叠的平台	Select two distinct, nonoverlapping plateaus
+每段平台至少需要两个有效点	Each plateau needs two valid points
+均值差	Mean difference
+台阶 Δ	Step Δ
+平台 A	Plateau A
+平台 B	Plateau B
+A 有效点	Valid A
+B 有效点	Valid B
+峰谷差	Peak to valley
+谷值	Valley
+峰位置	Peak location
+采样序号	Sample ID
+谷位置	Valley location
+两侧边缘之间至少留一个采样点	Leave a sample between the edges
+区间有缺测点，无法确定半高宽	Gaps prevent measuring half-height width
+区间没有可测峰谷	No measurable peak or valley
+缺少半高交点	Missing half-height crossing
+半高宽	Half-height width
+第一交点	First crossing
+第二交点	Second crossing
+需要高度轮廓	Height profile required
+最小区域倾角	Min zone tilt
+圆心	Circle center
+两次过车	Passes
+三维	3D
+双通道	Dual
+视图	View
+重新运行	Run again
+组合方案	Suite
+条	entries
+恢复工程	Restore project
+选择对应的原始数据	Choose matching source data
+核对并恢复	Verify and restore
+保存	Save
+选择文件	Choose files
+标注将与当前记录合并。	Annotations will merge with existing records.
+工程不包含原始文件。	Source files are separate from the project.
+文件夹	Folder
+工程中的测量位置无效	Invalid measurement position in project
+工程文件超过 28 MiB	Project exceeds 28 MiB
+工程文件无效或版本不兼容	Invalid project or incompatible version
+显示通道不匹配	Display channels differ
+色阶参数无效	Invalid intensity levels
+显示参数无效	Invalid display settings
+缺少二维视图	Missing 2D view
+二维视图参数无效	Invalid 2D view
+缺少三维视图	Missing 3D view
+三维视图参数无效	Invalid 3D view
+工程来源与当前数据不一致	Project source differs from current data
+工程视图与数据不匹配	Project view does not match data
+当前任务与工程的标定或筛选条件不一致	Task and project use different scales or filters
+源帧	Source frame
+无有限数值	No finite values
+抽样行	Sampled lines
+每行像素	Pixels per line
+数值类型	Data type
+整字节	Byte-aligned
+8 位无符号	8 bit unsigned
+8 位有符号	8 bit signed
+16 位无符号	16 bit unsigned
+16 位有符号	16 bit signed
+32 位无符号	32 bit unsigned
+32 位有符号	32 bit signed
+32 位浮点	32 bit float
+64 位浮点	64 bit float
+打包像素	Packed pixels
+用途	Use as
+灰度图	Grayscale
+高度图	Height map
+字节序与填充	Byte order and padding
+字节序	Byte order
+小端	Little endian
+大端	Big endian
+文件头（字节）	Header (bytes)
+每行字节数	Bytes per line
+RAW 局部预览	RAW preview
+载入方案	Load plan
+文件头与行填充	Header and row padding
+更换方案	Change plan
+缺少 RAW 布局	Missing RAW layout
+RAW 布局无效	Invalid RAW layout
+请选择数值类型	Select data type
+打包数据按格式定义读取，请取消字节交换	Packed data uses a fixed byte order. Disable swapping.
+列数应在 1 到 100 万之间	Width must be 1–1,000,000 columns
+行字节数不能小于	Line stride must be at least
+或超过 16 MiB	and at most 16 MiB
+文件头长度超出文件大小	Header exceeds file size
+文件长度与当前行宽不符，余	File length and line width differ. Trailing
+字节	bytes
+行数超出可用范围	Line count out of range
+请先解压超大 RAW 文件	Extract large RAW files first
+采集过长，请分段打开	Scan too long. Open in sections.
+预览读取不完整	Incomplete preview
+采集行超出声明的范围	Scan line outside declared range
+采集记录在读取期间发生变化	Recording changed during read
+模拟样件_	Step gauge_
+原始点未能匹配到唯一主区域，请缩小选区或调整连接半径	Points cannot be assigned to one main region. Narrow the selection or adjust link radius.
+缺少原分区的基准面	Original datum missing
+复测范围无效	Invalid remeasurement range
+请缩小复测范围	Reduce the remeasurement range
+复测有效点超过 600 万	Remeasurement exceeds 6 million valid points
+复测有效点超过 600 万，请框选较小区域后处理	More than 6 million valid points. Select a smaller region.
+复测时原始极值点发生变化	Original extreme point changed during remeasurement
+复测范围超过 2400 万像素，请框选较小区域后处理	More than 24 million pixels. Select a smaller region.
+无法追溯选中区域的采样点	Cannot trace sampled points for this region
+当前点云已变化，请重新对照	Cloud changed. Compare again.
+配准结果	Registration
+详情	Details
+跳过	Skip
+范围内	In range
+中位	Median
+· 保留	· Keep
+次迭代 · 拟合 RMS	iterations · Fit RMS
+定位对应点	Locate point pair
+对应点残差 ·	Pair residual ·
+· 距离 ≤	· Distance ≤
+· 双向覆盖率 ≥	· Coverage each way ≥
+当前 ·	Current ·
+参考 ·	Reference ·
+当前 → 参考 · 原坐标变换	Current → Reference · Transform in source units
+· 当前 #	· Current #
+↔ 参考 #	↔ Reference #
+参考	Reference
+当前	Current
+双向覆盖率	Coverage both ways
+双向最大距离	Max distance both ways
+超出	Exceeded
+覆盖率	Coverage
+均方根	RMS
+定位最大差异	Locate max difference
+共用 XYZ 比例	Shared XYZ scale
+关闭点云差异	Close cloud comparison
+配准方式	Alignment
+覆盖率 ≥	Coverage ≥
+配准参数	Registration settings
+开始对照	Compare
+共用比例	Shared scale
+mm / 单位	mm / unit
+迭代精配准	Refine iteratively
+当前 → 参考	Current → Reference
+参考 → 当前	Reference → Current
+导出内容	Export
+明细 CSV	Details CSV
+差异 PLY	Differences PLY
+实测点 ·	Measured points ·
+与	and
+· 已跳过	· Skipped
+未选中实测点	No measured point selected
+这个点已选取	Point already selected
+最多选取	Select up to
+· 参考	· Reference
+按相同顺序选取至少 3 对点	Pick at least 3 pairs in the same order
+对	pairs
+共用比例无效	Invalid shared scale
+距离限无效	Invalid distance limit
+两边的对应点数量不同	Point pair counts differ
+找不到方案指定的参考点云	Plan reference cloud not found
+参考点云已变化，请重新核实	Reference changed. Verify again.
+原对应点不可用，请重新选择	Previous pairs unavailable. Pick again.
+适应画面	Fit view
+沿 Z 轴观察	Look along Z
+沿拟合平面法向观察	Look along plane normal
+返回斜视	Back to oblique
+当前点云已变化，请重新选取对应点	Cloud changed. Pick pairs again.
+距离统计超出计算范围	Distance statistics out of range
+含未参与比较的点	Some points were not compared
+迭代未收敛	Did not converge
+存在相近的配准方向	Multiple plausible orientations
+显卡无法编译点云着色器	GPU cannot compile cloud shader
+显卡无法运行点云视图	GPU cannot run cloud view
+– 帧	– Frame
+高度有效率	Height coverage
+筛选后保留	Kept
+亮度直方图	Intensity histogram
+亮度均值	Mean intensity
+暗部 / 高亮	Dark / Bright
+同第	Same as
+筛选或偏移已更改	Filters or offset changed
+开始检查	Run checks
+采集检查进度	Acquisition check progress
+检查中	Checking
+检查中 ·	Checking ·
+· 抽样示例	· Sampled demo
+未指定白电平，未检查曝光。	No white level. Exposure skipped.
+逐帧趋势	Frame trends
+白电平	White level
+8 位用 255	8b = 255
+暗部或高亮占比 ≥ %	Dark or bright ≥ %
+相邻轮廓差	Profile change
+暗部和高亮取满量程两端各 2%。细节按相邻列灰度变化与近期纹理比较。	Dark and bright cover the bottom and top 2% of full scale. Detail compares adjacent column differences with recent texture.
+有效率按全部位置计算，扣除缺帧、无效值和缺失的配对坐标。轮廓差取同列高度变化绝对值的抽样中位数。	Coverage excludes missing frames, invalid readings and missing paired coordinates from the valid count. Profile change uses the sampled median absolute height change per column.
+未发现超出阈值的区间	No intervals exceeded limits
+筛选检查结果	Filter results
+待复核 ·	Review ·
+上一处	Previous
+下一处	Next
+段超出列表及导出上限。	runs beyond list and export limits.
+检查参数	Check settings
+重新检查	Recheck
+请检查阈值范围	Check threshold range
+背景距离应为 2 到 256 个像素	Background offset must be 2–256 pixels
+选区过窄，请缩小背景距离或扩大选区	Narrow region. Reduce background offset or expand selection.
+最短跨度应为不大于选区长度的正整数	Minimum span must be a positive integer within the selection
+背景距离	Background offset
+最短跨度	Min span
+局部对比超出数值范围	Local contrast out of numeric range
+至少需要三个实测点	At least three measured points required
+对应点数量不符	Point counts differ
+对应点重合、近乎共线或无法确定唯一旋转	Points coincide, are nearly collinear or cannot define a unique rotation
+点云近乎共线，无法自动配准	Nearly collinear cloud. Cannot align automatically.
+两点距离	Distance
+三点角度	Angle
+多边形面积	Polygon area
+直线拟合	Fit line
+圆拟合	Fit circle
+空间距离	3D distance
+平面拟合	Fit plane
+两点差值	Difference
+台阶高度	Step height
+沟槽 / 峰宽	Groove / Peak
+峰谷与间距	Extrema and spacing
+截面直线拟合	Fit profile line
+圆弧拟合	Fit arc
+请先切换到原始点云再保存测量	Switch to the original cloud to save measurements
+当前采样点与工程不一致，未恢复点云测量	Sampled points differ. Cloud measurements not restored.
+校正坐标 ·	Corrected ·
+平台均值差	Plateau difference
+框选拟合平面	Fit region plane
+法向高度差	Normal height
+点云	Cloud
+剖面测量点无效，未恢复测量	Invalid profile points. Measurement not restored.
+一次最多选择 256 个点	Select up to 256 points
+此处没有有效值	No valid value here
+等待剖面数据	Waiting for profile
+拟合中…	Fitting…
+点没有有效高度	points lack height
+请选择至少两行、两列	Choose at least two rows and two columns
+拟合中 ·	Fitting ·
+框选平面	Select plane
+选择对角点	Pick opposite corner
+· 选两端	· Pick both ends
+选择两侧边缘	Pick both edges
+选择另一侧边缘	Pick the other edge
+在曲线上选两点	Pick two points on the curve
+选择终点	Pick endpoint
+选择角的顶点	Pick angle vertex
+测量详情 ·	Measurement details ·
+以最小二乘法拟合圆，残差按径向距离计算。	Least-squares circle with radial residuals.
+倾角以	Tilt relative to
+图像列号递增	increasing image columns
+剖面横轴	profile axis
+方向为基准。残差为点到拟合直线的垂距。	. Residuals are perpendicular distances to the fitted line.
+以第二点为顶点。	The second point is the vertex.
+按选点顺序，用平台 B 的有效均值减去平台 A 的有效均值。	Mean of valid points on B minus mean on A, in selection order.
+以两端连线为基线，在最大偏离量的一半处插值取宽度。	Width interpolated at half the maximum deviation from the line between endpoints.
+倾角以 XY 平面为基准。	Tilt relative to XY.
+倾角以校正后的 UV 平面为基准。	Tilt relative to the leveled UV plane.
+残差按垂距计算，三个点只能确定平面。	Residuals are perpendicular. Three points only define the plane.
+按像素中心在图像平面测量。	Measured at pixel centers in the image plane.
+坐标未完整标定，结果按原始值与显示间距计算。	Incomplete calibration. Results use raw values and display pitch.
+BMP · 抽样	BMP · Sampled
+TIFF · 抽样	TIFF · Sampled
+转向架 · 示例	Bogie · Sample
+灰度按 5 × 5 缩小，X/R 取同像素有效值并保留一位小数。已校正约 795 行偏移。	Intensity reduced 5 × 5. X and R share a valid pixel and retain one decimal place. Offset corrected by about 795 lines.
+OUT 40–54 · 灰度	OUT 40–54 · Intensity
+标定值无效	Invalid scale
+方案标定值无效	Invalid plan scale
+未知的标定轴	Unknown calibration axis
+两平面高度已是毫米，不能重复缩放	Two-plane heights already use mm. Cannot rescale.
+采集参数无效	Invalid acquisition settings
+方案的采集参数无效	Invalid acquisition settings in plan
+方案的筛选范围无效	Invalid plan filters
+编码器点云的坐标定义无效	Invalid encoder cloud coordinates
+请等待三维数据加载完成	Wait for 3D data
+范围超过 420 万像素，请在二维视图框选后按 G	Area exceeds 4.2 million pixels. Select a smaller 2D region and press G.
+生成点云	Building cloud
+生成三角网	Building mesh
+选区 ·	Selection ·
+红色为剔除点	Red marks removed points
+抽样	Sampled
+面	faces
+· 平滑	· Smoothed
+· 补点	· Filled
+无图像	No image
+显示三角网 (G)	Show mesh (G)
+显示原始点云 (G)	Show original points (G)
+未选中点云中的点	No point selected
+图形上下文已中断，等待恢复	Graphics context lost. Waiting for recovery.
+插补点	Filled point
+剔除点	Removed point
+高度帧	Height frame
+脉冲	pulses
+R 帧	R frame
+参考前景	Foreground
+px 缺测	px missing
+无可比较像素	No comparable pixels
+无前景、无误报 · 已核对	No foreground or alarms · checked
+命中	Hit
+/ 误报	/ False
+/ 漏检	/ Missed
+焊缝方向或测宽高度无效	Invalid weld polarity or width level
+请先标定横向和高度	Calibrate transverse and height axes first
+两侧基面位置无效	Invalid baseline positions
+基面端点无效	Invalid baseline endpoints
+中间轮廓有缺测	Gap in center profile
+截面坐标无效	Invalid section coordinates
+基面有效点不足	Too few valid baseline points
+基面偏差达到测宽高度	Baseline error reaches width level
+截面量值超出范围	Section measure out of range
+截面方向	Direction
+横截面	Cross section
+纵剖面	Longitudinal
+任意剖线	Custom line
+前一行	Previous row
+前一列	Previous column
+采样列	Column
+后一行	Next row
+后一列	Next column
+交换起终点	Swap endpoints
+反向	Reverse
+起始列	First column
+结束列	Last column
+平台 B 起始列	Plateau B first column
+平台 B 结束列	Plateau B last column
+示例	Example
+含圆角	With fillets
+仅直段	Straight only
+起始扫描行	First scan line
+结束扫描行	Last scan line
+最少连续超限行数	Min consecutive lines out of spec
+最低有效率 (%)	Min coverage (%)
+返回结果	Back to results
+连续测量类型	Measurement type
+凸起	Raised
+边缘极性	Edge polarity
+阈值 · 原值	Raw threshold
+全部行	All lines
+搜索半径 · 列	Radius · cols
+匹配度 ≥ %	Match ≥ %
+最低匹配度	Min match
+停用	Disable
+判定指标	Metric
+限值	Limits
+同一方向越过限值至少连续多少行	Minimum consecutive lines beyond the same limit
+公差带宽 · mm	Tolerance width · mm
+台阶取两段中较低的有效率	Steps use the lower coverage of both plateaus
+开始测量	Measure
+左基面	Left base
+右基面	Right base
+用当前剖面跟踪	Track this profile
+重新记录轮廓	Recapture profile
+横向跟踪 · 已启用	Lateral tracking · On
+无效	Invalid
+公差带宽无效	Invalid tolerance width
+测点已变动，跟踪已停用	Measurement points changed. Tracking off.
+请为跟踪留出横向余量	Leave space for lateral tracking
+调整范围与判定条件	Edit range and criteria
+请先设置连续测量	Set up line measurements
+数据参数已更改，请重新测量	Data changed. Measure again.
+请先定位到一条有效的高度剖面	Select a valid height profile
+请先定位到一条有效剖面	Select a valid profile
+更新判定	Recheck
+连续测量进度	Measurement progress
+读取原始剖面	Reading source profiles
+范围外	Outside range
+列   ·	cols ·
+匹配	Match
+带宽 ≤	Width ≤
+回查原始采集	Inspect source capture
+逐行趋势，左右方向键定位	Line trend. Use left and right arrows to navigate.
+定位扫描行	Go to scan line
+未达到连续行数的偏差	Runs shorter than the required length
+可测行	Measured lines
+标准差	Std. dev.
+最小二乘直线	Least-squares line
+起点拟合值	Fitted start
+每行变化	Change per line
+残差 RMS	Residual RMS
+最小区域中线	Min zone midline
+中线倾角	Midline tilt
+支承边行	Support lines
+接触行	Contact line
+超限区间	Out-of-spec interval
+本行	This line
+区间统计	Interval stats
+双边缘	Edge pair
+两点差	Two points
+台阶	Step
+焊缝 / 凸筋	Weld / Rib
+峰谷	Extrema
+拟合直线	Fit line
+拟合圆弧	Fit arc
+加权中心	Weighted center
+第一边缘	First edge
+第二边缘	Second edge
+直线偏差	line residual
+最小区域偏差	min zone residual
+边缘间距	Edge spacing
+中心位置	Center position
+对比度	Contrast
+最小值	Minimum
+最大值	Maximum
+参考截面需要高度通道	Profile comparison requires heights
+最大绝对偏差	Max absolute error
+最小偏差	Min deviation
+最大偏差	Max deviation
+偏差 RMS	Deviation RMS
+原始中位差	Raw median offset
+焊缝测量需要高度通道	Weld measurement requires heights
+余高	Reinforcement
+阈值宽度	Width at level
+阈上截面积	Area above level
+下凹深度	Dip depth
+凸起段数	Raised runs
+基面 RMS	Baseline RMS
+拟合需要高度轮廓	Fit requires a height profile
+缺少方案所需通道	Missing required plan channel
+不支持的连续测量类型	Unsupported measurement type
+扫描行范围无效	Invalid scan line range
+单次最多测量 200 万行，请缩小范围	Limit measurements to 2 million lines
+测点列号超出范围	Measurement column out of range
+此工具不使用参考截面	This tool does not use a reference profile
+截面对照至少需要三列	Profile comparison requires at least 3 columns
+按实测位置比较时不能使用横向跟踪	Tracking unavailable with physical position comparison
+待测列超出参考截面	Columns extend beyond reference
+此工具不使用焊缝测量参数	This tool does not use weld settings
+两侧基面各需至少 3 列，中间保留至少 2 列	Use at least 3 columns per side and 2 in the middle
+缺少焊缝测量参数	Missing weld settings
+此工具不使用边缘参数	This tool does not use edge settings
+跟踪区间需要留出横向余量	Leave room on each side to track the interval
+双边缘至少需要三列	Edge pair needs at least 3 columns
+请设置边缘检测条件	Configure edge detection
+区间至少需要三个采样点	Interval requires at least 3 samples
+该测量没有此项指标	Metric unavailable for this measurement
+最小区域法需要中心或高度均值及相应标定	Minimum zone requires a calibrated center or mean height
+连续行数应为 1 到 200 万之间的整数	Run length must be an integer from 1 to 2 million
+最小区域法要求对称限值并逐行检查	Minimum zone requires symmetric limits on every line
+未判定	Unrated
+偏低	Low
+偏高	High
+短段偏低	Short low
+短段偏高	Short high
+超上限	Above limit
+低于下限	Below limit
+短段超限	Short excursion
+未达到测宽高度	Width level not reached
+有多个凸起，宽度或中心不唯一	Multiple peaks. Width or center ambiguous.
+直线拟合需要至少 3 个有效行	Line fit needs at least 3 valid lines
+该指标无法可靠测量	No reliable measurement for this metric
+有短段偏差	Short excursions
+测量不完整	Incomplete
+文件	File
+本地查看	Local viewer
+选择文件、文件夹或将数据拖入窗口。读取和处理在当前浏览器完成。	Choose files or a folder, or drop data into the window. All processing runs in this browser.
+支持格式	Supported formats
+数值图	Numeric grids
+轮廓	Profiles
+点云与网格	Clouds and meshes
+压缩包	Archives
+ZIP · 存储或 Deflate	ZIP · Stored or Deflate
+序列与通道	Sequences and channels
+同目录的连续编号按数值排序。以 _R、_X 结尾的文件按编号配对。相同前缀的 _gray、_height 和 _depth 也可识别。	Numbered files in a folder sort numerically. Matching _R and _X suffixes pair by frame number. Files sharing a prefix also support _gray, _height and _depth.
+表格可在数据详情中切换为数值矩阵、XZ 截面或 XYZ 坐标。单个文件最大 256 MiB，文本最大 128 MiB。单独打开的 RAW、LAS 和 LAZ 支持大文件分段。LAZ 支持点格式 0–3、6–8。	Switch table layout in Data details to matrix, XZ profile or XYZ coordinates. Usual limits are 256 MiB per file and 128 MiB for text. Standalone RAW, LAS and LAZ support chunked reading. LAZ point formats 0–3 and 6–8 are supported.
+快捷键	Shortcuts
+缩放 / 平移	Zoom / Pan
+滚轮 / 拖动	Wheel / Drag
+适应 / 原始像素	Fit / Actual size
+切换数据	Switch data
+跳到帧	Go to frame
+剖面 / 选区	Profile / Region
+测量 / 连续测量	Measure / Lines
+采集检查 / 点云处理	Check / Process
+分析工具 / 标注	Tools / Annotate
+区域检测 / 批量检测	Inspect / Batch
+三维联动 / 三角网	Link 3D / Mesh
+撤销一点 / 清空	Undo point / Clear
+显示 / 详情	Display / Details
+点云平移	Pan cloud
+右键拖动	Right-drag
+缺 X	X missing
+缺高度	Height missing
+缺图像	Image missing
+编码器行距	Encoder pitch
+重复 / 留空	Repeated / Empty
+源脉冲	Source pulses
+格式	Format
+尺寸	Size
+每帧	Per frame
+TIFF 页数	TIFF pages
+平场目标响应	Target response
+个 ·	items ·
+三角形	Triangles
+原始行列	Source grid
+原图帧	Image frame
+原高度帧	Height frame
+标定来源	Calibration
+原值包	Raw archive
+源相机帧	Camera frame
+源图列	Source column
+源图行	Source row
+· 可外推	· Extrapolation on
+位移正向	Positive shift
+向上	Up
+向下	Down
+向左	Left
+向右	Right
+Profile 内置	Embedded profile
+逐行记录	Line log
+设备行号	Device line ID
+原始时钟	Source clock
+时间戳 · µs	Timestamp · µs
+当前范围	Current range
+个文件	files
+高度通道偏移	Height offset
+已略过	Skipped
+个非数据或不支持的文件	unrelated or unsupported files
+已识别 2024-03-01 车侧样本，按本批次的经验值显示。	Vehicle sample from 2024-03-01 detected. Display uses settings for this capture.
+高度保留原始单位，扫描行距需依设备标定。	Heights use raw units. Calibrate the scan pitch for your device.
+点云使用逐点 XYZ，横截面投影到 XZ 平面。	The cloud uses per-point XYZ. Cross sections project onto XZ.
+模拟数据，预设每列、每行和每个高度单位均为 0.1 mm。	Synthetic data. Each column, line and height unit represents 0.1 mm.
+第 13 帧第 0 行可测 4 mm 台阶、3 mm 槽深和 8 mm 半高宽。第 18 帧第 52 行圆弧半径为 6 mm。	Frame 13 row 0 has a 4 mm step and a 3 mm groove with an 8 mm half-height width. Frame 18 row 52 has a 6 mm arc radius.
+合成点云，单位为 mm。基面倾斜 7°，包含 2 个矩形凸台、1 个圆柱、1 个凹槽和 240 个孤立点。	Synthetic cloud in mm. A 7° plane supports two rectangular bosses, one cylinder, a groove and 240 outliers.
+缺失位置	Gaps
+只看车体	Vehicle only
+查看全部采集	Full acquisition
+返回连续扫描	Back to scan
+更改 RAW 格式	Edit RAW layout
+作为	Open as
+图打开	map
+表格布局	Table layout
+数组布局	Array layout
+自动识别	Auto detect
+数值矩阵	Matrix
+XYZ 点云	XYZ cloud
+三通道布局	3 channels
+彩色图	Color
+XYZ 坐标图	XYZ map
+XYZ · 全零留空	XYZ · Ignore (0,0,0)
+视图中心	View center
+上次取样	Last sample
+帧与通道	Frames and channels
+数据详情 · v	Data details · v
+帧 ·	frames ·
+亮度	Brightness
+色阶	Levels
+R 相对高度	Relative R
+几何	Geometry
+三角网	Mesh
+平滑	Smooth
+中值	Median
+双边	Bilateral
+相邻高度差上限	Max height jump
+插补单点空洞	Fill single holes
+原图着色	Image colors
+原始颜色	Source colors
+配色	Palette
+青橙	Lagoon
+热力	Heat
+灰阶	Gray
+表面明暗	Shading
+绕 Z 轴	Z rotation
+点大小	Point size
+有效值筛选	Value filters
+清除筛选	Reset filters
+沿水平方向扫描	Horizontal scan
+反转行序	Reverse lines
+高度偏移（行）	Height lag (lines)
+点云行距	Cloud line pitch
+点云列距	Cloud column pitch
+方向与间距	Direction and pitch
+相邻高度差上限应为正数	Maximum height jump must be positive
+请输入有效数值	Enter a valid number
+请输入数值	Enter a number
+请输入有限数值	Enter a finite value
+间距需大于 0 且小于 10⁹	Pitch must be greater than 0 and less than 10⁹
+偏移需为 ±100 万以内的整数行	Offset must be an integer within ±1 million lines
+有效值下限不能超过上限	Lower bound cannot exceed upper bound
+色阶下限应小于上限	Lower level must be below upper level
+通道范围无效	Invalid channel range
+切片厚度	Slab depth
+切面	Plane
+剖切位置	Slice position
+移动切面	Move plane
+段 · 网格插值	segments · Mesh interpolation
+原始坐标单位	Source coordinate units
+范围内没有实测点	No measured points in range
+切面没有穿过三角形	Plane does not cross any triangle
+剖切轴或面索引无效	Invalid slice axis or face index
+筛选后没有可用点	No points after filtering
+剖切位置或厚度无效	Invalid position or slab depth
+剖切 CSV 超过 128 MiB，请缩小范围	Slice CSV exceeds 128 MiB. Reduce the range.
+输入格式记录无效	Invalid input layout record
+列数与当前数据不符	Column count differs from current data
+的通道或数值格式与当前数据不符	channels or numeric format differ
+所属的采集方向或样件类型不符	scan direction or sample type differs
+的过车起始帧不符	pass start frame differs
+此	This
+需要 RAW 数据	requires RAW data
+RAW 布局与	RAW layout differs from
+不符，请重新打开数据	. Reopen the data.
+方案	Plan
+标定名称不超过 64 个字符	Calibration name limited to 64 characters
+标定记录无效或过多	Invalid or excessive calibration records
+校验限差应为非负毫米数	Check tolerance must be nonnegative in mm
+存在当前数据不支持的标定轴	Unsupported calibration axis for these data
+没有可保存的比例或标准件记录	No scales or standards to save
+标定文件不得超过 64 KiB	Calibration file limited to 64 KiB
+无法读取标定文件	Cannot read calibration file
+标定文件格式或版本不兼容	Incompatible calibration file or version
+标定文件	Calibration file
+列数	Columns
+X 差	X difference
+Z 差	Z difference
+原始间距	Raw spacing
+当前两点距离	Selected distance
+载入标定	Load calibration
+保存标定	Save calibration
+标定名称	Calibration name
+标定名称（可选）	Name (optional)
+原始跨度	Raw span
+原始值	Raw value
+标准长度 · mm	Standard · mm
+实际长度	Known length
+加入复核	Add check
+加入标定	Add standard
+保留记录	Keep records
+应用标定	Apply scale
+切换用途	Change role
+标准长度	Standard
+计算值	Calculated
+计算值 − 标准长度	Calculated − standard length
+标准	Standard
+计算	Calculated
+误差 · mm	Error · mm
+· 拟合	· Fit
+mm / 原始单位	mm / raw unit
+标定 RMS	Calibration RMS
+复核最大误差	Max check error
+缺少复核方向的比例	Missing scale for check axis
+复核限差 ±	Check limit ±
+无独立复核	No independent check
+项复核	checks
+通过	Pass
+项尚未复核	unchecked
+项复核超限	checks out of spec
+复核限差应为非负数	Check tolerance must be nonnegative
+最多保留	Keep at most
+条标准记录	standards
+请填写正的原始跨度	Enter a positive raw span
+列距	Column pitch
+行距	Line pitch
+标准件记录不完整	Incomplete standard
+实际长度应大于 0 且不超过 10⁹ mm	Known length must be positive and at most 10⁹ mm
+标准件的方向与数据不符	Standard direction does not match data
+原始跨度混用了不同坐标系	Raw spans mix coordinate systems
+参考跨度超出范围	Reference span out of range
+无法区分	Cannot distinguish
+，请补充其他方向的标准长度	. Add known lengths in other directions.
+标准件记录过多	Too many standards
+请先添加标定长度	Add a known length first
+无法得到正的比例，请核对标准长度和方向	No positive scale found. Verify lengths and directions.
+拟合未收敛，请核对标准长度	Fit did not converge. Verify known lengths.
+文本 STL 超过 128 MiB	ASCII STL exceeds 128 MiB
+STL 内容或面片数量不符	Invalid STL data or facet count
+STL 含无效顶点	Invalid STL vertex
+直线度测点重合	Straightness points coincide
+直线度超出计算范围	Straightness out of numeric range
+最小区域法需要标定行距	Minimum zone requires calibrated line pitch
+01 基准件	01 Reference
+02 平移件	02 Shifted
+03 偏差件	03 Deviations
+04 摆动件	04 Drift
+采集时序	Capture timing
+偏差	Deviation
+部件计数	Count parts
+指定部件	Locate part
+名称应为 1 到 64 个字符	Name must be 1–64 characters
+等距图	Uniform grid
+首项需生成高度图、等距图或实测点云	First step must generate heights, a grid or a measured cloud
+此检测项不能直接在生成数据上运行	Cannot run this check directly on generated data
+请使用生成数据上的检测方案	Use a plan for the generated data
+后续方案与行程换算结果不符	Next plan does not match encoder output
+后续方案与高度图不符	Next plan does not match height map
+请在生成数据后添加检测项	Generate data before adding checks
+请将生成方案放在首项，后续检测统一使用生成数据	Put generation first and apply all later checks to its output
+后续方案标定与生成数据不符	Next plan calibration differs from generated data
+组合方案过大	Suite too large
+组合方案不能超过 512 KiB	Suite limited to 512 KiB
+普通单项方案不能超过 64 KiB	Standard plan limited to 64 KiB
+此标定文件没有 RAW 布局	No RAW layout in this calibration
+组合方案需要 1 到 32 项检测	A suite needs 1–32 checks
+检测项名称不能重复	Use unique check names
+基准件	Reference
+请至少选择一组数据	Select at least one group
+单批检测项超过 5000，请分批运行	Limit each batch to 5,000 checks
+当前数据不能按帧运行	Cannot run this data by frame
+单批最多 5000 帧	Up to 5,000 frames per batch
+基准值	Baseline
+对照组	Reference group
+参考件列偏移	Reference column shift
+参考件行偏移	Reference line shift
+搜索半径，0 为手动	Search radius, 0 for manual
+0 为手动偏移	0 for manual
+逐像素	Per pixel
+偏差限	Limit
+背景距离 · px	Offset · px
+最短跨度 · px	Min span · px
+按过车配准	Align passes
+偏移列	Col shift
+偏移行	Line shift
+扣除选区中位差	Subtract region median
+最小面积 · px	Min area · px
+最小连片 · 块	Min size · blocks
+最低有效率 · %	Min coverage · %
+最低可比率 · %	Min overlap · %
+偏差限无效	Invalid deviation limit
+参考件缺失或名称重复	Reference missing or name ambiguous
+像素模型	Pixel model
+请先选择表面区域	Select a surface region
+表面检测进度	Surface inspection progress
+正在检测	Inspecting
+相关	Correlation
+过车配准 · 估计	Pass alignment · Estimated
+灰度相关	Intensity correlation
+筛查	Screen
+训练用图，未计入独立评估	Training image excluded from independent evaluation
+没有可比数据	No comparable data
+低于设定的	Below the required
+灰度相关不足，差值仅供复核	Low intensity correlation. Review differences manually.
+仅列出峰值前	Top peaks only
+中位差	Median offset
+已扣	Removed
+可比	Comparable
+· 两侧各	· Per side
+定位缺测	Locate gaps
+偏差图	Deviation map
+分数图	Score map
+对照参考掩膜	Compare with mask
+核对	Verify
+像素 ·	pixels ·
+误报	False
+漏检	Missed
+未比较	Not compared
+px · 其中参考前景	px · Foreground
+负偏差	Negative
+正偏差	Positive
+100 分	100 points
+逐块 CSV	Block CSV
+标记	Markers
+采样数	Samples
+树数量	Trees
+平均分	Mean score
+剔除小区	Small areas removed
+可比较	Comparable
+边缘不足整块	Partial edge blocks
+最低采样	Min sampling
+30% · 隔列覆盖 80%	30% · 80% on alternate columns
+扣除量	Offset removed
+核对范围	Audit scope
+选区内可比较像素	Comparable pixels in region
+正确背景	True background
+匹配采样	Matched samples
+参考帧	Reference frame
+逐列中位	Column median
+逐行中位	Row median
+拟合趋势面	Trend surface
+横向线纹	Horizontal lines
+纵向线纹	Vertical lines
+固定值	Fixed value
+双向	Both
+分	pts
+当前数据不支持表面检测	Surface inspection unavailable for this data
+缺少所需通道	Required channel missing
+无效的偏差类型	Invalid deviation type
+最小面积应为正整数	Minimum area must be a positive integer
+最低有效率应在 0 到 100 之间	Minimum coverage must be 0–100
+偏差限不能为负	Deviation limit cannot be negative
+像素模型需要图像通道和 0 到 100 分的阈值	Pixel model requires image data and a score threshold of 0–100
+请输入基准值	Enter a baseline
+未见候选	No candidates
+有候选	Candidates
+当前页面无法核对训练图，请在本地文件或安全连接下运行	Open a local file or secure connection to verify training images
+偏差超出数值范围	Deviation out of numeric range
+统计量超出数值范围	Statistics out of numeric range
+分块结果不参与逐像素掩膜核对	Block results excluded from pixel mask checks
+无法可靠测量	Unreliable measurement
+无有效点	No valid points
+测点无效	Invalid measurement point
+估计	Estimate
+筛选已更改，请重新估计	Filters changed. Estimate again.
+高度偏移行数	Height shift in lines
+还原	Restore
+搜索中心	Center
+搜索中心（行）	Center (lines)
+搜索半径（行）	Radius (lines)
+允许误差（行）	Tolerance (lines)
+估计范围	Range
+估计偏移	Estimate shift
+校对进度	Alignment progress
+正在估计偏移	Estimating offset
+行 · 覆盖	lines · Coverage
+调整范围	Edit range
+可信	Reliable
+极差	Range
+相关性	Correlation
+多通道数组请使用图像或 XYZ 坐标图布局	Use image or XYZ map layout for multichannel arrays
+XZ 数组需为 N × 2	Expected N × 2 for an XZ array
+点云数组需为 N × 3 或 N × 6（含 RGB）	Expected N × 3 or N × 6 with RGB
+CSV 引号不成对	Unpaired CSV quote
+表格中含有非数值字段	Table includes nonnumeric fields
+行缺少 XYZ 坐标	rows lack XYZ coordinates
+Profile 表头与数据长度不符	Profile header and data lengths differ
+Profile 第	Profile row
+行的 Z 列数不符	has a different Z count
+剖线坐标或标定不一致	Section coordinates or scale differ
+剖线 CSV	Section CSV
+导出曲线的列数不符	Exported curve column count mismatch
+选区曲线位置不连续	Nonconsecutive region samples
+剖面坐标不连续	Nonconsecutive profile coordinates
+CSV 中含有多个不同剖面	CSV contains multiple profiles
+选区 CSV	Region CSV
+剖面 CSV	Profile CSV
+该文件并非 UTF-8 数值文本	Expected UTF-8 numeric text
+没有找到数值行	No numeric lines
+PTS 点数与声明不符	PTS point count differs from header
+没有找到点	No points found
+表格没有数值行	No numeric rows in table
+表格超出单次读取上限	Table exceeds read limit
+XZ 截面至少需要两列	XZ profile needs at least two columns
+行列数不一致	Inconsistent row widths
+没有可读取的有效数值	No readable finite values
+矩阵 ·	Matrix ·
+像素模型需要已知满量程的灰度或彩色图像	Pixel model needs grayscale or color images with a known full scale
+像素模型内容无效	Invalid pixel model
+模型和图像的满量程不符	Model and image full scales differ
+像素模型需要完整图像，存在缺帧、透明或无效像素	Pixel model needs complete frames with no transparent or invalid pixels
+图像值超出模型输入范围	Intensity outside model input range
+TIFF 文件区间无效	Invalid TIFF file range
+TIFF 文件不完整	Incomplete TIFF
+TIFF 目录过大	TIFF directory too large
+TIFF 字节序无效	Invalid TIFF byte order
+无法识别 TIFF 版本	Unknown TIFF version
+BigTIFF 头不完整或偏移格式不符	Incomplete header or unsupported BigTIFF offsets
+BigTIFF 数值超出可用范围	BigTIFF value out of range
+TIFF 目录循环或偏移无效	Circular TIFF directory chain or invalid offset
+TIFF 页数过多	Too many TIFF pages
+TIFF 标签数量无效	Invalid TIFF tag count
+TIFF 标签重复	Duplicate TIFF tag
+TIFF 标签格式无效	Invalid TIFF tag format
+TIFF 各通道编码不一致	TIFF channels use different encodings
+TIFF 图像尺寸无效	Invalid TIFF dimensions
+不支持此 TIFF 光度或通道排列	Unsupported TIFF photometry or channel order
+请先将 TIFF 方向与位序转为标准排列	Normalize TIFF orientation and bit order first
+TIFF 条带数量或行数无效	Invalid TIFF strip or row count
+TIFF 条带不完整或压缩条带过大	Incomplete or oversized TIFF strip
+TIFF 各页尺寸或像素格式不同，请拆页打开	TIFF page sizes or formats differ. Open pages separately.
+TIFF 缺少图像目录	TIFF has no image directory
+TIFF 多页采集过大，请分段打开	TIFF stack too large. Open in sections.
+配对图像需要单页 TIFF，请分别打开	Pairing requires single-page TIFF. Open separately.
+配对图像过大，请单独打开 TIFF	Pair too large. Open TIFF separately.
+TIFF 通道的页数或尺寸不同，请分别打开	TIFF channels differ in page count or dimensions. Open separately.
+此 TIFF 压缩或分块方式无法按行读取	TIFF compression or tiling prevents reading by line
+此 TIFF 单页过大，无法按行读取	TIFF page too large for this decoder
+TIFF 采集过长，请分段打开	TIFF scan too long. Open in sections.
+TIFF 压缩条带不完整	Incomplete compressed TIFF strip
+TIFF 压缩条带校验不符	TIFF strip checksum mismatch
+仅支持单通道的打包 TIFF	Packed TIFF requires one channel
+TIFF 差分编码不支持此类型	TIFF predictor does not support this type
+·  行	· Line
+条记录	records
+Profile 内置时序	Embedded profile timing
+采集记录内置时序	Embedded recording clock
+打开时序 CSV	Open timing CSV
+更换时序文件	Change timing file
+允许偏差比例	Tolerance ratio
+每脉冲毫米数	Millimeters per pulse
+周期（	Period (
+允许偏差（%）	Tolerance (%)
+毫米/脉冲	mm/pulse
+时序格式	Timing layout
+UTF-8，line 从 0 起算。时间列用 timestamp_us，encoder 为累计脉冲。两列至少保留一列。	Use UTF-8 and zero-based line numbers. Include timestamp_us, cumulative encoder counts, or both.
+下载格式示例	Download example
+检查时序	Check timing
+请打开时序文件	Open a timing file
+正在检查时序	Checking timing
+正在生成等距图	Generating grid
+正在生成实测点云	Generating cloud
+时序进度	Timing progress
+· 范围外	· Outside
+异常记录	Exceptions
+缺记录行	Missing lines
+记录行	Logged lines
+中位行距 mm	Median pitch mm
+行距 mm	Pitch mm
+速度 mm/s	Speed mm/s
+编码器恒为 0，无法推算行距和速度	Encoder stays at 0. Cannot estimate pitch or speed.
+步距不稳定，行距仅供参考	Uneven travel. Pitch is approximate.
+应用行距	Use pitch
+行距已一致	Pitch unchanged
+，不能按行程重建	, travel reconstruction unavailable
+复跑方案将读取与数据组同名的时序文件	Replay looks for a timing file named after the group
+段，详见 CSV	runs. See CSV.
+调整参数	Edit settings
+行距已应用	Pitch applied
+缺少时序参数	Missing timing settings
+周期、脉冲与标定应为正数或留空	Period, pulses and scales must be positive or blank
+偏差比例应在 0 至 100% 之间，不含 100%	Tolerance must be at least 0% and below 100%
+时序条件无效	Invalid timing criteria
+时序来源无效	Invalid timing source
+行程换算需要脉冲当量	Travel requires a distance per pulse
+时序记录过长	Timing record too long
+时序文件列数过多	Too many timing fields
+时序文件包含重复字段	Duplicate timing fields
+需要从 0 起算的 line，或 frame 与 row	Use zero-based line or frame and row
+缺少时间戳单位或累计脉冲列	Missing timestamp unit or cumulative count
+时序文件超过 100 万条记录	More than 1 million timing records
+时序记录	Timing log
+时序行号超出当前扫描范围	Timing line outside scan
+扫描行与帧位置不一致	Scan line and frame position disagree
+纳秒记录跨度超出精度范围	Nanosecond span exceeds exact range
+当前扫描范围内的时序记录不足	Too few timing records in current range
+缺少与数据组同名的 .timing.csv 或 .timing.tsv	No matching .timing.csv or .timing.tsv for this group
+时序文件不能超过 64 MiB	Timing file exceeds 64 MiB
+需要同单位的内置时序	Embedded timing with matching units required
+缺少内置时序	No embedded timing
+记录缺少设备序号	Missing device line number
+时序文件缺少时间戳	Timing log lacks timestamps
+时序文件缺少编码器记录	Timing log lacks encoder counts
+缺少记录	Missing record
+设备行号不连续	Device line ID gap
+采集帧号不连续	Frame ID gap
+采集帧号无效	Invalid frame ID
+重复行号	Repeated line ID
+行号倒退	Line ID reversed
+周期偏差	Period error
+时间未递增	Clock not increasing
+时间缺失	Time missing
+脉冲偏差	Pulse error
+脉冲反向	Pulses reversed
+脉冲缺失	Pulses missing
+前方缺记录	Gap before
+关闭训练	Close training
+· 去重	· Unique
+重新选择	Select again
+个采样点 ·	samples ·
+棵树	trees
+训练清单 CSV	Training CSV
+当前图试用	Try on current image
+按工件留出测试图。方案含训练文件指纹，批量评估会排除同一文件。	Hold out entire parts for testing. Plans store training file fingerprints so batch evaluation can exclude those files.
+开始训练	Train
+选取 2 至	Select 2 to
+留出	Hold out
+训练进度	Training progress
+取消训练	Cancel training
+请选取 2 至	Select 2 to
+张带掩膜的图像	images with masks
+请选取有配对掩膜的图像	Select images with matching masks
+需要单张图像和参考掩膜	One image with a reference mask required
+首张训练图	First training image
+图像满量程不一致	Image intensity ranges differ
+训练图超过 800 万像素	Training image exceeds 8 million pixels
+同图但标注冲突，请先核对掩膜	Same image has conflicting labels. Check masks first.
+去重后至少需要两张训练图	Need at least two distinct training images
+模型超过方案容量	Model exceeds plan capacity
+剖线端点超出范围	Section endpoint outside data
+剖线需要 2 至 100 万个采样位置	Section requires 2–1,000,000 samples
+缺少剖线通道	Section channel missing
+没有可导出的剖线	No section to export
+纹理细节	Texture detail
+最大轮廓差	Max profile change
+帧趋势指标	Frame trend metric
+逐帧定位	Frame navigation
+缺少检测范围	Missing inspection region
+选区超出当前数据	Region outside data
+选区超过	Selection exceeds
+万像素，请缩小范围	× 10,000 pixels. Select a smaller region.
+参考图要求单通道、正向光度且编码一致	Reference needs matching positive grayscale encoding
+剖切需要独立三维文件	Slice requires a separate 3D file
+没有原始点云	No original cloud
+工程与当前数据内容不一致	Project content differs from current data
+缺少对应帧	Corresponding frame missing
+仅车体	Vehicle only
+灰度按	Intensity reduced
+仅显示顶点	Vertices only
+项需留意	items to check
+还原比例 (1)	Actual size (1)
+点云按自定行距显示	Custom cloud pitch
+点云按估计行距显示	Estimated cloud pitch
+显示比例与标定不一致	Display scale differs from calibration
+未完整标定 · 相对单位	Partial calibration · Relative units
+配准位置为估计值	Alignment estimated
+截面	Section
+视区	Viewport
+点云范围	Cloud region
+关闭联动	Unlink
+返回点云	Back to cloud
+原始帧	Source frame
+所选行不在当前配对范围内	Selected line outside the paired range
+全部实测点 PLY	All measured points PLY
+全部有限 XYZ 与源文件颜色	All finite XYZ and source colors
+原值 NPZ	Raw NPZ
+导出三角网 PLY	Export mesh PLY
+导出剖线 CSV	Export section CSV
+导出选区 CSV	Export region CSV
+ZIP 内文件校验失败	ZIP entry failed validation
+ZIP 目录不完整或已损坏	ZIP directory incomplete or damaged
+请先合并分卷压缩包	Combine archive volumes first
+ZIP64 偏移量过大	ZIP64 offset too large
+请先解压超大目录	Extract oversized directory first
+请先解密压缩包	Decrypt archive first
+请先解压此 ZIP 压缩格式	Extract this archive first
+压缩包中单个文件超过 256 MiB	ZIP entry exceeds 256 MiB
+带材检测	Strip inspection
+带材宽度	Strip width
+槽宽跟踪	Track groove width
+平坦区偏差	Flat area deviation

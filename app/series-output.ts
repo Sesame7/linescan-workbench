@@ -1,4 +1,5 @@
 import { acquired, sourceFields, sourceValues } from './provenance.ts'
+import { cell } from './csv.ts'
 import { recordAt, version, type Dataset } from './model.ts'
 import {
   INVALID,
@@ -144,7 +145,7 @@ export async function seriesCSV(
             )
           : []),
         stateLabel(g, i),
-        invalid ? why(series, rule, i) : '',
+        invalid ? cell(why(series, rule, i)) : '',
         series.coverage[i],
         field.id,
         invalid ? '' : g.values[i],

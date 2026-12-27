@@ -67,6 +67,8 @@ export function measuredZ(p: Points, i: number) {
 }
 export type Input = { path: string; file: File }
 export interface Group {
+  /** Built-in specimen label only. Names and captions remain portable keys. */
+  displayName?: string
   /** A relative label to distinguish identical filenames in different directories. */
   caption?: string
   annotation?: string
@@ -85,6 +87,7 @@ export interface Group {
 }
 export const leaf = (path: string) => path.split('/').at(-1)!
 export const groupLabel = (g: Group) => g.caption ?? g.name
+export const displayName = (g: Group) => g.displayName ?? groupLabel(g)
 export function relativeNames(groups: Group[], sep: string) {
   const paths = groups.map(g => g.path.split('/').filter(Boolean))
   let common = 0

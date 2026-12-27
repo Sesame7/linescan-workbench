@@ -1,4 +1,4 @@
-import { groupLabel, relativeNames, type Group } from './model.ts'
+import { displayName, relativeNames, type Group } from './model.ts'
 import { $, input, esc, all } from './ui.ts'
 
 /** Shared by batches and labelled training. A filter narrows both bulk
@@ -22,7 +22,7 @@ export function groupPicker(
   const search = input(id('Search'))
   const max = 300
   let limit = max
-  const names = kind === 'train' ? relativeNames(groups, '/') : groups.map(groupLabel)
+  const names = kind === 'train' ? relativeNames(groups, '/') : groups.map(displayName)
   const choices = groups.map((g, i) => ({ id: g.id, name: names[i] }))
   const show = () => {
     const filter = search.value.trim().toLowerCase()

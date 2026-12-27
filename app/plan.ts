@@ -1,4 +1,5 @@
 import { check, lineCount, version, type Bounds, type Dataset, type Options } from './model.ts'
+import { wireUnit } from './locale.ts'
 import type { Scale } from './scale.ts'
 import { object, layout, compatible } from './source-layout.ts'
 import { cloudAxes, checkedScale, checkedSettings, type Settings } from './scale.ts'
@@ -233,7 +234,7 @@ function readAction(
     unit = cloudAxes(ds, { ...ds.defaults, ...settings }, scale).unit
     checked = { kind: 'processing', params, area }
   } else throw new Error('不支持的检测任务')
-  return { action: checked, unit }
+  return { action: checked, unit: wireUnit(unit) }
 }
 
 /** Omit paths, raw pixels, display stretch and previous decisions.

@@ -1,3 +1,4 @@
+import { displayFormat } from './locale.ts'
 import type { Client } from './client.ts'
 import { axisMap } from './laser-axis.ts'
 import {
@@ -506,5 +507,5 @@ export function boxFrom(a: Location, b: Location) {
 export function sizeText(ds: Dataset) {
   if (ds.kind === 'points') return '原始 ' + comma(ds.totalPoints!) + ' 点'
   const count = lineCount(ds)
-  return comma(ds.cols) + ' × ' + comma(count) + (ds.frames < 2 ? '   ' + ds.format : '')
+  return comma(ds.cols) + ' × ' + comma(count) + (ds.frames < 2 ? '   ' + displayFormat(ds.format) : '')
 }

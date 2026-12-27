@@ -138,6 +138,7 @@ test('bounded ZIP, standalone report, CSV and baseline comparison survive specia
   data.groups[2].items[0].mean -= 2
   data.groups[2].items[0].status = 'ok'
   data.groups.reverse()
+  data.suite.tasks[0].name = 'Translated display name'
   const old = readHistory(r, JSON.stringify(data))
   assert.equal(change(r.groups[2].items[0], old, 2, 0), '正常 → 超限 · Δ +2 mm')
   data.suite.tasks[0].plan.scale.z = 0.01

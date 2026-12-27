@@ -1,3 +1,4 @@
+import { displayFormat } from './locale.ts'
 import type { Workspace } from './workspace.ts'
 import { mixForm, bindMix, setControls } from './mix.ts'
 import { $, btn, esc, fmt, comma, bytes, all } from './ui.ts'
@@ -82,9 +83,9 @@ export function dataInfo(ws: Workspace, force = false) {
           data('X', lookup(r.frame)?.x ? leaf(lookup(r.frame)!.x!) : undefined),
         ].join('')
       : ''
-  const html = `<fieldset><h3>${esc(ds.name)}</h3>
+  const html = `<fieldset><h3>${esc(ds.displayName ?? ds.name)}</h3>
    ${ds.path ? '<p>' + esc(ds.path) + '</p>' : ''}<dl class="long">
-   ${data('格式', [ds.defaults.image?.type, ds.defaults.height?.type].filter(Boolean).join(' / ') || ds.format)}
+   ${data('格式', [ds.defaults.image?.type, ds.defaults.height?.type].flatMap(v => (v ? [displayFormat(v)] : [])).join(' / ') || displayFormat(ds.format))}
    ${ds.kind === 'points' ? data('有效点', comma(ds.totalPoints!)) : data(ds.frames > 1 && !ds.streamLines ? '每帧' : '尺寸', comma(ds.cols) + ' × ' + comma(ds.streamLines ?? ds.rows))}
    ${ds.frames > 1 && !ds.streamLines ? data('帧号', ds.first + ' – ' + ds.last) : ''}
    ${ds.tiffPages && ds.tiffPages > 1 ? data('TIFF 页数', comma(ds.tiffPages)) : ''}

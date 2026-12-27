@@ -1,4 +1,5 @@
 import { sha256 } from './digest.ts'
+import { displayLabel, english } from './locale.ts'
 import { channelAt, validAt, readSection, whiteOf, axisX } from './raster.ts'
 import { interpretMap, canMap, mapMode } from './coordinate-map.ts'
 import {
@@ -180,10 +181,13 @@ export class Engine {
       const result = example()
       this.demo = result.rasters
       this.entries = [result.entry]
+      if (english) result.entry.info.displayName = displayLabel(result.entry.info.name)
       return { groups: [result.entry.info], skipped: 0, total: 3, notes: [] }
     }
     this.demo = undefined
     const { entries, index } = await catalog(items)
+    if (english && (reference || gauge || strip))
+      for (const { info } of entries) info.displayName = displayLabel(info.name)
     this.entries = entries
     return index
   }

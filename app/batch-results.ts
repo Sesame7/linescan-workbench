@@ -134,7 +134,7 @@ export function renderResults(state: ResultState, follow: Follow, edit: () => vo
       .slice(a, a + size)
       .map(
         ({ g, i, d }) => `<section data-group-index="${i}">
-      ${single ? '' : `<div class="batchGroup"><strong>${esc(g.name)}</strong><b class="batchStatus ${d}">${statusText[d]}</b></div>`}
+      ${single ? '' : `<div class="batchGroup"><strong>${esc(g.displayName ?? g.name)}</strong><b class="batchStatus ${d}">${statusText[d]}</b></div>`}
       ${g.items
         .map((r, j) => {
           const t = run.suite.tasks[j],
@@ -160,7 +160,7 @@ export function renderResults(state: ResultState, follow: Follow, edit: () => vo
             ? ' <small class="batchPrevious">' + esc(change(r, old, i, j) || '无对应记录') + '</small>'
             : ''
           return `<button class="batchRow" data-check="${i}-${j}" ${view ? 'title="打开并复测"' : 'disabled'}>
-          <span><strong>${esc(single ? g.name : t.name)}</strong>${single ? '' : `<small>${t.from ? product(run.suite.tasks[0].plan) + ' · ' : ''}${esc(r.metric ?? names[t.plan.action.kind])}</small>`}</span>
+          <span><strong>${esc(single ? (g.displayName ?? g.name) : t.name)}</strong>${single ? '' : `<small>${t.from ? product(run.suite.tasks[0].plan) + ' · ' : ''}${esc(r.metric ?? names[t.plan.action.kind])}</small>`}</span>
           <span class="batchSpark ${r.status}">${spark(r)}</span>
           <span><b>${value ? esc(value) : ''}</b><small>${esc(range)}</small></span>
           <span><b class="batchStatus ${r.status}">${statusText[r.status]}</b>${auditLabel ? ` <b class="batchStatus review">· ${auditLabel}</b>` : ''}<small>${esc(detail)}</small>${previous}</span>

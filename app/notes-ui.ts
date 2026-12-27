@@ -82,7 +82,12 @@ const options = () =>
   Object.entries(decisions)
     .map(([k, v]) => `<option value="${k}">${v}</option>`)
     .join('')
-const sourceName = (n: Note) => [n.source.folder, n.source.name].filter(Boolean).join(' / ')
+function sourceName(ws: Workspace, { source }: Note) {
+  const shown = ws.index.groups.find(
+    g => g.displayName && g.name === source.name && g.size === source.bytes,
+  )
+  return [source.folder, shown?.displayName ?? source.name].filter(Boolean).join(' / ')
+}
 const editIcon = (i: number) =>
   `<button class="icon" data-edit-note="${i}" aria-label="编辑标注" title="编辑标注">${icon('edit')}</button>`
 
@@ -124,7 +129,7 @@ export function openNotes(
     .map((n, i) => {
       if (filter && n.status !== filter) return ''
       const main = `<b>${esc(n.label)}</b><em data-status="${n.status}">${decisions[n.status]}</em>`
-      const detail = `<small>${esc(sourceName(n))}</small><small>${esc(describeFocus(n.focus))}${Object.keys(n.scale).length ? ' · 含标定' : ''}</small>`
+      const detail = `<small>${esc(sourceName(ws, n))}</small><small>${esc(describeFocus(n.focus))}${Object.keys(n.scale).length ? ' · 含标定' : ''}</small>`
       const reading = n.reading ? `<span>记录值 · ${esc(n.reading)}</span>` : ''
       const comment = n.comment ? `<span>${esc(n.comment)}</span>` : ''
       return `<div class="noteItem" data-selected="${n === selected}">
@@ -262,7 +267,7 @@ function edit(ws: Workspace, again: () => void, focus: Focus, item?: Note) {
   const context =
     item ?? checkedContext({ settings: ws.settings, scale: ws.ruler.scaleValues, focus }, ws.ds)
   const reading = item?.reading ?? ws.ruler.caption
-  const name = item ? sourceName(item) : ws.ds.name
+  const name = item ? sourceName(ws, item) : (ws.ds.displayName ?? ws.ds.name)
   const tags = [...new Set(list.map(n => n.label))]
   dialog.innerHTML = `<div class="drawerHead"><strong>${item ? '编辑标注' : '添加标注'}</strong></div>
   <form class="rawOptions">

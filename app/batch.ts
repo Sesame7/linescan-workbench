@@ -20,6 +20,7 @@ import { laserCSV, laserNPZ } from './laser-output.ts'
 import { featureCSV } from './feature-output.ts'
 import { surfaceCSV } from './surface-output.ts'
 import { countsOf, pixelSummary } from './scores.ts'
+import { displayLabel } from './locale.ts'
 import { inspectScan, causes } from './inspection.ts'
 import { inspectionCSV } from './report.ts'
 import { makeCloud } from './cloud.ts'
@@ -285,7 +286,7 @@ async function inspectItem(
     return {
       status: f.status,
       metric: a.spec.local ? '最大相似度' : '部件数量',
-      unit: p.unit,
+      unit: displayLabel(p.unit),
       mean: value,
       min: value,
       max: value,

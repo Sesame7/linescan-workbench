@@ -16,7 +16,10 @@ export function planesDialog(ws: Workspace, spec: LaserSpec, apply: (c: LaserCal
   const { signal, close } = modalTask(dialog, ws.signal)
   const groups = planeSources(ws)
   const choices = groups
-    .map(g => `<option value="${g.id}">${esc(groupLabel(g))}${g.id === ds.id ? ' · 当前' : ''}</option>`)
+    .map(
+      g =>
+        `<option value="${g.id}">${esc(g.displayName ?? groupLabel(g))}${g.id === ds.id ? ' · 当前' : ''}</option>`,
+    )
     .join('')
   const row = (id: string, label: string, z?: number) => `<div class="planeRow">
     <label for="plane${id}">${label}</label>

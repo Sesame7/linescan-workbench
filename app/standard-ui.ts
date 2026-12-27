@@ -1,3 +1,4 @@
+import { displayFormat } from './locale.ts'
 import { $, all, btn, download, esc, fmt, icon, input } from './ui.ts'
 import { check, message, type Dataset } from './model.ts'
 import {
@@ -44,7 +45,7 @@ export function openStandards(
  </div></div>
  <div class="batchScroll stdBody">
   <div id="stdTitle"><input id="stdName" type="text" maxlength="64" aria-label="标定名称" placeholder="标定名称（可选）">
-   <span>${ds.kind === 'points' ? esc(ds.format) : ds.cols + ' 列 · ' + esc(ds.format)}</span></div>
+   <span>${ds.kind === 'points' ? esc(displayFormat(ds.format)) : ds.cols + ' 列 · ' + esc(displayFormat(ds.format))}</span></div>
   <form id="stdEntry" novalidate>
    <label>方向<select id="stdAxis">${mixed ? '<option value="distance">当前两点距离</option>' : ''}${axes.map(k => `<option value="${k}">${axisNames[k]}</option>`).join('')}</select></label>
    <label><span id="stdUnit">原始跨度</span><input type="number" id="stdSpan" step="any" min="0" placeholder="原始值"><span id="stdMixed" hidden>${esc(spanText(span))}</span></label>

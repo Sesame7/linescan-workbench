@@ -1,4 +1,5 @@
 import type { Project } from './project.ts'
+import { displayLabel } from './locale.ts'
 import { $, btn, esc, fmt, input } from './ui.ts'
 import { canceled, fromPicker } from './client.ts'
 import type { Input } from './model.ts'
@@ -42,7 +43,7 @@ export function projectDialog(p: Project, action: Action, signal: AbortSignal) {
         : ''
   dialog.innerHTML = `<div class="drawerHead"><strong id="projectTitle">${title}</strong></div>
    <div class="rawOptions">
-     <div class="rawTitle">${esc([p.source.folder, p.source.name].filter(Boolean).join(' / '))}</div>
+     <div class="rawTitle">${esc([p.source.folder, p.sample ? displayLabel(p.source.name) : p.source.name].filter(Boolean).join(' / '))}</div>
      <dl id="projectSummary">${summary(p)}</dl>
      ${info ? '<p>' + info + '</p>' : ''}
      <div class="pair"><button id="projectCancel">取消</button>

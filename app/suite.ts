@@ -1,3 +1,4 @@
+import { displayLabel } from './locale.ts'
 import { check, groupLabel, version, type Dataset, type Methods } from './model.ts'
 import { readPlan, documentOf, rawLayout, planText, mappedPlan, type Plan } from './plan.ts'
 import { seriesTools } from './series.ts'
@@ -44,10 +45,15 @@ export const jsonFile = (v: unknown) => new Blob([toJSON(v)], { type: 'applicati
 export const titleOf = (p: Plan) => {
   const a = p.action
   if (a.kind === 'series') return seriesTools[a.spec.tool]
-  if (a.kind === 'surface') return references[a.spec.baseline] + (a.spec.model ? '' : '偏差')
+  if (a.kind === 'surface') {
+    const reference = references[a.spec.baseline]
+    return a.spec.model ? reference : reference + '偏差'
+  }
   if (a.kind === 'feature') return a.spec.local ? '指定部件' : '部件计数'
-  if (a.kind === 'processing' && a.params.rule)
-    return '区域' + dimensions[a.params.rule.metric].replace(/^区域/, '')
+  if (a.kind === 'processing' && a.params.rule) {
+    const { metric } = a.params.rule
+    return metric === 'count' ? dimensions.count : '区域' + dimensions[metric]
+  }
   return names[a.kind]
 }
 export function label(name: string) {
@@ -190,6 +196,7 @@ export function unpack(text: string, ds?: Dataset): Suite {
 }
 export interface Target {
   name: string
+  displayName?: string
   args: Choice
 }
 export type Decision = 'ok' | 'over' | 'review' | 'info' | 'error' | 'skip'
@@ -298,26 +305,32 @@ export function targetsFor(
   scope: Scope,
   selected: Set<number>,
 ) {
-  if (scope === 'current')
-    return [{ name: groupLabel(ds) + (args.solo != null ? ' · 帧 ' + args.solo : ''), args }]
+  const target = (group: import('./model.ts').Group, opts: Choice) => {
+    const { solo } = opts
+    const frame = '· 帧'
+    const name = groupLabel(group) + (solo != null ? ' ' + frame + ' ' + solo : '')
+    const shown =
+      (group.displayName ?? groupLabel(group)) +
+      (solo != null ? ' ' + displayLabel(frame) + ' ' + solo : '')
+    return { name, ...(shown !== name && { displayName: shown }), args: opts }
+  }
+  if (scope === 'current') return [target(ds, args)]
   if (scope === 'frames') {
     check(ds.frames > 1 && !ds.streamLines, '当前数据不能按帧运行')
     check(ds.last - ds.first + 1 <= maxCases, '单批最多 5000 帧')
-    return Array.from({ length: ds.last - ds.first + 1 }, (_, k) => ({
-      name: groupLabel(ds) + ' · 帧 ' + (ds.first + k),
-      args: { ...args, solo: ds.first + k },
-    }))
+    return Array.from({ length: ds.last - ds.first + 1 }, (_, k) =>
+      target(ds, { ...args, solo: ds.first + k }),
+    )
   }
   return index.groups
     .filter(g => scope === 'all' || selected.has(g.id))
-    .map(g => ({
-      name: groupLabel(g),
-      args: {
+    .map(g =>
+      target(g, {
         id: g.id,
         raw: g.rawBytes ? args.raw : undefined,
         interpret: args.interpret,
         mode: args.mode,
         full: args.full,
-      },
-    }))
+      }),
+    )
 }
