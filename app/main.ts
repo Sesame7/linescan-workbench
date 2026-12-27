@@ -408,11 +408,13 @@ $('saveSimulation').onclick = () => {
   closeMenu()
   if (current) simulationDialog(current)
 }
-$('saveNative').onclick = async () => {
+$('saveNative').onclick = () => saveNative('extract')
+$('savePCD').onclick = () => saveNative('pcd')
+async function saveNative(format: 'extract' | 'pcd') {
   const ws = current
   const cut = ws?.extraction
-  if (!ws) return
-  const label = cut ? '导出' + cut.label + '原值' : '导出全部实测点'
+  if (!ws || (!cut && format === 'pcd')) return
+  const label = cut ? '导出' + cut.label + (format === 'pcd' ? ' PCD' : '原值') : '导出全部实测点'
   const token = beginLoading(label)
   try {
     if (!cut) {
@@ -422,7 +424,7 @@ $('saveNative').onclick = async () => {
     }
     const { box } = cut
     const blob = await ws.client.call(
-      'extract',
+      format,
       { box, settings: ws.settings, scale: ws.ruler.scaleValues },
       token.signal,
       (n, total) => {
@@ -430,7 +432,11 @@ $('saveNative').onclick = async () => {
           q('#loading span').textContent = label + ' · ' + Math.round((n * 100) / total) + '%'
       },
     )
-    if (!token.signal.aborted) download(blob, ws.baseName + '-r' + box.top + '-c' + box.left + '.npz')
+    if (!token.signal.aborted)
+      download(
+        blob,
+        ws.baseName + '-r' + box.top + '-c' + box.left + (format === 'pcd' ? '.pcd' : '.npz'),
+      )
   } catch (e) {
     if (!aborted(e)) toast(message(e))
   } finally {

@@ -2747,3 +2747,8 @@ mm · 有效率 ≥	mm · Coverage ≥
 失败	Failed
 源文件未能解码或关联到对应帧	Could not decode or associate this source with the frame
 未能读取对应通道	Could not read the corresponding channel
+有序点云需要逐点 XYZ 或完整的三轴标定	Organized export needs an XYZ map or calibration on all three axes
+有序点云至少需要两行	An organized cloud requires at least two rows
+坐标换算超出数值范围	Coordinate conversion overflow
+当前选区没有有效三维点	No valid 3D points in this selection
+有序 PCD ·	Organized PCD ·

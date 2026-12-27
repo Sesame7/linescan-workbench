@@ -20,6 +20,7 @@ import { canBeCloud } from './point-pair.ts'
 import { registrationDialog } from './registration-ui.ts'
 import { SliceView } from './slice-view.ts'
 import { laserPossible } from './laser.ts'
+import { pcdUnit } from './pcd-output.ts'
 
 export class Workspace {
   openDerived?: (file: File, preferred?: string) => void
@@ -418,6 +419,20 @@ export class Workspace {
         this.scene?.loaded &&
         (this.ds.derived || this.ds.faces || this.scene.range!.sampled !== this.ds.totalPoints)
       $('saveNative').hidden = !native && !points
+      const pcd =
+        native &&
+        native.box.bottom - native.box.top > 1 &&
+        pcdUnit(this.ds, this.settings, this.ruler.scaleValues)
+      $('savePCD').hidden = !pcd
+      if (pcd) {
+        $('savePCD').innerHTML = icon('cloud') + '有序 PCD · ' + pcd
+        $('savePCD').title =
+          native!.label +
+          ' ' +
+          (native!.box.right - native!.box.left) +
+          ' × ' +
+          (native!.box.bottom - native!.box.top)
+      }
       $('saveSimulation').hidden = !native || !canSimulate(this.ds) || this.mode === 'passes'
       if (points) {
         $('saveNative').innerHTML = icon('cloud') + '全部实测点 PLY'

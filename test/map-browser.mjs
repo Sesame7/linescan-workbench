@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { unzipSync } from 'fflate'
 import { flange, flangeAt } from '../scripts/map-sample.mjs'
 import { flangeSet, flangePCD } from '../scripts/maps.mjs'
-import { ply } from '../app/points.ts'
+import { ply, pcd } from '../app/points.ts'
 import { csvRows } from './process-browser.mjs'
 export async function exerciseMap(page, { open, click, waitText, visible, save, size, photograph }) {
   await size(1440, 900)
@@ -51,6 +51,18 @@ export async function exerciseMap(page, { open, click, waitText, visible, save, 
   const cloud = ply(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength))
   assert.equal(cloud.mesh.faces.length, 188008 * 3)
   await page.locator('#modes button').first().click()
+  await click('[data-menu=saveMenu]')
+  assert.match(await page.textContent('#savePCD'), /mm/)
+  const gridbytes = await readFile(await save('#savePCD', 'flange-grid.pcd'))
+  const grid = pcd(
+    gridbytes.buffer.slice(gridbytes.byteOffset, gridbytes.byteOffset + gridbytes.byteLength),
+    'map',
+  )
+  assert.equal(
+    grid.mask.reduce((a, b) => a + b),
+    95462,
+  )
+  assert.deepEqual(grid.organized, { width: 480, height: 360 })
   await click('[data-menu=saveMenu]')
   const exported = await save('#saveNative', 'mapped.npz')
   const files = unzipSync(await readFile(exported))
@@ -113,6 +125,8 @@ export async function exerciseMap(page, { open, click, waitText, visible, save, 
   await page.waitForSelector('#panels[aria-busy=false]')
   await page.locator('#modes button').last().click()
   await waitText('#cloudStats', '95,462')
+  await click('[data-menu=saveMenu]')
+  const rgbGrid = await save('#savePCD', 'flange-rgb.pcd')
   await click('#display')
   await page.check('#useRGB')
   await click('#display')
@@ -138,6 +152,18 @@ export async function exerciseMap(page, { open, click, waitText, visible, save, 
   )
   await click('#planApply')
   await waitText('#rulerValue', '0.8183 mm')
+  await click('#rulerClose')
+  await open(rgbGrid, 'flange-rgb.pcd')
+  await waitText('#cloudStats', '95,462')
+  await click('#info')
+  await page.selectOption('#layout', 'map')
+  await waitText('#dimensions', 'XYZ')
+  await page.waitForSelector('#panels[aria-busy=false]')
+  await page.locator('#modes button').last().click()
+  await waitText('#cloudStats', '95,462')
+  await click('#display')
+  await page.check('#useRGB')
+  await click('#display')
   console.log(
     'Organized PCD retains RGB, original layout, matched TIFF flatness and point cloud fallback OK',
   )

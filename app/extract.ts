@@ -1,17 +1,9 @@
 import { rejectionAt, whiteOf } from './raster.ts'
 import type { Engine } from './data.ts'
+import { imageFlag, sourceRows, imageWhite } from './source-rows.ts'
 import { checkedBox, pace, type Progress } from './window.ts'
 import { checkedScale, checkedSettings, type Scale } from './scale.ts'
-import {
-  check,
-  rejection,
-  shape,
-  sourceAt,
-  version,
-  type Options,
-  type Bounds,
-  type Raster,
-} from './model.ts'
+import { check, rejection, shape, version, type Options, type Bounds, type Raster } from './model.ts'
 import { clocks, cutLimit, cutName, original, sourceMap } from './cut.ts'
 import { axisMap, sliceAxis } from './laser-axis.ts'
 import { pack } from './pack.ts'
@@ -92,54 +84,40 @@ export async function extract(engine: Engine, job: ExtractJob, progress?: Progre
     inverted = false,
     white: number | undefined,
     alphaMax = 255
-  let gray: Raster | undefined,
-    depth: Raster | undefined,
-    x: Raster | undefined,
-    af: number | undefined,
-    rf: number | undefined
+  const read = sourceRows(engine, cfg.offset)
   await tick(0, true)
   for (let i = 0; i < h; i++) {
     const sourceLine = sampling ? sampling.line[i] : i + top
     if (!Number.isFinite(sourceLine)) continue
-    const a = sourceAt(ds, sourceLine),
-      r = sourceAt(ds, sourceLine, cfg.offset)
-    if (image && af !== a.frame) {
-      af = a.frame
-      gray = await engine.layer(af, 'image')
-      if (gray) {
-        if (corrected)
-          check(
-            gray.channels === 1 &&
-              !gray.inverted &&
-              gray.format === ds.defaults.image?.type &&
-              whiteOf(gray) === ds.imageWhite,
-            '平场要求相同的单通道图像格式',
-          )
-        if (gray.flat && flat) {
-          flat.bias.set(gray.flat.bias.subarray(left, right))
-          flat.gain.set(gray.flat.gain.subarray(left, right))
-        }
-        if (!picture) {
-          channels = gray.channels
-          check(estimate(channels) <= cutLimit, tooLarge)
-          inverted = !!gray.inverted
-          alphaMax = alphaOf(gray)
-          white = gray.white
-          picture = floats(n * channels)
-        }
+    const { a, r, gray, depth, x, changed } = await read(sourceLine)
+    if (changed && gray) {
+      if (corrected)
         check(
-          channels === gray.channels &&
-            inverted === !!gray.inverted &&
-            (channels % 2 || alphaMax === alphaOf(gray)) &&
-            white === gray.white,
-          '图像格式发生变化，请分段导出',
+          gray.channels === 1 &&
+            !gray.inverted &&
+            gray.format === ds.defaults.image?.type &&
+            whiteOf(gray) === ds.imageWhite,
+          '平场要求相同的单通道图像格式',
         )
+      if (gray.flat && flat) {
+        flat.bias.set(gray.flat.bias.subarray(left, right))
+        flat.gain.set(gray.flat.gain.subarray(left, right))
       }
-    }
-    if (height && rf !== r.frame) {
-      rf = r.frame
-      depth = await engine.layer(rf, 'height')
-      x = ds.paired ? await engine.layer(rf, 'x') : undefined
+      if (!picture) {
+        channels = gray.channels
+        check(estimate(channels) <= cutLimit, tooLarge)
+        inverted = !!gray.inverted
+        alphaMax = alphaOf(gray)
+        white = imageWhite(gray)
+        picture = floats(n * channels)
+      }
+      check(
+        channels === gray.channels &&
+          inverted === !!gray.inverted &&
+          (channels % 2 || alphaMax === alphaOf(gray)) &&
+          white === imageWhite(gray),
+        '图像格式发生变化，请分段导出',
+      )
     }
     const dest = i * w
     if (gray && picture && visible) {
@@ -153,16 +131,7 @@ export async function extract(engine: Engine, job: ExtractJob, progress?: Progre
         const k = start + j,
           p = k * channels,
           v = gray.data[p]
-        visible[dest + j] = gray.absent?.[k]
-          ? rejection.absent
-          : !Number.isFinite(v) ||
-              v === gray.invalid ||
-              (gray.mask && !gray.mask[k]) ||
-              (channels % 2 === 0 && !gray.data[p + channels - 1]) ||
-              (channels >= 3 &&
-                (!Number.isFinite(gray.data[p + 1]) || !Number.isFinite(gray.data[p + 2])))
-            ? rejection.invalid
-            : 0
+        visible[dest + j] = imageFlag(gray, k)
         if (flat) {
           const idx = dest + j
           flat.raw[idx] = gray.flat?.raw[k] ?? v

@@ -224,6 +224,8 @@ function vertices(
       ? coordinateMap(organized.width, organized.height, mode, kind + ' · ' + encoding)
       : undefined
   let colors: Uint8Array | undefined
+  const visible = map && kind === 'PCD' && packed ? field('lsw_image_valid') : undefined
+  const imageMask = visible ? new Uint8Array(n) : undefined
   const writer = map ? undefined : new PointWriter(kind, n, page)
   const strength = field('intensity')
   const intensity =
@@ -357,6 +359,7 @@ function vertices(
     if (intensity && slot >= 0) intensity[slot] = get(strength!)
     if (map) {
       map.set(i, get(x), get(y), get(z))
+      if (visible && imageMask) imageMask[i] = get(visible) === 1 ? 1 : 0
       if (r !== undefined && g !== undefined && b !== undefined && Number.isFinite(r + g + b)) {
         colors ??= new Uint8Array(n * 3)
         putColor(colors, i * 3, r, g, b)
@@ -375,6 +378,7 @@ function vertices(
         mode: 'image',
         format: 'PCD · RGB',
         data: colors,
+        ...(imageMask && { mask: imageMask }),
       }
     else if (intensity && strength)
       grid.embeddedImage = {

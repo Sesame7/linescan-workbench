@@ -9,6 +9,7 @@ import { inspectFlat } from './flat-field.ts'
 import { evidence, verifyNote, projectIdentity } from './evidence.ts'
 import { makeCloud } from './cloud.ts'
 import { extract } from './extract.ts'
+import { organizedPCD } from './pcd-output.ts'
 import { simulation } from './simulation.ts'
 import { originals } from './ply-output.ts'
 import { makeMesh } from './mesh.ts'
@@ -99,6 +100,8 @@ async function handle(req: RequestMessage) {
       return send(originals(engine.points))
     case 'extract':
       return send(await extract(engine, req.args, progress))
+    case 'pcd':
+      return send(await organizedPCD(engine, req.args, progress))
     case 'simulation':
       return send(await simulation(engine, req.args, progress))
     case 'timing':
@@ -296,6 +299,7 @@ self.onmessage = ({ data }: { data: RequestMessage | { cancel: number } | { acce
       'differenceFile',
       'train',
       'extract',
+      'pcd',
       'simulation',
       'timing',
       'learnFeature',
