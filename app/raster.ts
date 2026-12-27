@@ -5,6 +5,36 @@ export function whiteOf(r: Raster) {
     r.white ?? (r.data instanceof Uint8Array || r.data instanceof Uint8ClampedArray ? 255 : undefined)
   )
 }
+/** Texture and luminance consumers must agree on all channel masks, including
+ * partial RGB returns. A raw reading remains available even when excluded. */
+export function imageFlag(r: Raster, k: number) {
+  if (r.absent?.[k]) return rejection.absent
+  const { channels, data } = r
+  const p = k * channels,
+    v = data[p]
+  if (!Number.isFinite(v) || v === r.invalid || (r.mask && !r.mask[k])) return rejection.invalid
+  if (channels === 1) return 0
+  if (channels % 2 === 0) {
+    const a = data[p + channels - 1]
+    if (!(a > 0) || !Number.isFinite(a)) return rejection.invalid
+  }
+  return channels >= 3 && (!Number.isFinite(data[p + 1]) || !Number.isFinite(data[p + 2]))
+    ? rejection.invalid
+    : 0
+}
+function luminance(r: Raster, k: number) {
+  if (r.channels < 3) return channelAt(r, k)
+  const i = k * r.channels
+  return 0.2126 * r.data[i] + 0.7152 * r.data[i + 1] + 0.0722 * r.data[i + 2]
+}
+export function intensityAt(r: Raster, k: number) {
+  return imageFlag(r, k) ? NaN : luminance(r, k)
+}
+/** Skip per-pixel channel and mask checks in dense scalar scans. Callers
+ * still check for non-finite values in floating-point buffers. */
+export function scalarBuffer(r: Raster) {
+  return r.channels === 1 && !r.mask && !r.absent && r.invalid === undefined ? r.data : undefined
+}
 export function channelAt(data: Raster, at: number) {
   const pos = at * data.channels
   if (data.channels % 2 === 0 && !data.data[pos + data.channels - 1]) return NaN
@@ -56,21 +86,12 @@ export function readSection(
   for (let i = 0; i < values.length; i++) {
     const col = left + i
     const k = row * ds.cols + col
-    values[i] =
-      r.channels >= 3
-        ? 0.2126 * r.data[k * r.channels] +
-          0.7152 * r.data[k * r.channels + 1] +
-          0.0722 * r.data[k * r.channels + 2]
-        : channelAt(r, k)
-    const visible =
-      (!r.mask || !!r.mask[k]) && (r.channels % 2 === 1 || !!r.data[k * r.channels + r.channels - 1])
-    valid[i] =
-      visible &&
-      Number.isFinite(values[i]) &&
-      values[i] !== r.invalid &&
-      (channel === 'image' || validAt(r, x, k, settings, ds))
-        ? 1
-        : 0
+    values[i] = luminance(r, k)
+    valid[i] = Number(
+      channel === 'image'
+        ? !imageFlag(r, k) && Number.isFinite(values[i])
+        : validAt(r, x, k, settings, ds),
+    )
     if (axis) axis[i] = x ? channelAt(x, k) : (axisX(r, k, col) ?? NaN)
   }
 }

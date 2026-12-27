@@ -4,6 +4,7 @@ import { axisMap } from './laser-axis.ts'
 import {
   clamp,
   message,
+  rejection,
   lineCount,
   type Dataset,
   type Options,
@@ -28,6 +29,15 @@ export function readout(items: (string | undefined)[]) {
 }
 export const pair = (label: string, value: string | number, active = true) =>
   `<em>${esc(label)}</em> <strong${active ? '' : ' class="muted"'}>${esc(String(value))}</strong>`
+function reading(label: string, value: string, flags?: number) {
+  if (!flags) return pair(label, value)
+  if (flags & rejection.absent) return pair(label, '缺测', false)
+  let reason = '超出范围'
+  if (flags & rejection.x) reason = '坐标无效'
+  if (flags & rejection.missing) reason = '无效值'
+  if (flags & rejection.invalid) reason = '无效'
+  return pair(label, value === '—' ? reason : value + ' · ' + reason, false)
+}
 export function busy(value = '') {
   $('working').hidden = !value
   q('#working span').textContent = value
@@ -301,7 +311,7 @@ export class GridView {
           : ds.frames > 1
             ? pair('帧', p.frame)
             : undefined,
-        p.sensor?.counter !== undefined
+        p.sensor?.counter !== undefined && Number.isFinite(p.sensor.counter)
           ? pair(
               ds.recording || ds.raw?.fields || ds.embedded?.us ? '设备行' : '采集帧',
               p.sensor.counter,
@@ -310,9 +320,9 @@ export class GridView {
         pair('行', p.row),
         ds.cut?.motion ? pair('源行', fmt(ds.cut.motion.line[at.line], 0)) : undefined,
         pair('列', p.col),
-        p.image
-          ? pair(
-              p.image.length > 2
+        p.imageFlags !== undefined
+          ? reading(
+              (p.image?.length ?? 0) > 2 || ds.defaults.image?.rgb
                 ? 'RGB'
                 : stripe
                   ? '峰值'
@@ -322,9 +332,10 @@ export class GridView {
                       ? '原灰度'
                       : '灰度',
               p.image
-                .slice(0, 3)
+                ?.slice(0, 3)
                 .map(n => fmt(n))
-                .join(' '),
+                .join(' ') ?? '—',
+              p.imageFlags,
             )
           : undefined,
         p.rawImage !== undefined ? pair('原灰度', fmt(p.rawImage)) : undefined,
@@ -344,11 +355,11 @@ export class GridView {
               p.valid,
             )
           : undefined,
-        p.value !== undefined
-          ? pair(
+        p.heightFlags !== undefined
+          ? reading(
               stripe ? (stripe.axis ? '高度 mm' : '位移 px') : ds.paired ? 'R' : 'Z',
               fmt(p.value, 4),
-              p.valid,
+              p.heightFlags,
             )
           : undefined,
         p.x != null ? pair('X', fmt(p.x, 4), p.valid) : undefined,

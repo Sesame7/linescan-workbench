@@ -1,5 +1,5 @@
 import type { Engine } from './data.ts'
-import { rejection, sourceAt, type Raster } from './model.ts'
+import { sourceAt, type Raster } from './model.ts'
 
 /** Native image and range rows have independent frame boundaries. Cache one
  * row's source frames at a time, including a frame that is actually absent. */
@@ -22,20 +22,6 @@ export function sourceRows(engine: Engine, offset: number) {
     }
     return { a, r, gray, depth, x, changed }
   }
-}
-
-export function imageFlag(gray: Raster, k: number) {
-  if (gray.absent?.[k]) return rejection.absent
-  const { channels, data } = gray
-  const p = k * channels,
-    v = data[p]
-  return !Number.isFinite(v) ||
-    v === gray.invalid ||
-    (gray.mask && !gray.mask[k]) ||
-    (channels % 2 === 0 && !data[p + channels - 1]) ||
-    (channels >= 3 && (!Number.isFinite(data[p + 1]) || !Number.isFinite(data[p + 2])))
-    ? rejection.invalid
-    : 0
 }
 
 // NPZ stores channel samples as doubles. Preserve the source color range so

@@ -1,6 +1,6 @@
-import { rejectionAt, whiteOf } from './raster.ts'
+import { rejectionAt, whiteOf, imageFlag } from './raster.ts'
 import type { Engine } from './data.ts'
-import { imageFlag, sourceRows, imageWhite } from './source-rows.ts'
+import { sourceRows, imageWhite } from './source-rows.ts'
 import { checkedBox, pace, type Progress } from './window.ts'
 import { checkedScale, checkedSettings, type Scale } from './scale.ts'
 import { check, rejection, shape, version, type Options, type Bounds, type Raster } from './model.ts'

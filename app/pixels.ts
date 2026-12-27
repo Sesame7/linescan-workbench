@@ -1,5 +1,5 @@
 import { check, clamp, type Options, type Raster, type TileJob } from './model.ts'
-import { channelAt } from './raster.ts'
+import { channelAt, imageFlag } from './raster.ts'
 import { colorIndex, colorTable } from './palette.ts'
 
 /** Average only measured samples. At high reductions sample a uniform subgrid per output pixel. */
@@ -57,22 +57,11 @@ export function pixels(r: Raster, job: TileJob, settings: Options) {
         a = 0
       for (let j = first + (dy >> 1); j < end; j += dy) {
         for (let k = x0[x] + (dx >> 1); k < x0[x + 1]; k += dx) {
-          const i = ((j + top) * r.width + left + k) * c
+          const pixel = (j + top) * r.width + left + k
+          const i = pixel * c
           const v = data[i]
-          if (
-            v < min ||
-            v > max ||
-            v === skip ||
-            v === r.invalid ||
-            !Number.isFinite(v) ||
-            (r.mask && !r.mask[i / c])
-          )
-            continue
-          if (c % 2 === 0) {
-            const alpha = data[i + c - 1]
-            if (!alpha) continue
-            a += alpha
-          }
+          if (v < min || v > max || v === skip || imageFlag(r, pixel)) continue
+          if (c % 2 === 0) a += data[i + c - 1]
           val += v
           if (rgb) {
             g += data[i + 1]

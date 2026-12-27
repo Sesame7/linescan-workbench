@@ -2827,3 +2827,5 @@ XYZI 需要四列数据	XYZI needs four columns
 扫描表超过 128 MiB，请缩小选区	Scan table over 128 MiB. Select a smaller area.
 扫描表无效原因码超出范围	Invalid scan rejection code
 选区曲线 CSV	Region curve CSV
+超出范围	Out of range
+坐标无效	Invalid coordinate

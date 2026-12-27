@@ -1,4 +1,4 @@
-import { channelAt, validAt, whiteOf } from './raster.ts'
+import { channelAt, validAt, whiteOf, intensityAt, scalarBuffer } from './raster.ts'
 import type { Engine } from './data.ts'
 import { crc32 } from './zip.ts'
 import { median } from './window.ts'
@@ -294,7 +294,7 @@ function imageRow(
   focus: Sharpness,
   stripes?: ImageStripes,
 ) {
-  const { data, channels, width } = r
+  const { width } = r
   const { white } = frame
   let sum = 0,
     squares = 0,
@@ -307,16 +307,11 @@ function imageRow(
     lo = Infinity,
     hi = -Infinity
   const end = (row + 1) * width
+  const scalar = scalarBuffer(r)
   stripes?.reset()
   for (let k = row * width; k < end; k++) {
-    const i = channels * k
-    const v = channels >= 3 ? data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722 : data[i]
-    if (
-      !Number.isFinite(v) ||
-      v === r.invalid ||
-      (r.mask && !r.mask[k]) ||
-      (channels % 2 === 0 && !data[i + channels - 1])
-    ) {
+    const v = scalar ? scalar[k] : intensityAt(r, k)
+    if (!Number.isFinite(v)) {
       last = NaN
       stripes?.reset()
       continue

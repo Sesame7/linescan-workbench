@@ -1,4 +1,5 @@
 import { clamp, type Palette, type Raster, type Stretch, quantiles } from './model.ts'
+import { imageFlag } from './raster.ts'
 
 export const palettes: Record<Palette, number[][]> = {
   lagoon: [
@@ -52,15 +53,12 @@ export function scaleFor(
   // Avoid aliasing a sensor with valid returns on every other column.
   const stride = Math.max(1, Math.floor((r.width * r.height) / 54000)) | 1
   for (let i = 0; i < data.length; i += stride * channels) {
-    if (r.mask && !r.mask[i / channels]) continue
-    if (channels % 2 === 0 && !data[i + channels - 1]) continue
+    if (imageFlag(r, i / channels)) continue
     const v = data[i]
-    if (
-      Number.isFinite(v) &&
-      v !== r.invalid &&
-      (kind === 'image' || (v !== missing && (!known || v > 0)))
-    )
+    if (kind === 'image' || (v !== missing && (!known || v > 0))) {
       values.push(v)
+      if (channels >= 3) values.push(data[i + 1], data[i + 2])
+    }
   }
   const range = quantiles(values, 0.008, 0.995)
   const rgb = channels >= 3

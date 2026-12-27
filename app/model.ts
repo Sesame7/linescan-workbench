@@ -210,6 +210,8 @@ export interface Bounds {
   bottom: number
 }
 export interface Probe extends Location {
+  imageFlags?: number
+  heightFlags?: number
   y?: number
   rawImage?: number
   sensor?: { counter?: number; clock?: number; encoder?: number }

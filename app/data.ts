@@ -1,10 +1,11 @@
 import { sha256 } from './digest.ts'
 import { displayLabel, english } from './locale.ts'
-import { channelAt, validAt, readSection, whiteOf, axisX } from './raster.ts'
+import { channelAt, rejectionAt, imageFlag, readSection, whiteOf, axisX } from './raster.ts'
 import { interpretMap, canMap, mapMode } from './coordinate-map.ts'
 import {
   LRU,
   passAlias,
+  rejection,
   check,
   leaf,
   lineCount,
@@ -728,6 +729,12 @@ export class Engine {
     const sensorRow = r?.acquisition ? depthRow : row
     const record = recordAt(ds, line),
       depth = recordAt(ds, line, options.offset)
+    const imageIndex = row * ds.cols + col
+    const heightFlags = r
+      ? rejectionAt(r, x, k, options, ds)
+      : !compare && options.height
+        ? rejection.absent
+        : undefined
     return {
       line,
       col,
@@ -742,12 +749,14 @@ export class Engine {
           }
         : undefined,
       other,
-      image: a ? rawPixel(a, row * ds.cols + col) : undefined,
-      rawImage: a?.flat?.raw[row * ds.cols + col],
+      image: a ? rawPixel(a, imageIndex) : undefined,
+      rawImage: a?.flat?.raw[imageIndex],
+      imageFlags: a ? imageFlag(a, imageIndex) : options.image ? rejection.absent : undefined,
+      heightFlags,
       value: r ? channelAt(r, k) : undefined,
       x: x ? channelAt(x, k) : r && axisX(r, k, col),
       y: r?.worldY?.[k],
-      valid: r ? validAt(r, x, k, options, ds) : false,
+      valid: heightFlags === 0,
     }
   }
   async section(line: number, channel: Scalar, settings: Options): Promise<Section> {

@@ -1,8 +1,8 @@
 import type { Engine } from './data.ts'
 import { checkedScale, checkedSettings, spatialAxes, type Scale } from './scale.ts'
 import { sourceMap } from './cut.ts'
-import { imageFlag, sourceRows, imageWhite } from './source-rows.ts'
-import { axisX, channelAt, validAt } from './raster.ts'
+import { sourceRows, imageWhite } from './source-rows.ts'
+import { axisX, channelAt, validAt, imageFlag } from './raster.ts'
 import { checkedBox, pace, type Progress } from './window.ts'
 import {
   check,

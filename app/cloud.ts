@@ -12,7 +12,7 @@ import {
   type Points,
   type Raster,
 } from './model.ts'
-import { axisX, channelAt, validAt, rejectionAt } from './raster.ts'
+import { axisX, channelAt, validAt, rejectionAt, imageFlag } from './raster.ts'
 import type { Engine } from './data.ts'
 import { relief } from './pixels.ts'
 import { filterTrace } from './scan-vertices.ts'
@@ -216,15 +216,8 @@ export async function makeCloud(
         light[n] = clamp(Math.round(160 * relief(r, k, v, step, high - low)), 0, 255)
         if (texture) {
           const pixel = imageBase + j
-          const v = image ? channelAt(image, pixel) : NaN
-          if (
-            image &&
-            (!image.mask || image.mask[pixel]) &&
-            Number.isFinite(v) &&
-            v !== image.invalid &&
-            image.channels >= channels
-          ) {
-            texture.samples[n * channels] = v
+          if (image && image.channels >= channels && !imageFlag(image, pixel)) {
+            texture.samples[n * channels] = image.data[pixel * image.channels]
             if (channels === 3) {
               texture.samples[n * 3 + 1] = image.data[pixel * image.channels + 1]
               texture.samples[n * 3 + 2] = image.data[pixel * image.channels + 2]

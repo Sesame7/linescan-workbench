@@ -1,6 +1,7 @@
 import type { Engine } from './data.ts'
 import { check, rangeOK, sourceAt, type Options, type Scalar } from './model.ts'
 import type { Pace } from './window.ts'
+import { intensityAt, scalarBuffer } from './raster.ts'
 
 interface BandMap {
   n: number
@@ -39,7 +40,7 @@ export async function bandMap(
       i = last
       continue
     }
-    const { data, channels: c, mask } = r
+    const scalar = scalarBuffer(r)
     for (let y = row; i < last; y++, i++) {
       if (y >= r.height) continue
       let rowCount = 0
@@ -49,10 +50,8 @@ export async function bandMap(
         let hits = 0,
           sum = 0
         for (let k = a; k < b; k += jump) {
-          const at = k * c
-          if ((mask && !mask[k]) || (c % 2 === 0 && !data[at + c - 1])) continue
-          const v = c >= 3 ? 0.2126 * data[at] + 0.7152 * data[at + 1] + 0.0722 * data[at + 2] : data[at]
-          if (v === r.invalid || !(depth ? rangeOK(v, settings) : Number.isFinite(v))) continue
+          const v = scalar ? scalar[k] : intensityAt(r, k)
+          if (!(depth ? rangeOK(v, settings) : Number.isFinite(v))) continue
           hits++
           sum += v
         }

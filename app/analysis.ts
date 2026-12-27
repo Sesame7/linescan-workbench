@@ -7,7 +7,8 @@ import {
   type Dataset,
   type Bounds,
 } from './model.ts'
-import { channelAt, validAt } from './raster.ts'
+import { intensityAt, validAt, scalarBuffer } from './raster.ts'
+import { median } from './window.ts'
 import type { Engine } from './data.ts'
 
 export const BANDS = [40, 70, 105, 135, 165, 195, 225, 255, 290, 330, 360, 380].map(c => 1000 + 4 * c)
@@ -169,6 +170,7 @@ export async function getRegion(engine: Engine, request: Methods['region']['args
   check(total <= 50_000_000 && count <= 500000, '请缩小选区后再分析')
   const data = new Float64Array(count),
     counts = new Uint32Array(count)
+  const band = sampleBand ? new Float64Array(Math.ceil((right - left) / stride)) : undefined
   let min = Infinity,
     max = -Infinity,
     valid = 0,
@@ -180,27 +182,18 @@ export async function getRegion(engine: Engine, request: Methods['region']['args
     const r = await engine.layer(frame, channel)
     if (!r) continue
     const x = channel === 'height' ? await engine.layer(frame, 'x') : undefined
+    const scalar = scalarBuffer(r)
     const start = (frame - ds.first) * ds.rows - lag
     for (let y = Math.max(start, top); y < Math.min(bottom, start + r.height); y++) {
       const pos = reversed ? bottom - 1 - y : y - top
-      const band: number[] = []
+      let used = 0
       for (let col = left; col < right; col += stride) {
         const k = (y - start) * ds.cols + col
         if (channel === 'height' && !validAt(r, x, k, settings, ds)) continue
-        const base = k * r.channels
-        const value =
-          r.channels < 3
-            ? channelAt(r, k)
-            : 0.2126 * r.data[base] + 0.7152 * r.data[base + 1] + 0.0722 * r.data[base + 2]
-        if (
-          !Number.isFinite(value) ||
-          value === r.invalid ||
-          (r.mask && !r.mask[k]) ||
-          (r.channels % 2 === 0 && !r.data[base + r.channels - 1])
-        )
-          continue
+        const value = scalar ? scalar[k] : intensityAt(r, k)
+        if (!Number.isFinite(value)) continue
         const i = along ? pos : col - left
-        if (sampleBand) band.push(value)
+        if (band) band[used++] = value
         else data[i] += value
         counts[i]++
         if (value < min) min = value
@@ -209,11 +202,7 @@ export async function getRegion(engine: Engine, request: Methods['region']['args
         mean += delta / ++valid
         m2 += delta * (value - mean)
       }
-      if (band.length)
-        data[pos] = percentile(
-          band.sort((a, b) => a - b),
-          0.5,
-        )
+      if (band && used) data[pos] = median(band, used)
     }
   }
   for (let i = 0; i < count; i++) {
