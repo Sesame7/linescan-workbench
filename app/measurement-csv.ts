@@ -90,7 +90,9 @@ export function measurementCSV(
         ...Array(provenanceFields.length),
       ].join(','),
     )
-  marks.forEach(({ raw, channel, col, line, index, record, inputIndex }, i) => {
+  const contacts: Mark[] = (result.slab?.contacts ?? []).map(p => ({ ...p, channel: 'height' }))
+  marks.concat(contacts).forEach(({ raw, channel, col, line, index, record, inputIndex }, i) => {
+    const contact = i >= marks.length
     const pos =
       record ??
       (line != null ? (ds.record ?? recordAt(ds, line, channel === 'height' ? offset : 0)) : undefined)
@@ -117,13 +119,13 @@ export function measurementCSV(
       : []
     out.push(
       [
-        'point',
+        contact ? (i === marks.length ? 'slab_low' : 'slab_high') : 'point',
         tool,
         domain,
         null,
         null,
         null,
-        i + 1,
+        contact ? null : i + 1,
         channel,
         pos?.frame,
         pos?.row,
@@ -132,7 +134,7 @@ export function measurementCSV(
         index,
         raw.x,
         raw.y,
-        (domain !== 'grid' || tool === 'space' || tool === 'deltaZ') && Number.isFinite(raw.z)
+        (contact || domain !== 'grid' || tool === 'space' || tool === 'deltaZ') && Number.isFinite(raw.z)
           ? raw.z
           : null,
         ...opts,

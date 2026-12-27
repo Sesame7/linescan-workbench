@@ -109,6 +109,11 @@ test('flange retains true XY in a fitted plane, cloud and binary PLY, including 
   assert.ok(Math.abs(p.normal.x / p.normal.z + 0.04) < 1e-6)
   assert.ok(Math.abs(p.normal.y / p.normal.z - 0.05) < 1e-6)
   assert.ok(p.pv < 1e-6)
+  assert.ok(p.slab.resolved && p.slab.width <= p.pv + 1e-10)
+  for (const q of p.slab.contacts) {
+    const probe = await engine.probe(q, settings)
+    assert.deepEqual(q.raw, { x: probe.x, y: probe.y, z: probe.value })
+  }
   const c = await makeCloud(engine, { left: 0, top: 0, right: 480, bottom: 360 }, settings)
   assert.equal(c.sampled, 95462)
   const restored = ply(await plyBlob(c, undefined, { ds, settings }).arrayBuffer())

@@ -114,6 +114,14 @@ test('plane box uses measured X, source lag, filtering and all samples, includin
   assert.equal(result.total, 20)
   near(result.rms, 0)
   near(result.normal.z, 1 / Math.sqrt(3))
+  assert.ok(result.slab.resolved)
+  near(result.slab.width, 0)
+  for (const { line, col, raw } of result.slab.contacts) {
+    assert.ok(line >= 0 && line < 5 && col >= 0 && col < 4)
+    assert.deepEqual(raw, { x: col ** 2, y: line, z: 2 * col ** 2 + 3 * (line + 1) + 5 })
+    assert.notEqual(line * 4 + col, 2)
+    assert.notEqual(line * 4 + col, 16)
+  }
   const other = spatialAxes(ds, settings, { x: 2, pitch: 3 })
   assert.equal(other.unit, '相对单位')
   assert.equal(other.y, 4)

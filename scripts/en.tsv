@@ -2687,3 +2687,16 @@ ZIP64 偏移量过大	ZIP64 offset too large
 取样范围	Sampling area
 PLY 顶点字段不完整	Incomplete PLY vertex
 PLY 三角面无效	Invalid PLY triangle
+区域宽度上界	Zone upper bound
+区域宽度下界	Zone lower bound
+低侧测点	Low mark
+高侧测点	High mark
+区域法向量	Zone normal
+低侧	Low
+高侧	High
+有效点超过 200 万，请缩小范围测最小区域。	Over 2 million valid points. Select a smaller area for the minimum zone.
+区域宽度未收敛，接触点对应上界。	The width did not converge. Contacts correspond to the upper bound.
+两法向差异较大，请复核选区是否为单一平面。	The normals differ. Check that the area covers one surface.
+两法向夹角	Normal angle
+中心与法向	Center and normals
+最小区域平面需要四至两百万个有效点	The minimum zone requires 4 to 2 million valid points

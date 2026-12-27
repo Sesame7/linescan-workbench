@@ -217,6 +217,7 @@ export interface Plane {
 }
 export interface PlaneResult extends Plane, Residuals {
   total: number
+  slab?: import('./slab.ts').Slab
 }
 export function signedDistance({ center, normal }: Plane, x: number, y: number, z: number) {
   return (x - center.x) * normal.x + (y - center.y) * normal.y + (z - center.z) * normal.z

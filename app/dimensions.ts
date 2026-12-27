@@ -4,14 +4,17 @@ import type { XY } from './view.ts'
 import type { Axes, Scale } from './scale.ts'
 import { check } from './model.ts'
 import { minimumBand } from './straightness.ts'
+import { minimumSlab, type Slab } from './slab.ts'
 
 export interface Reading {
+  vector?: boolean
   name: string
   value: number
   unit: string
   extra?: boolean
 }
 export interface Result {
+  slab?: Slab
   readings: Reading[]
   line?: [XY, XY]
   circle?: { center: XY; radius: number }
@@ -52,17 +55,36 @@ export function planeReadings(f: PlaneResult, unit: string, leveled = false): Re
   if (f.count === 3) for (const item of values) item.extra = true
   const inclination =
     (Math.atan2(Math.hypot(f.normal.x, f.normal.y), Math.abs(f.normal.z)) * 180) / Math.PI
+  const zone = f.slab
+  const component = (name: string, value: number, u = '') => ({
+    ...metric(name, value, u, true),
+    vector: true,
+  })
   return {
+    slab: zone,
     readings: [
       ...values,
       metric('倾角', inclination, '°', f.count > 3),
       metric('有效点', f.count, '点'),
       metric('总数', f.total, '点', true),
+      ...(zone
+        ? [
+            metric(zone.resolved ? '最小区域宽度' : '区域宽度上界', zone.width, unit, true),
+            metric('区域宽度下界', zone.lower, unit, true),
+            metric('两法向夹角', zone.deviation, '°', true),
+            ...(!zone.contacts
+              ? [metric('低侧测点', zone.low + 1, '', true), metric('高侧测点', zone.high + 1, '', true)]
+              : []),
+            ...(['x', 'y', 'z'] as const).map((axis, i) =>
+              component('区域法向量 ' + (leveled ? 'UVH'[i] : axis.toUpperCase()), zone.normal[axis]),
+            ),
+          ]
+        : []),
       ...(['x', 'y', 'z'] as const).flatMap((axis, i) => {
         const name = leveled ? 'UVH'[i] : axis.toUpperCase()
         return [
-          metric('中心 ' + name, f.center[axis], unit, true),
-          metric('法向量 ' + name, f.normal[axis], '', true),
+          component('中心 ' + name, f.center[axis], unit),
+          component('法向量 ' + name, f.normal[axis]),
         ]
       }),
     ],
@@ -139,7 +161,11 @@ export function geometry(tool: GeometryTool, points: XYZ[], axes: Axes, zName = 
         circle: fit,
       }
     }
-    case 'plane':
-      return planeReadings(fitPlane(p), unit, zName === 'H')
+    case 'plane': {
+      const fit = fitPlane(p)
+      if (p.length > 3)
+        fit.slab = minimumSlab(Float64Array.from(p.flatMap(v => [v.x, v.y, v.z])), fit.normal)
+      return planeReadings(fit, unit, zName === 'H')
+    }
   }
 }

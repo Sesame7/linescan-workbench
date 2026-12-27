@@ -10,6 +10,7 @@ import {
   type Scalar,
 } from './model.ts'
 import { boxFrom } from './grid.ts'
+import { lineTitle } from './tiles.ts'
 import { aborted } from './client.ts'
 import { closeDrawer, closeMenu, onDrawer, showDrawer } from './shell.ts'
 import type { XY, Viewport } from './view.ts'
@@ -655,13 +656,33 @@ export class Ruler {
   }
   private details(force = false) {
     if (!this.result) return
-    const list = this.result.readings
-      .map(m => `<dt>${esc(m.name)}</dt><dd>${esc(number(m))}</dd>`)
-      .join('')
+    const zone = this.result.slab
+    const contacts = zone && zone.low !== zone.high ? zone.contacts : undefined
+    const rows = (readings: Reading[]) =>
+      readings.map(m => `<dt>${esc(m.name)}</dt><dd>${esc(number(m))}</dd>`).join('')
+    const list = rows(
+      this.result.readings.filter(m => !m.vector && (!zone?.resolved || m.name !== '区域宽度下界')),
+    )
+    const vectors = rows(this.result.readings.filter(m => m.vector))
+    const links =
+      contacts
+        ?.map(
+          (p, i) =>
+            `<button class="rowButton" id="slabContact${i}">${i ? '高侧' : '低侧'} · ${lineTitle(this.ws.ds, p.line, 0)} · 列 ${p.col}${icon('next')}</button>`,
+        )
+        .join('') ?? ''
+    const planeNote = zone
+      ? zone.resolved
+        ? zone.deviation > 15
+          ? '两法向差异较大，请复核选区是否为单一平面。'
+          : ''
+        : '区域宽度未收敛，接触点对应上界。'
+      : this.result.readings.some(m => m.name === '有效点' && m.value > 3)
+        ? '有效点超过 200 万，请缩小范围测最小区域。'
+        : '残差按垂距计算，三个点只能确定平面。'
     const note =
       this.tool === 'plane'
-        ? (this.leveled ? '倾角以校正后的 UV 平面为基准。' : '倾角以 XY 平面为基准。') +
-          '残差按垂距计算，三个点只能确定平面。'
+        ? (this.leveled ? '倾角以校正后的 UV 平面为基准。' : '倾角以 XY 平面为基准。') + planeNote
         : this.tool === 'groove'
           ? '以两端连线为基线，在最大偏离量的一半处插值取宽度。'
           : this.tool === 'step'
@@ -680,10 +701,17 @@ export class Ruler {
     showDrawer(
       btn('rulerValue'),
       this.label(this.tool),
-      `<fieldset><dl>${list}</dl>${note || mode ? '<p>' + note + mode + '</p>' : ''}
+      `<fieldset><dl>${list}</dl>${links}${vectors ? ' <details><summary>中心与法向</summary><dl>' + vectors + '</dl></details>' : ''}${note || mode ? '<p>' + note + mode + '</p>' : ''}
       ${relative ? '<p>坐标未完整标定，结果按原始值与显示间距计算。</p>' : ''}</fieldset>`,
       force,
     )
+    if (contacts && onDrawer(btn('rulerValue')))
+      contacts.forEach((p, i) => {
+        $('slabContact' + i).onclick = () => {
+          closeDrawer()
+          this.grid.go(p.line, p.col)
+        }
+      })
   }
   private paintGrid(ctx: CanvasRenderingContext2D, v: Viewport) {
     if (!this.active || !this.marks.length) return
