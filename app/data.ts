@@ -79,6 +79,9 @@ export async function readRecord(file: RecordFile, mode: TextMode = 'auto', raw?
 function rasterBytes(r: Raster) {
   const parts = [
     r.embeddedImage?.data,
+    r.embeddedImage?.absent,
+    r.embeddedImage?.mask,
+    ...Object.values(r.embeddedImage?.acquisition ?? {}),
     r.axis,
     r.worldY,
     r.mask,
@@ -618,12 +621,13 @@ export class Engine {
       format: coordinates && hasImage ? image.format + ' + XYZ' : parsed.format,
       organized: parsed.organized,
       embedded:
-        parsed.acquisition && (parsed.acquisition.clock || parsed.acquisition.encoder)
+        image.acquisition &&
+        (image.acquisition.clock || image.acquisition.encoder || image.acquisition.counter)
           ? {
-              clock: !!parsed.acquisition.clock,
-              encoder: !!parsed.acquisition.encoder,
-              counter: !!parsed.acquisition.counter,
-              ...(parsed.clockUs ? { us: true } : {}),
+              clock: !!image.acquisition.clock,
+              encoder: !!image.acquisition.encoder,
+              counter: !!image.acquisition.counter,
+              ...(image.clockUs ? { us: true } : {}),
             }
           : undefined,
       canReinterpret,

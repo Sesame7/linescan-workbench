@@ -2822,3 +2822,8 @@ XYZI 需要四列数据	XYZI needs four columns
 同一扫描行的时序值不一致，行	Conflicting timing data on line
 扫描表位置重复，记录	Duplicate scan position at records
 有效标志须为 0 或 1	Valid flag must be 0 or 1
+逐点 CSV	Samples CSV
+扫描表需要灰度或高度网格	Scan tables require a grayscale or height grid
+扫描表超过 128 MiB，请缩小选区	Scan table over 128 MiB. Select a smaller area.
+扫描表无效原因码超出范围	Invalid scan rejection code
+选区曲线 CSV	Region curve CSV

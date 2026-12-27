@@ -21,6 +21,7 @@ import { registrationDialog } from './registration-ui.ts'
 import { SliceView } from './slice-view.ts'
 import { laserPossible } from './laser.ts'
 import { pcdUnit } from './pcd-output.ts'
+import { canScanCSV } from './scan-output.ts'
 
 export class Workspace {
   openDerived?: (file: File, preferred?: string) => void
@@ -420,6 +421,7 @@ export class Workspace {
       $('saveNative').hidden = !native && !points
       $('saveSimulation').hidden = !native || !canSimulate(this.ds) || this.mode === 'passes'
       $('savePCD').hidden = true
+      $('saveScan').hidden = true
       if (points) {
         $('saveNative').innerHTML = icon('cloud') + '全部实测点 PLY'
         $('saveNative').title = '全部有限 XYZ 与源文件颜色'
@@ -429,6 +431,11 @@ export class Workspace {
         const source = native.label + ' · '
         $('saveNative').innerHTML = icon('roi') + source + '原值 NPZ'
         $('saveNative').title = dimensions
+        if (canScanCSV(this.ds, native.box)) {
+          $('saveScan').hidden = false
+          $('saveScan').innerHTML = icon('roi') + source + '逐点 CSV'
+          $('saveScan').title = dimensions
+        }
         const unit = bottom - top > 1 && pcdUnit(this.ds, this.settings, this.ruler.scaleValues)
         if (unit) {
           $('savePCD').hidden = false
@@ -445,7 +452,7 @@ export class Workspace {
       $('saveSection').innerHTML =
         icon('wave') +
         (this.measure?.tool === 'region'
-          ? '选区 CSV'
+          ? '选区曲线 CSV'
           : this.measure?.path.segment
             ? '剖线 CSV'
             : '截面 CSV')

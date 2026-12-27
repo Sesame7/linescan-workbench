@@ -25,6 +25,21 @@ export async function exerciseMap(page, { open, click, waitText, visible, save, 
   await click('#info')
   await waitText('#drawer', '扫描表')
   await click('#info')
+  await click('[data-menu=saveMenu]')
+  const pixels = await save('#saveScan', 'pixels.csv')
+  const csv = await readFile(pixels)
+  const px = csvRows(csv.toString())
+  assert.equal(px.length, 96)
+  const point = px.find(v => +v.source_line === 4 && +v.source_column === 3)
+  assert.deepEqual([point.x, point.z, point.gray, point.encoder].map(Number), [0.64, 12.4, 43, 116])
+  assert.equal(px.filter(p => +p.height_flags).length, 2)
+  await open({ name: 'pixels.csv', mimeType: 'text/csv', buffer: csv }, 'pixels.csv')
+  await click('#frameButton')
+  await page.fill('#goRow', '4')
+  await page.fill('#goColumn', '3')
+  await click('#go')
+  await waitText('#probe', '灰度 43')
+  await waitText('#probe', 'X 0.64')
   await open(
     {
       name: 'readings.csv',

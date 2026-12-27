@@ -425,11 +425,15 @@ $('saveSimulation').onclick = () => {
 }
 $('saveNative').onclick = () => saveNative('extract')
 $('savePCD').onclick = () => saveNative('pcd')
-async function saveNative(format: 'extract' | 'pcd') {
+$('saveScan').onclick = () => saveNative('scanCSV')
+async function saveNative(format: 'extract' | 'pcd' | 'scanCSV') {
   const ws = current
   const cut = ws?.extraction
-  if (!ws || (!cut && format === 'pcd')) return
-  const label = cut ? '导出' + cut.label + (format === 'pcd' ? ' PCD' : '原值') : '导出全部实测点'
+  if (!ws || (!cut && format !== 'extract')) return
+  const suffix = { extract: '.npz', pcd: '.pcd', scanCSV: '-scan.csv' }[format]
+  const label = cut
+    ? '导出' + cut.label + { extract: '原值', pcd: ' PCD', scanCSV: '逐点 CSV' }[format]
+    : '导出全部实测点'
   const token = beginLoading(label)
   try {
     if (!cut) {
@@ -447,11 +451,7 @@ async function saveNative(format: 'extract' | 'pcd') {
           q('#loading span').textContent = label + ' · ' + Math.round((n * 100) / total) + '%'
       },
     )
-    if (!token.signal.aborted)
-      download(
-        blob,
-        ws.baseName + '-r' + box.top + '-c' + box.left + (format === 'pcd' ? '.pcd' : '.npz'),
-      )
+    if (!token.signal.aborted) download(blob, ws.baseName + '-r' + box.top + '-c' + box.left + suffix)
   } catch (e) {
     if (!aborted(e)) toast(message(e))
   } finally {

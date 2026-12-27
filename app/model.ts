@@ -332,6 +332,7 @@ export interface Methods {
   transect: { args: import('./transect.ts').TransectJob; result: Section }
   originals: { args: Record<string, never>; result: Blob }
   extract: { args: import('./extract.ts').ExtractJob; result: Blob }
+  scanCSV: { args: import('./extract.ts').ExtractJob; result: Blob }
   pcd: { args: import('./pcd-output.ts').PCDJob; result: Blob }
   simulation: { args: import('./scenario.ts').Scenario; result: Blob }
   timing: { args: import('./timing.ts').TimingJob; result: import('./timing.ts').Timing }
