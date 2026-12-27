@@ -1,5 +1,6 @@
 import { clamp, check } from './model.ts'
 import type { Pose } from './camera.ts'
+import { depthPass, shadeDepth } from './depth-light.ts'
 
 const vertex = `#version 300 es
 precision highp float;
@@ -25,19 +26,20 @@ void main(){
   vec2 disp=gl_PointCoord*2.-1.;
   float rr=dot(disp,disp);
   if(rr>1.)discard;
-  pixel=vec4(color*(1.025-.08*rr),1.);
+  pixel=vec4(color,1.);
 }`
 
 interface Renderer {
   update: (positions: Float32Array, colors: Uint8Array, faces?: Uint32Array) => void
-  draw: (pose: Pose) => void
+  draw: (pose: Pose, shaded?: boolean) => void
+  settle?: () => void
   destroy: () => void
 }
 export function renderer(el: HTMLCanvasElement): Renderer {
   const gl = el.getContext('webgl2', { alpha: true, antialias: false, preserveDrawingBuffer: true })
   return gl ? hardware(el, gl) : software(el)
 }
-function hardware(c: HTMLCanvasElement, gl: WebGL2RenderingContext): Renderer {
+function shaders(gl: WebGL2RenderingContext, vertex: string, fragment: string) {
   const program = gl.createProgram()!
   for (const [type, source] of [
     [gl.VERTEX_SHADER, vertex],
@@ -52,6 +54,11 @@ function hardware(c: HTMLCanvasElement, gl: WebGL2RenderingContext): Renderer {
   }
   gl.linkProgram(program)
   check(gl.getProgramParameter(program, gl.LINK_STATUS), '显卡无法运行点云视图')
+  return program
+}
+function hardware(c: HTMLCanvasElement, gl: WebGL2RenderingContext): Renderer {
+  const program = shaders(gl, vertex, fragment)
+  const light = depthPass(gl, shaders)
   const loc = (name: string) => gl.getUniformLocation(program, name)
   const uniforms = ['uAxis', 'vAxis', 'depthAxis', 'offset', 'extent', 'size'].map(loc)
   const triangles = loc('mesh')
@@ -82,7 +89,7 @@ function hardware(c: HTMLCanvasElement, gl: WebGL2RenderingContext): Renderer {
         indices = faces
       }
     },
-    draw(pose) {
+    draw(pose, shaded) {
       const { matrix: m, w, h, cx, cy, size, scale } = pose
       const dpr = clamp(devicePixelRatio, 1, 2)
       const width = Math.max(1, Math.round(w * dpr)),
@@ -92,6 +99,7 @@ function hardware(c: HTMLCanvasElement, gl: WebGL2RenderingContext): Renderer {
         c.height = height
       }
       gl.viewport(0, 0, width, height)
+      const lighting = shaded && light.start(width, height)
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
       gl.useProgram(program)
       for (let i = 0; i < 3; i++) gl.uniform3f(uniforms[i], m[i * 3], m[i * 3 + 1], m[i * 3 + 2])
@@ -101,8 +109,10 @@ function hardware(c: HTMLCanvasElement, gl: WebGL2RenderingContext): Renderer {
       gl.uniform1i(triangles, indices ? 1 : 0)
       if (indices) gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_INT, 0)
       else gl.drawArrays(gl.POINTS, 0, count)
+      if (lighting) light.finish(scale, dpr)
     },
     destroy() {
+      light.destroy()
       for (const b of buffers) gl.deleteBuffer(b)
       gl.useProgram(null)
       gl.deleteProgram(program)
@@ -174,14 +184,45 @@ function software(c: HTMLCanvasElement): Renderer {
   let pos: Float32Array, colors: Uint8Array
   let faces: Uint32Array | undefined
   let projected = new Float32Array()
+  let previous = -Infinity,
+    cost = 0,
+    timer: number | undefined,
+    lastScale = 1
+  const cancel = () => {
+    if (timer !== undefined) window.clearTimeout(timer)
+    timer = undefined
+  }
+  const light = () => {
+    cancel()
+    const start = performance.now()
+    shadeDepth(depth, pixels.data, c.width, c.height, lastScale)
+    cost = performance.now() - start
+    ctx.putImageData(pixels, 0, 0)
+  }
+  // Keep panning responsive on software-only machines. An export can
+  // explicitly finish a deferred pass before copying the canvas.
+  const present = (shaded: boolean | undefined, scale: number) => {
+    lastScale = scale
+    const defer = shaded && cost > 7 && performance.now() - previous < 130
+    if (shaded && !defer) light()
+    else {
+      ctx.putImageData(pixels, 0, 0)
+      if (defer) timer = window.setTimeout(light, 100)
+    }
+    previous = performance.now()
+  }
   return {
+    settle() {
+      if (timer !== undefined) light()
+    },
     update(p, co, indices) {
       pos = p
       colors = co
       faces = indices
       if (faces && projected.length !== p.length) projected = new Float32Array(p.length)
     },
-    draw(pose) {
+    draw(pose, shaded) {
+      cancel()
       const { matrix: m, w, h, cx, cy, size, scale } = pose
       if (c.width !== w || c.height !== h || !pixels) {
         c.width = w
@@ -202,7 +243,7 @@ function software(c: HTMLCanvasElement): Renderer {
           projected[i + 2] = x * m[6] + y * m[7] + z * m[8]
         }
         drawTriangles(w, h, projected, faces, colors, depth, pixels.data)
-        ctx.putImageData(pixels, 0, 0)
+        present(shaded, scale)
         return
       }
       const radius = Math.max(1, Math.floor(size / 2)),
@@ -228,9 +269,10 @@ function software(c: HTMLCanvasElement): Renderer {
           }
         }
       }
-      ctx.putImageData(pixels, 0, 0)
+      present(shaded, scale)
     },
     destroy() {
+      cancel()
       ctx.clearRect(0, 0, c.width, c.height)
     },
   }

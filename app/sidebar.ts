@@ -282,7 +282,8 @@ export function displayOptions(ws: Workspace, force = false) {
      }
      ${!processed && scene && (ds.hasColors || opts.image) ? row(isPoint ? '原始颜色' : '原图着色', `<input type="checkbox" id="useRGB" ${scene.rgb ? 'checked' : ''}>`) : ''}
      ${stage === 'level' || (!processed && !scene?.rgb) ? row('配色', '<select id="palette" data-param="palette"><option value="lagoon">青橙</option><option value="heat">热力</option><option value="mono">灰阶</option></select>') : ''}
-     ${stage === 'parts' || (!processed && (depth || displayMesh) && !scene?.rgb) ? row('表面明暗', checkBox('shade', opts.shade)) : ''}
+     ${stage === 'parts' || (!processed && (depth || displayMesh || isPoint) && !scene?.rgb) ? row('表面明暗', checkBox('shade', opts.shade)) : ''}
+     ${isPoint && scene ? row('绕 Z 轴', `<select id="cloudTurn">${[0, 1, 2, 3].map(i => `<option value="${i}" ${scene.turn === i ? 'selected' : ''}>${90 * i}°</option>`).join('')}</select>`) : ''}
      ${scene && !displayMesh ? row('点大小', `<input type="range" id="pointSize" min=".3" max="3" step=".1" value="${scene.size}"><output>${fmt(scene.size, 1)}</output>`) : ''}
     </fieldset>`
         : ''
@@ -313,6 +314,8 @@ export function displayOptions(ws: Workspace, force = false) {
   if ($('palette')) $<HTMLSelectElement>('palette').value = opts.palette
   if (scene) {
     const size = $<HTMLInputElement>('pointSize')
+    const turn = $<HTMLSelectElement>('cloudTurn')
+    if (turn) turn.onchange = () => scene.orient(Number(turn.value))
     if (size)
       size.oninput = () => {
         scene.size = size.valueAsNumber

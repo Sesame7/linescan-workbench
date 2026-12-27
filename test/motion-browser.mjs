@@ -97,13 +97,33 @@ export async function exerciseMotion(
   await page.waitForSelector('#scene[aria-busy=false]')
   await waitText('#legend', 'mm')
   await photograph('feed-native')
+  await click('#display')
+  assert.equal(await page.inputValue('#cloudTurn'), '1')
+  const sample = async () => {
+    await page.waitForTimeout(220)
+    return page.locator('#sceneCanvas').evaluate(c => {
+      const gl = c.getContext('webgl2')
+      if (gl && gl.getError() !== gl.NO_ERROR) throw Error('WebGL drawing error')
+      return c.toDataURL().length
+    })
+  }
+  const lit = await sample()
+  await click('input[data-param="shade"]')
+  const raw = await sample()
+  assert.notEqual(raw, lit)
+  await click('input[data-param="shade"]')
+  await page.selectOption('#cloudTurn', '0')
+  assert.notEqual(lit, await sample())
+  await page.selectOption('#cloudTurn', '1')
+  assert.equal(lit, await sample())
+  await click('#display')
   await click('[data-camera=front]')
   await page.waitForTimeout(250)
   const rect = await page.locator('#sceneCanvas').boundingBox()
   await click('#ruler')
-  for (const dy of [-0.2, 0.2]) {
-    const x = rect.x + rect.width * 0.5,
-      y = rect.y + rect.height * (0.5 + dy)
+  for (const dx of [-0.2, 0.2]) {
+    const x = rect.x + rect.width * (0.5 + dx),
+      y = rect.y + rect.height * 0.5
     await page.mouse.move(x, y)
     await waitText('#probe', '脉冲')
     await page.mouse.click(x, y)

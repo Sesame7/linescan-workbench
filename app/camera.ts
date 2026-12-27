@@ -13,6 +13,8 @@ export interface Pose {
 }
 export type Preset = 'front' | 'top' | 'angle'
 export interface CameraView {
+  /** Clockwise quarter turns around the scan's Z axis before orbiting. */
+  turn?: number
   yaw: number
   pitch: number
   zoom: number
@@ -25,10 +27,12 @@ export interface CameraView {
 export function checkedCamera(raw: CameraView): CameraView {
   check(raw && typeof raw === 'object', '缺少三维视角')
   const { yaw, pitch, zoom, view, centerX, centerY, fitW, fitH } = raw
+  const turn = raw.turn === undefined ? 0 : raw.turn
   check(
     [yaw, pitch, zoom, centerX, centerY, fitW, fitH].every(
       n => Number.isFinite(n) && Math.abs(n) < 1e9,
     ) &&
+      [0, 1, 2, 3].includes(turn) &&
       Math.abs(pitch) <= Math.PI / 2 &&
       zoom >= 0.07 &&
       zoom <= 80 &&
@@ -39,7 +43,7 @@ export function checkedCamera(raw: CameraView): CameraView {
       ['', 'front', 'top', 'angle'].includes(view),
     '三维视角无效',
   )
-  return { yaw, pitch, zoom, view, centerX, centerY, fitW, fitH }
+  return { yaw, pitch, zoom, view, centerX, centerY, fitW, fitH, ...(turn && { turn }) }
 }
 /** Keep world coordinates in doubles until after centering, including survey-scale XYZ. */
 export function positions(cloud: Cloud, ds: Dataset, opts: Options) {
@@ -136,6 +140,7 @@ export function paintCloud(cloud: Cloud, opts: Options, useRGB: boolean) {
   return new Uint8Array(colors.buffer)
 }
 export class Camera {
+  turn = 0
   yaw = -0.36
   pitch = 0.38
   zoom = 1
@@ -178,10 +183,19 @@ export class Camera {
     const x = project(0),
       y = project(3)
     matrix.set([a, 0, b, s * b, c, -s * a, -b * c, s, a * c])
+    // Postmultiply by a rotation about the original Z axis. This keeps the
+    // same view basis for drawing, picking, annotations and the axis triad.
+    for (let i = 0; i < this.turn; i++)
+      for (const row of [0, 3, 6]) {
+        const old = matrix[row]
+        matrix[row] = -matrix[row + 1]
+        matrix[row + 1] = old
+      }
     this.centerX += project(0) - x
     this.centerY += project(3) - y
   }
   face(n?: { x: number; y: number; z: number }) {
+    this.turn = 0
     this.preset('front')
     if (n) {
       this.yaw = -Math.atan2(n.x, n.z)
@@ -189,6 +203,21 @@ export class Camera {
       this.rotate(0, 0, false)
       this.fit()
     }
+  }
+  orient(turn: number) {
+    check([0, 1, 2, 3].includes(turn), '视图方向无效')
+    this.turn = turn
+    this.rotate(0, 0, false)
+    this.fit()
+  }
+  fitLongAxis(w: number, h: number) {
+    if (w <= 0 || h <= 0 || this.turn || this.view !== 'angle') return
+    const tall = w > 1.25 * h && this.fitH > 2 * this.fitW
+    const wide = h > 1.25 * w && this.fitW > 2 * this.fitH
+    if (!tall && !wide) return
+    const previous = this.fitScale(w, h)
+    this.orient(tall ? 1 : 3)
+    if (this.fitScale(w, h) < previous * 1.2) this.orient(0)
   }
   preset(type: Preset) {
     this.yaw = type === 'angle' ? -0.36 : 0
@@ -225,11 +254,21 @@ export class Camera {
   }
   snapshot() {
     const { yaw, pitch, zoom, view, centerX, centerY, fitW, fitH } = this
-    return { yaw, pitch, zoom, view, centerX, centerY, fitW, fitH }
+    return {
+      yaw,
+      pitch,
+      zoom,
+      view,
+      centerX,
+      centerY,
+      fitW,
+      fitH,
+      ...(this.turn && { turn: this.turn }),
+    }
   }
   restore(state: CameraView) {
     this.pivot = undefined
-    Object.assign(this, checkedCamera(state))
+    Object.assign(this, { turn: 0 }, checkedCamera(state))
     this.rotate(0, 0, false)
   }
   // Keep the target in projected cloud units so resizing a panel preserves the point at center.
@@ -281,6 +320,7 @@ export class Camera {
     }
   }
   matchAngle(other: Camera) {
+    this.turn = other.turn
     this.yaw = other.yaw
     this.pitch = other.pitch
     this.view = other.view

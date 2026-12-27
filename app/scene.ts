@@ -102,6 +102,17 @@ export class Scene {
   get range() {
     return this.preview?.cloud ?? this.cloud
   }
+  get turn() {
+    return this.camera?.turn ?? 0
+  }
+  orient(turn: number) {
+    this.camera?.orient(turn)
+    this.originalCamera?.orient(turn)
+    this.refresh()
+  }
+  settle() {
+    this.renderer?.settle?.()
+  }
   get source() {
     return this.cloud
   }
@@ -196,6 +207,8 @@ export class Scene {
       this.recovered = undefined
       if (resume) this.camera.restore(resume.state.camera)
       else if (previous) this.camera.matchAngle(previous)
+      else if (ws.ds.kind === 'points')
+        this.camera.fitLongAxis(this.surface.clientWidth, this.surface.clientHeight)
       this.surface.style.visibility = 'visible'
       $('triad').hidden = false
       this.recolor()
@@ -571,7 +584,12 @@ export class Scene {
       if (!cam || !this.renderer || !c.clientWidth || !c.clientHeight) return
       const pose = cam.pose(c.clientWidth, c.clientHeight)
       this.lastPose = pose
-      this.renderer.draw(pose)
+      const shaded =
+        this.ws.settings.shade &&
+        !this.nativeColors &&
+        !this.preview &&
+        (this.ws.ds.kind === 'points' || this.mesh)
+      this.renderer.draw(pose, shaded)
       this.drawMeasures()
       $('actual').textContent = fmt(cam.zoom * 100, 0) + '%'
       btn('zoomIn').disabled = cam.zoom >= 80

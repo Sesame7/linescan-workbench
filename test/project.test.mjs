@@ -134,6 +134,7 @@ test('camera fits, rotation and pan survive reconstruction, and cloud bookmarks 
   const a = await open(inputPoints)
   const vertices = Float32Array.from([0.5, 0.25, 1, 0.03, -0.6, 0.2, 0, 0.03, 0.6])
   const cam = new Camera(vertices)
+  cam.orient(3)
   cam.pan(80, 15, 300, 320)
   cam.rotate(0.1, 0.32)
   cam.zoomAt(1.5, 300, 320, { x: 153, y: 104 })

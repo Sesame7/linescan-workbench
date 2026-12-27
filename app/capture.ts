@@ -50,6 +50,7 @@ export async function snapshot(ws: Workspace) {
   // The graph and software-rendered cloud schedule their own drawing frame.
   await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
   if (ws.signal.aborted || ws.mode !== mode || !ready()) return
+  if (mode === 'cloud') ws.scene?.settle()
   const chart = canvas('chart'),
     stage = $('stage'),
     bounds = stage.getBoundingClientRect()
