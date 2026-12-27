@@ -163,8 +163,11 @@ export class Engine {
   get annotation() {
     return this.entries[this.active.id]?.annotation
   }
+  get singleImage() {
+    return this.active.frames === 1 ? this.entries[this.active.id]?.slots[0]?.image : undefined
+  }
   get annotatedImage() {
-    return this.annotation ? this.entries[this.active.id]?.slots[0].image : undefined
+    return this.annotation ? this.singleImage : undefined
   }
   private gauge = false
   private entries: Entry[] = []

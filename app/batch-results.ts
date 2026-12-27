@@ -29,13 +29,19 @@ export interface ResultState {
   run: Run
   old?: Comparison
   page: number
-  filter: 'all' | Decision | ReviewFilter
+  filter: 'all' | 'evaluated' | Decision | ReviewFilter
 }
 export function renderResults(state: ResultState, follow: Follow, edit: () => void, pack: () => void) {
   const { run, old } = state
   const counts = tally(run),
     name = run.suite.name
-  const labels = { ...statusText, all: '全部', unmatched: '未命中', alarm: '无前景误报' }
+  const labels = {
+    ...statusText,
+    all: '全部',
+    evaluated: '模型评估',
+    unmatched: '未命中',
+    alarm: '无前景误报',
+  }
   const single = run.suite.tasks.length === 1
   const trends = run.groups.some(g => g.items.some(r => r.trend?.length))
   const heading =
@@ -43,6 +49,7 @@ export function renderResults(state: ResultState, follow: Follow, edit: () => vo
   const tile = (s: ResultState['filter'], n: number) =>
     `<button data-filter="${s}">${labels[s]} <b>${n}</b></button>`
   const table = evaluationTable(run)
+  const evaluated = run.groups.filter(g => g.items.some(it => it.seenTraining === false && it.score))
   const maskFilter = (s: ReviewFilter) => {
     const count = run.groups.filter(g => g.items.some(it => imageResult(it.score) === s)).length
     return count ? tile(s, count) : ''
@@ -55,7 +62,9 @@ export function renderResults(state: ResultState, follow: Follow, edit: () => vo
   <div id="batchFilters">${tile('all', run.groups.length)}${Object.entries(counts)
     .filter(([, n]) => n)
     .map(([s, n]) => tile(s as Decision, n))
-    .join('')}${table ? maskFilter('unmatched') + maskFilter('alarm') : ''}</div>
+    .join(
+      '',
+    )}${evaluated.length && evaluated.length < run.groups.length ? tile('evaluated', evaluated.length) : ''}${table ? maskFilter('unmatched') + maskFilter('alarm') : ''}</div>
     ${table ? `<details id="batchMasks"><summary>参考掩膜核对</summary><div>${table}</div><button id="batchMaskCSV">核对 CSV</button></details>` : ''}
   ${old ? `<small>对照 ${esc(new Date(old.time).toLocaleString())} · Δ 均值变化 · ${old.groups.filter(Boolean).length} 组匹配</small>` : ''}
   ${missing ? `<small class="dWarning">${missing} 项明细超出存档上限，已保留汇总。</small>` : ''}`
@@ -107,7 +116,9 @@ export function renderResults(state: ResultState, follow: Follow, edit: () => vo
       .filter(({ g, d }) =>
         audit
           ? g.items.some(it => imageResult(it.score) === audit)
-          : state.filter === 'all' || state.filter === d,
+          : state.filter === 'evaluated'
+            ? g.items.some(it => it.seenTraining === false && it.score)
+            : state.filter === 'all' || state.filter === d,
       )
     const size = Math.max(3, Math.min(24, Math.floor(90 / run.suite.tasks.length)))
     const a = state.page * size,

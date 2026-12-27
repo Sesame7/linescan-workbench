@@ -4,6 +4,7 @@ import { mkdir, readFile, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { unzipSync, zipSync } from 'fflate'
 import { input, open } from './helpers.mjs'
+import { textureSample } from '../scripts/texture-sample.mjs'
 import { flatSample } from '../scripts/flat-sample.mjs'
 import { inspectFlat } from '../app/flat-field.ts'
 
@@ -117,6 +118,22 @@ const parts = await open([input('part.npz', npz)])
 const center = await parts.engine.probe({ line: 128, col: 535 }, parts.ds.defaults)
 assert.equal(center.image[0], flat.data[128 * 1024 + 535])
 assert.ok(Number.isFinite(center.rawImage))
+const tex = join(tmp, 'strips.zip'),
+  fit = join(tmp, 'fit'),
+  score = join(tmp, 'score')
+await writeFile(tex, zipSync(textureSample()))
+const select = Array.from({ length: 8 }, (_, i) => ['--group', String(i + 1)]).flat()
+run(['--train', tex, '--group', '1', '--out', fit], 1)
+run(['--train', tex, '--compact', '--out', fit], 1)
+run(['--train', tex, ...select, '--out', fit])
+const log = await readFile(join(fit, 'training.csv'), 'utf8')
+assert.match(log, /A_train/)
+assert.doesNotMatch(log, /B_test/)
+run(['--plan', join(fit, 'model.lsw.json'), tex, '--compact', '--out', score])
+const evaluation = await readFile(join(score, 'evaluation.csv'), 'utf8')
+assert.match(evaluation, /training_excluded/)
+assert.match(evaluation, /像素模型,4,8,0,2,2,0,0,2,0,1353,6,0,.*?,8\s*$/)
+assert.match(await readFile(join(score, 'report.html'), 'utf8'), /已排除 8 张训练图/)
 console.log(
-  'Standalone Node CLI, strict exits, legacy plan, frame mode, simulator, flat-field correction and historical reports OK',
+  'Standalone Node CLI, strict exits, legacy plan, frame mode, simulator, texture model, flat-field correction and historical reports OK',
 )

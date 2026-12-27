@@ -9,7 +9,11 @@ import { components } from './regions.ts'
 import { evaluateMask, type Overlap } from './masks.ts'
 import { checkedRidge, isRidge, ridgeResponse, type Ridge } from './ridge.ts'
 
+import { checkedModel, predict, type TextureModel } from './texture.ts'
+import { sha256 } from './digest.ts'
+
 export const references = {
+  model: '像素模型',
   profile: '逐列中位',
   row: '逐行中位',
   plane: '拟合趋势面',
@@ -26,6 +30,7 @@ export interface SurfaceSpec {
   level?: number
   peer?: Peer
   ridge?: Ridge
+  model?: TextureModel
   sign: keyof typeof signs
   tolerance: number | null
   minimum: number
@@ -45,6 +50,7 @@ export interface Spot extends Location {
 export interface Surface {
   overlap?: Overlap
   maskIssue?: string
+  seenTraining?: boolean
   spec: SurfaceSpec
   match?: Match
   blocks?: BlockPairs
@@ -68,8 +74,8 @@ export interface Surface {
   mask: Uint8Array
 }
 export const surfaceLimit = 8_000_000
-export const surfaceUnit = (channel: Scalar, s: Scale) =>
-  channel === 'image' ? '灰度' : s.z ? 'mm' : '原始单位'
+export const surfaceUnit = (channel: Scalar, s: Scale, baseline?: SurfaceSpec['baseline']) =>
+  baseline === 'model' ? '分' : channel === 'image' ? '灰度' : s.z ? 'mm' : '原始单位'
 export const defaultSurface = (): Pick<
   SurfaceSpec,
   'baseline' | 'sign' | 'tolerance' | 'minimum' | 'minValid'
@@ -99,6 +105,13 @@ export function checkedSurface(ds: Dataset, q: SurfaceSpec): SurfaceSpec {
   check(Number.isFinite(minValid) && minValid >= 0 && minValid <= 100, '最低有效率应在 0 到 100 之间')
   check(tolerance === null || (Number.isFinite(tolerance) && tolerance >= 0), '偏差限不能为负')
   const spec: SurfaceSpec = { box, channel, baseline, sign, tolerance, minimum, minValid }
+  if (baseline === 'model') {
+    check(
+      channel === 'image' && sign === 'positive' && tolerance !== null && tolerance <= 100,
+      '像素模型需要图像通道和 0 到 100 分的阈值',
+    )
+    spec.model = checkedModel(ds, q.model)
+  }
   if (baseline === 'fixed') {
     check(Number.isFinite(q.level), '请输入基准值')
     spec.level = q.level
@@ -118,7 +131,7 @@ export function checkedSurface(ds: Dataset, q: SurfaceSpec): SurfaceSpec {
 export function surfaceStatus(s: Surface) {
   const uncertain = !!s.match?.pass && (s.match.score === null || s.match.score < 0.7)
   const incomplete = uncertain || !s.valid || s.valid * 100 < s.spec.minValid * s.total
-  const limited = s.spec.tolerance !== null
+  const limited = s.spec.tolerance !== null && !s.spec.model
   const rejected = !uncertain && limited && s.count > 0
   const title = uncertain
     ? '配准待复核'
@@ -129,7 +142,9 @@ export function surfaceStatus(s: Surface) {
         : !limited
           ? s.count
             ? '有候选'
-            : '未设限'
+            : s.spec.model
+              ? '未见候选'
+              : '未设限'
           : '正常'
   return { title, rejected, incomplete, limited, uncertain }
 }
@@ -141,7 +156,7 @@ export async function inspectSurface(
   const ds = engine.active,
     spec = checkedSurface(ds, q)
   const { box, channel, baseline } = spec
-  const unit = surfaceUnit(channel, scale)
+  const unit = surfaceUnit(channel, scale, baseline)
   const mul = channel === 'height' ? (scale.z ?? 1) : 1
   const pixelArea =
     !spec.peer?.block && scale.column && scale.pitch && !(channel === 'height' && (ds.paired || ds.axis))
@@ -171,7 +186,16 @@ export async function inspectSurface(
   let base: (col: number, row: number) => number,
     match: Match | undefined,
     blocks: BlockPairs | undefined
-  if (ridge) base = () => 0
+  let seenTraining: boolean | undefined
+  if (spec.model) {
+    if (engine.singleImage) {
+      check(globalThis.crypto?.subtle, '当前页面无法核对训练图，请在本地文件或安全连接下运行')
+      const original = await sha256(await engine.singleImage.read())
+      seenTraining = spec.model.sources.includes(original.slice(0, 24))
+    }
+    await predict(a, spec.model, tick)
+    base = () => 0
+  } else if (ridge) base = () => 0
   else if (baseline === 'peer') {
     const ref = await compare(engine, channel, settings, a, spec.peer!, tick)
     base = ref.base
@@ -260,5 +284,6 @@ export async function inspectSurface(
     delta,
     ...parts,
     ...assessment,
+    seenTraining,
   }
 }

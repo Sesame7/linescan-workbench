@@ -709,6 +709,9 @@
   height: 8px;
   border-radius: 2px;
 }
+.dScale i.dModel {
+  background: linear-gradient(90deg, transparent, #ff6536);
+}
 .dScale i {
   flex: 1;
   height: 4px;

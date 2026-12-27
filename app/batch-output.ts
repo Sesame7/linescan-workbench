@@ -81,7 +81,7 @@ export function description(p: Plan) {
               (a.spec.peer.center ? ' · 扣除中位差' : ''),
           ]
         : []),
-      signs[a.spec.sign],
+      a.spec.model ? '训练图 ' + a.spec.model.sources.length + ' 张' : signs[a.spec.sign],
       a.spec.tolerance === null ? '自动筛查' : a.spec.tolerance + ' ' + p.unit,
       '最少 ' + a.spec.minimum + (a.spec.peer?.block ? ' 块' : ' px'),
       ...(a.spec.ridge
@@ -194,6 +194,7 @@ export function change(r: Summary, old?: Comparison, i = 0, j = 0) {
   )
 }
 export function summaryCSV(run: Run, old?: Comparison) {
+  const learned = run.suite.tasks.some(t => t.plan.action.kind === 'surface' && t.plan.action.spec.model)
   const audited = run.groups.some(g => g.items.some(r => r.score || r.maskIssue))
   const lasers = run.suite.tasks.some(t => t.plan.action.kind === 'laser')
   const lines = [
@@ -226,6 +227,7 @@ export function summaryCSV(run: Run, old?: Comparison) {
       'detail_csv',
       ...(lasers ? ['profile_npz'] : []),
       'workbench_version',
+      ...(learned ? ['training_image'] : []),
       ...(audited ? ['mask_result', ...scoreColumns, 'mask_error'] : []),
       ...(old ? ['previous_time_utc', 'previous_status', 'previous_mean', 'delta_mean'] : []),
     ]),
@@ -265,6 +267,7 @@ export function summaryCSV(run: Run, old?: Comparison) {
           r.csv ? detailName(i, j) : '',
           ...(lasers ? [r.npz ? detailName(i, j).replace('.csv', '.npz') : ''] : []),
           run.version,
+          ...(learned ? [r.seenTraining] : []),
           ...(audited ? [imageResult(r.score), ...scoreCells(r.score), r.maskIssue] : []),
           ...(old
             ? [

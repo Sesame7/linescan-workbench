@@ -6,6 +6,7 @@ import { $, btn, comma, download, esc, icon, toast } from './ui.ts'
 import { closeDrawer } from './shell.ts'
 import { masksCSV, type Masks, type MaskSummary } from './masks.ts'
 import { rasterLayer } from './overlay.ts'
+import { trainDialog } from './train-ui.ts'
 import { defaultSurface } from './surface.ts'
 
 type OpenGroup = (args: Methods['open']['args']) => Promise<Workspace | undefined>
@@ -68,7 +69,8 @@ export async function maskPanel(
             : total > 1
               ? `<button id="maskScan" class="rowButton">${pending ? '取消扫描' : '检查全部掩膜 · ' + total}</button>`
               : ''
-        }`
+        }${total > 1 && !pending ? '<button id="maskTrain" class="rowButton">训练像素模型</button>' : ''}`
+      if ($('maskTrain')) $('maskTrain').onclick = () => trainDialog(ws)
       if ($('maskToggle'))
         $('maskToggle').onclick = () => {
           if (!current) return

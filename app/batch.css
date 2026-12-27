@@ -1,3 +1,4 @@
+#trainDialog,
 #batchDialog,
 #standardDialog,
 #lineDialog {
@@ -12,6 +13,7 @@
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
+#trainDialog[open],
 #batchDialog[open],
 #standardDialog[open],
 #lineDialog[open],
@@ -20,6 +22,7 @@
   flex-direction: column;
   min-height: 0;
 }
+#trainDialog::backdrop,
 #batchDialog::backdrop,
 #standardDialog::backdrop,
 #lineDialog::backdrop {
@@ -95,22 +98,22 @@
   height: 34px;
   color: var(--ink);
 }
-#batchSelection {
+.groupSelection {
   margin: -6px 0 16px;
   padding: 10px 14px;
   background: var(--paper);
   border-radius: 8px;
 }
-#batchSelection .batchLine {
+.groupSelection .batchLine {
   display: grid;
   grid-template-columns: minmax(0, 1fr) max-content auto auto;
   margin-bottom: 5px;
 }
-#batchSelection button {
+.groupSelection button {
   padding: 0 6px;
   color: var(--accent);
 }
-#batchOptions {
+.groupOptions {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
@@ -118,7 +121,7 @@
   overflow: auto;
   padding: 6px 0;
 }
-#batchOptions label {
+.groupOptions label {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -187,10 +190,24 @@
   color: #fff;
   margin-left: 8px;
 }
+#trainError,
 #batchError {
   color: #ad471f;
   padding: 7px 22px;
   overflow-wrap: anywhere;
+}
+#trainDialog .groupOptions {
+  max-height: 40dvh;
+}
+#trainDialog .batchLine {
+  flex-wrap: wrap;
+}
+#trainDialog .batchEditor > p {
+  margin: 6px 0;
+  color: var(--muted);
+}
+#trainDialog .batchEditor > div:last-child {
+  margin-top: 16px;
 }
 .batchBusy {
   display: grid;
@@ -372,7 +389,7 @@
     font-size: 12px;
     padding: 0 7px;
   }
-  #batchOptions {
+  .groupOptions {
     grid-template-columns: 1fr;
   }
   #batchFilters button {

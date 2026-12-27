@@ -1,5 +1,5 @@
 import type { Frame, Group, Index, Input, Kind } from './model.ts'
-import { MAX_FILE, check, message } from './model.ts'
+import { MAX_FILE, check, message, relativeNames } from './model.ts'
 import { zipIndex, type Source } from './zip.ts'
 import { RAW } from './raw.ts'
 import { isTiff, independentTiff } from './tiff-pages.ts'
@@ -300,13 +300,8 @@ function distinguishNames(groups: Group[]) {
   }
   for (const list of byName.values()) {
     if (list.length < 2) continue
-    const paths = list.map(g => g.path.split('/').filter(Boolean))
-    let common = 0
-    while (paths[0][common] && paths.every(p => p[common] === paths[0][common])) common++
-    for (const [i, g] of list.entries()) {
-      const parts = paths[i].slice(common)
-      if (parts.length) g.caption = [...parts, g.name].join(' · ')
-    }
+    const names = relativeNames(list, ' · ')
+    for (const [i, g] of list.entries()) if (names[i] !== g.name) g.caption = names[i]
   }
 }
 export async function catalog(items: Input[]): Promise<{ index: Index; entries: Entry[] }> {

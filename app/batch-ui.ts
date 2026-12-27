@@ -1,4 +1,5 @@
-import { check, groupLabel, message } from './model.ts'
+import { groupPicker } from './group-picker.ts'
+import { check, message } from './model.ts'
 import type { Workspace } from './workspace.ts'
 import { $, input, btn, esc, all, icon, download, toast } from './ui.ts'
 import { aborted, canceled, type Client } from './client.ts'
@@ -115,43 +116,9 @@ function scopes(ws: Workspace, state: State) {
   if (state.scope === 'frames' && !frames) state.scope = 'current'
   scope.value = state.scope
   const groups = $('batchSelection')
-  const groupCount = () => ($('batchChosen').textContent = '已选 ' + state.selected.size + ' 组')
   const draw = () => {
     groups.hidden = state.scope !== 'selection'
-    if (groups.hidden) return
-    groups.innerHTML = `<div class="batchLine"><input id="batchSearch" type="search" placeholder="筛选数据组" aria-label="筛选数据组"><span id="batchChosen"></span><button id="batchAll">全选</button><button id="batchNone">清空</button></div>
-      <div id="batchOptions"></div>`
-    const options = $('batchOptions')
-    const show = () => {
-      const filter = input('batchSearch').value.trim().toLowerCase()
-      const data = ws.index.groups.filter(g => groupLabel(g).toLowerCase().includes(filter))
-      options.innerHTML =
-        data
-          .slice(0, 300)
-          .map(
-            g =>
-              `<label><input type="checkbox" data-target="${g.id}" ${state.selected.has(g.id) ? 'checked' : ''}><span>${esc(groupLabel(g))}</span></label>`,
-          )
-          .join('') + (data.length > 300 ? '<small>仅显示前 300 项</small>' : '')
-      for (const el of all<HTMLInputElement>('[data-target]', options))
-        el.onchange = () => {
-          const id = Number(el.dataset.target)
-          if (el.checked) state.selected.add(id)
-          else state.selected.delete(id)
-          groupCount()
-        }
-      $('batchAll').onclick = () => {
-        for (const g of data) state.selected.add(g.id)
-        show()
-      }
-      $('batchNone').onclick = () => {
-        state.selected.clear()
-        show()
-      }
-      groupCount()
-    }
-    input('batchSearch').oninput = show
-    show()
+    if (!groups.hidden) groupPicker('batch', ws.index.groups, state.selected)
   }
   scope.onchange = () => {
     state.scope = scope.value as Scope

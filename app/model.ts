@@ -79,6 +79,12 @@ export interface Group {
   issues: string[]
 }
 export const groupLabel = (g: Group) => g.caption ?? g.name
+export function relativeNames(groups: Group[], sep: string) {
+  const paths = groups.map(g => g.path.split('/').filter(Boolean))
+  let common = 0
+  while (paths[0]?.[common] && paths.every(p => p[common] === paths[0][common])) common++
+  return groups.map((g, i) => [...paths[i].slice(common), g.name].join(sep))
+}
 export const passAlias = (name: string) =>
   /^(?:\d+_\d+_\d+_\d+-)?(in|out)$/i.exec(name)?.[1].toUpperCase()
 export interface Index {
@@ -244,6 +250,7 @@ export function inputPoint(c: Pick<Cloud, 'sourceIds' | 'pointOffset'>, index: n
 export interface Methods {
   identity: { args: Record<string, never>; result: string }
   flat: { args: import('./flat-field.ts').FlatJob; result: import('./flat-field.ts').FlatPreview }
+  train: { args: { ids: number[] }; result: Awaited<ReturnType<typeof import('./training.ts').train>> }
   masks: { args: { all: boolean }; result: import('./masks.ts').Masks }
   evidence: { args: import('./notes.ts').Context; result: import('./notes.ts').Evidence }
   slice: { args: import('./slice.ts').SliceJob; result: import('./slice.ts').Slice }

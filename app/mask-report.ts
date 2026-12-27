@@ -9,11 +9,16 @@ export function evaluateBatch(run: Run) {
     const pixels: PixelCounts = { hit: 0, missed: 0, extra: 0, clear: 0, unknown: 0, unknownTarget: 0 }
     const images = { matched: 0, unmatched: 0, alarm: 0, empty: 0, unscored: 0 }
     let paired = 0,
+      training = 0,
       errors = 0,
       predicted = 0
     for (const g of run.groups) {
       const r = g.items[j]
       if (r.maskIssue) errors++
+      if (r.seenTraining) {
+        training++
+        continue
+      }
       if (!r.score) continue
       const o = r.score
       paired++
@@ -26,8 +31,10 @@ export function evaluateBatch(run: Run) {
       pixels.unknown += o.unknown
       pixels.unknownTarget += o.unknownTarget
     }
-    if (!paired && !errors) return []
-    return [{ name, pixels, images, paired, errors, predicted, omitted: run.groups.length - paired }]
+    if (!paired && !errors && !training) return []
+    return [
+      { name, pixels, images, paired, errors, predicted, training, omitted: run.groups.length - paired },
+    ]
   })
 }
 export function evaluationCSV(run: Run) {
@@ -46,8 +53,9 @@ export function evaluationCSV(run: Run) {
       'negative_clear',
       'unscored',
       ...scoreColumns,
+      'training_excluded',
     ]),
-    ...scores.map(({ name, paired, omitted, errors, predicted, images: i, pixels }) =>
+    ...scores.map(({ name, paired, omitted, errors, training, predicted, images: i, pixels }) =>
       row([
         name,
         paired,
@@ -60,6 +68,7 @@ export function evaluationCSV(run: Run) {
         i.empty,
         i.unscored,
         ...scoreCells(pixels),
+        training,
       ]),
     ),
   ])
@@ -70,9 +79,10 @@ export function evaluationTable(run: Run) {
   const scores = evaluateBatch(run)
   if (!scores.length) return ''
   return `<table><thead><tr><th>检测项</th><th>参与核对</th><th>有前景命中</th><th>无前景误报</th><th>精确率</th><th>召回率</th><th>交并比</th></tr></thead><tbody>${scores
-    .map(({ name, paired, pixels, images: i, errors }) => {
+    .map(({ name, paired, pixels, images: i, training, errors }) => {
       const { precision, recall, iou } = scorePixels(pixels)
       const skip = [
+        training ? '已排除 ' + training + ' 张训练图' : '',
         errors ? errors + ' 份掩膜无效' : '',
         i.unscored ? i.unscored + ' 组无法判断' : '',
         pixels.unknown

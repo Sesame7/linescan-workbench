@@ -4,6 +4,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { record } from './record.mjs'
 import { correctFiles } from './flat.mjs'
+import { train } from '../app/training.ts'
 import { Engine } from '../app/data.ts'
 import { check, groupLabel, message, version } from '../app/model.ts'
 import {
@@ -21,6 +22,7 @@ import { evaluationCSV } from '../app/mask-report.ts'
 import { archive, historyText, reportHTML, summaryCSV, readHistory } from '../app/batch-output.ts'
 
 const usage = `LineScan Workbench ${version}
+  node LineScan-CLI.mjs --train --out <new directory> <paired images and masks> [...]
   node LineScan-CLI.mjs --list <file or directory> [...]
   node LineScan-CLI.mjs --plan item.lsw.json --out <new directory> <input> [...]
   node LineScan-CLI.mjs --flat file.lsw-flat.json --out <new directory> <input> [...]
@@ -85,7 +87,7 @@ const options = Object.fromEntries([
   ['rate', { type: 'string' }],
   ['lag', { type: 'string' }],
   ...['plan', 'flat', 'sample', 'mode', 'interpret', 'out', 'history'].map(k => [k, { type: 'string' }]),
-  ...['list', 'help', 'frames', 'full', 'compact', 'strict'].map(k => [k, { type: 'boolean' }]),
+  ...['list', 'train', 'help', 'frames', 'full', 'compact', 'strict'].map(k => [k, { type: 'boolean' }]),
   ['group', { type: 'string', multiple: true }],
 ])
 export async function cli({ signatures, alignment, ranges }, args = process.argv.slice(2)) {
@@ -123,7 +125,15 @@ export async function cli({ signatures, alignment, ranges }, args = process.argv
           Object.keys(q).every(k => ['flat', 'out', 'group', 'mode', 'interpret', 'full'].includes(k)),
         '平场校正需要系数和新输出目录，仅支持 --group、--mode、--interpret 和 --full',
       )
-    check(q.list || ((q.flat || q.plan) && q.out), '请选择方案与新输出目录，使用 --help 查看用法')
+    if (q.train)
+      check(
+        q.out && Object.keys(q).every(k => ['train', 'out', 'group'].includes(k)),
+        '训练需要新输出目录，仅支持 --group 选择训练组',
+      )
+    check(
+      q.list || ((q.flat || q.plan || q.train) && q.out),
+      '请选择方案与新输出目录，使用 --help 查看用法',
+    )
     check(!q.mode || ['auto', 'matrix', 'xz', 'xyz'].includes(q.mode), '无效的表格格式')
     check(!q.interpret || ['image', 'height'].includes(q.interpret), '无效的通道')
     check(
@@ -150,6 +160,16 @@ export async function cli({ signatures, alignment, ranges }, args = process.argv
     if (q.flat) {
       const text = await readSmall(q.flat, 16 * 1024 * 1024)
       await correctFiles(engine, groups, q, text, await outputDirectory(q.out))
+      return
+    }
+    if (q.train) {
+      const ids = groups.filter(g => chosen.size || g.annotation).map(g => g.id)
+      const { plan, log, duplicates } = await train(engine, ids)
+      const { dir, save } = await outputDirectory(q.out)
+      await save('model.lsw.json', JSON.stringify(plan, null, 2))
+      await save('training.csv', log)
+      console.log('训练图 ' + (ids.length - duplicates) + ' 张 · 去重 ' + duplicates + ' 张')
+      console.log(dir)
       return
     }
     const text = await readSmall(q.plan, 512 * 1024)

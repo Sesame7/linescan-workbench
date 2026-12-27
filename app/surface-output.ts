@@ -89,6 +89,7 @@ export function surfaceCSV(ds: Dataset, job: SurfaceJob, s: Surface) {
             'raw_difference',
           ]
         : []),
+      ...(q.model ? ['training_image', 'training_sources', 'trees'] : []),
       ...(q.ridge ? ['background_distance_px', 'min_span_px'] : []),
       ...(o || s.maskIssue ? ['reference_mask', ...scoreColumns, 'mask_error'] : []),
     ]),
@@ -141,6 +142,7 @@ export function surfaceCSV(ds: Dataset, job: SurfaceJob, s: Surface) {
       : []),
   ]
   const rest = [
+    ...(q.model ? [s.seenTraining, q.model.sources.length, q.model.trees.length] : []),
     ...(q.ridge ? [q.ridge.radius, q.ridge.span] : []),
     ...(o || s.maskIssue ? [ds.annotation, ...scoreCells(o), s.maskIssue] : []),
   ]

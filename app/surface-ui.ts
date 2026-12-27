@@ -28,6 +28,7 @@ import { outline, rasterLayer } from './overlay.ts'
 import type { Workspace } from './workspace.ts'
 
 const signed = (n: number) => (n > 0 ? '+' : '') + fmt(n, 4)
+const display = (s: Surface, n: number) => (s.spec.model ? fmt(n, 2) : signed(n))
 const where = (p: Location) => '行 ' + p.line + ' · 列 ' + p.col
 const percentage = (v?: number) => (v == null ? '—' : fmt(100 * v, 1) + '%')
 const reviewColors = [
@@ -51,7 +52,7 @@ function reviewLayer(s: Surface) {
 }
 const size = 24
 function surfaceLayer(s: Surface, heat: boolean) {
-  const peak = Math.max(Math.abs(s.min), Math.abs(s.max)) || 1
+  const peak = s.spec.model ? 100 : Math.max(Math.abs(s.min), Math.abs(s.max)) || 1
   const w = s.spec.box.right - s.spec.box.left,
     b = s.blocks
   return rasterLayer(s.spec.box, (rgba, k, i) => {
@@ -122,14 +123,14 @@ export class SurfacePanel {
     if (!s) return
     const p = s.spots[this.selected]
     return [
-      '表面偏差',
+      s.spec.model ? '像素模型' : '表面偏差',
       s.blocks
         ? s.blocks.step + ' × ' + s.blocks.step + ' 中位数' + (s.match?.center ? ' · 已扣中位差' : '')
         : references[s.spec.baseline],
       surfaceStatus(s).title + ' · ' + s.count + ' 处',
       '有效 ' + fmt((100 * s.valid) / s.total, 2) + '%',
       p
-        ? where(p) + ' · ' + signed(p.peak) + ' ' + s.unit
+        ? where(p) + ' · ' + display(s, p.peak) + ' ' + s.unit
         : fmt(s.min, 4) + ' 至 ' + fmt(s.max, 4) + ' ' + s.unit,
     ].join('   ')
   }
@@ -382,7 +383,7 @@ export class SurfacePanel {
     const task = (this.task = new AbortController())
     $('surface').setAttribute('aria-busy', 'true')
     $('surfaceBody').innerHTML =
-      '<div class="reviewState"><progress id="dProgress" max="100" value="0" aria-label="表面检测进度"></progress><span>正在计算偏差</span><button id="dCancel">取消</button></div>'
+      '<div class="reviewState"><progress id="dProgress" max="100" value="0" aria-label="表面检测进度"></progress><span>正在检测</span><button id="dCancel">取消</button></div>'
     $('dCancel').onclick = () => this.escape()
     try {
       const s = await client.call('surface', job, task.signal, n => {
@@ -421,6 +422,7 @@ export class SurfacePanel {
         : ''
     const limit = (limited ? '限值 ' : '筛查 ') + fmt(s.threshold, 4) + ' ' + s.unit
     const warnings = [
+      s.seenTraining && '训练用图，未计入独立评估',
       s.maskIssue && esc(s.maskIssue),
       uncertain
         ? '灰度相关不足，差值仅供复核'
@@ -437,11 +439,11 @@ export class SurfacePanel {
      <div class="sHeadline"><span>${label}</span><small>${limit}</small></div>
      ${shift}
      ${blocks ? `<div class="dMatch">${blocks.step} × ${blocks.step} 中位数<b>${m?.center ? '已扣' : '中位差'} ${signed(blocks.median)}</b></div>` : ''}
-     <div class="sStats"><div>最小<b>${signed(s.min)}</b></div><div>均方根<b>${fmt(s.rms, 4)}</b></div><div>最大<b>${signed(s.max)}</b></div></div>
+     <div class="sStats"><div>最小<b>${display(s, s.min)}</b></div><div>均方根<b>${fmt(s.rms, 4)}</b></div><div>最大<b>${display(s, s.max)}</b></div></div>
      <div class="dCoverage">${blocks ? '可比 ' + comma(s.valid) + ' 块' : '有效'} ${fmt((100 * s.valid) / s.total, 2)}% ${q.ridge ? ' · 两侧各 ' + q.ridge.radius + ' px 未比较' : ''} ${s.firstMissing ? `<button id="dGap" title="${where(s.firstMissing)}">定位缺测</button>` : ''}</div>
      ${warnings.length ? `<p class="dWarning">${warnings.join(' · ')}</p>` : ''}
     </div>
-    <div class="sTabs"><button data-layer="spots">标记</button><button data-layer="heat">偏差图</button>${o ? '<button data-layer="compare" title="对照参考掩膜">核对</button>' : ''}<button data-layer="off">原图</button></div>
+    <div class="sTabs"><button data-layer="spots">标记</button><button data-layer="heat">${q.model ? '分数图' : '偏差图'}</button>${o ? '<button data-layer="compare" title="对照参考掩膜">核对</button>' : ''}<button data-layer="off">原图</button></div>
     ${
       o
         ? `<div id="overlapReport" hidden><div class="sStats">
@@ -456,7 +458,7 @@ export class SurfacePanel {
         )}</div>${o.unknown ? `<div class="dCoverage">未比较 ${comma(o.unknown)} px · 其中参考前景 ${comma(o.unknownTarget)} px</div>` : ''}</div>`
         : ''
     }
-    <div class="dScale"><span>负偏差</span><i></i><span>正偏差</span></div>
+    <div class="dScale">${q.model ? '<span>0</span><i class="dModel"></i><span>100 分</span>' : '<span>负偏差</span><i></i><span>正偏差</span>'}</div>
     <div id="dList"></div>
     <div id="dAt" hidden></div>
     <div class="sFoot"><button id="dSave">保存方案</button>${blocks ? '<button id="dBlocks">逐块 CSV</button>' : ''}<button id="dDetails">检测详情 ${icon('down')}</button></div>
@@ -495,9 +497,15 @@ export class SurfacePanel {
         ['通道', q.channel === 'image' ? '灰度' : this.ws.ds.paired ? 'R / X' : '高度'],
         ['列', b.left + ' – ' + (b.right - 1)],
         ['扫描行', b.top + ' – ' + (b.bottom - 1)],
-        ['方向', signs[q.sign]],
+        ...(q.model
+          ? [
+              ['训练图', q.model.sources.length + ' 张 · 含前景 ' + q.model.foregroundImages + ' 张'],
+              ['采样数', comma(q.model.samples)],
+              ['树数量', String(q.model.trees.length)],
+            ]
+          : [['方向', signs[q.sign]]]),
         ['基准', references[q.baseline] + (q.level !== undefined ? ' · ' + q.level : '')],
-        ['平均偏差', fmt(s.mean, 5) + ' ' + s.unit],
+        [q.model ? '平均分' : '平均偏差', fmt(s.mean, 5) + ' ' + s.unit],
         ['峰谷差', fmt(s.max - s.min, 5) + ' ' + s.unit],
         [blocks ? '最小连片' : '最小面积', q.minimum + amount],
         ...(q.ridge ? ridgeDetails(q.ridge) : []),
@@ -541,7 +549,8 @@ export class SurfacePanel {
       const paint =
         mode === 'off' ? undefined : compare ? reviewLayer(s) : surfaceLayer(s, mode === 'heat')
       if (o) $('overlapReport').hidden = !compare
-      body.querySelector<HTMLElement>('.dScale')!.hidden = compare || mode === 'off'
+      body.querySelector<HTMLElement>('.dScale')!.hidden =
+        compare || mode === 'off' || (!!s.spec.model && mode !== 'heat')
       for (const el of layers) pressed(el, el.dataset.layer === mode)
       this.grid.overlays.paint = paint
         ? (ctx, v, channel) => {
@@ -578,7 +587,7 @@ export class SurfacePanel {
         .slice(start, start + size)
         .map(
           (p, i) =>
-            `<button data-spot="${start + i}"><span>${where(p)}</span><small>${comma(p.count)}${s.blocks ? ' 块' : ' px'}</small><b class="${p.peak > 0 ? 'positive' : 'negative'}">${signed(p.peak)}</b></button>`,
+            `<button data-spot="${start + i}"><span>${where(p)}</span><small>${comma(p.count)}${s.blocks ? ' 块' : ' px'}</small><b class="${p.peak > 0 ? 'positive' : 'negative'}">${display(s, p.peak)}</b></button>`,
         )
         .join('') +
       (spots.length > size
@@ -611,7 +620,7 @@ export class SurfacePanel {
     const area = s.pixelArea
       ? fmt(s.pixelArea * p.count, 4) + ' mm²'
       : p.count + (s.blocks ? ' 块' : ' px')
-    el.innerHTML = `<strong>${loc}</strong><span>${area}</span><span>${b.right - b.left} × ${b.bottom - b.top} px</span><span>均值 ${signed(p.mean)} ${s.unit}</span>`
+    el.innerHTML = `<strong>${loc}</strong><span>${area}</span><span>${b.right - b.left} × ${b.bottom - b.top} px</span><span>均值 ${display(s, p.mean)} ${s.unit}</span>`
     if (s.match) {
       const ref = peerPosition(s.match, p.col, p.line)
       el.innerHTML += `<span class="dPeerAt">参考帧 ${ref.frame} · 行 ${ref.row} · 列 ${ref.col}</span>`

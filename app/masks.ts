@@ -53,7 +53,7 @@ export function foreground(r: Raster) {
   }
   return mask
 }
-async function reference(e: Engine) {
+export async function reference(e: Engine) {
   const file = e.annotation,
     ds = e.active
   check(file && ds.frames === 1, '此数据没有独立参考掩膜')

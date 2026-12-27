@@ -22,7 +22,7 @@ const extended = 'linescan-workbench/plan-2'
 const regional = 'linescan-workbench/plan-3'
 const formatFor = (a: PlanAction) =>
   a.kind === 'laser' ||
-  (a.kind === 'surface' && (a.spec.peer?.pass || a.spec.peer?.block)) ||
+  (a.kind === 'surface' && (a.spec.peer?.pass || a.spec.peer?.block || a.spec.model)) ||
   (a.kind === 'series' && (a.rule.metric === 'zone' || a.rule.metric.endsWith('_zone')))
     ? regional
     : windowAction(a) ||
@@ -144,7 +144,7 @@ function readAction(
     } else {
       const spec = checkedSurface(ds, { ...action.spec, box })
       checked = { kind: 'surface', spec }
-      unit = surfaceUnit(spec.channel, scale)
+      unit = surfaceUnit(spec.channel, scale, spec.baseline)
     }
   } else if (action.kind === 'timing') {
     check(ds.kind !== 'points' && ds.kind !== 'profile' && lineCount(ds) >= 2, '需要连续扫描行')

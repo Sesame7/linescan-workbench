@@ -15,6 +15,7 @@ import { exerciseAdvanced } from './advanced-browser.mjs'
 import { exerciseBatch } from './batch-browser.mjs'
 import { exerciseCommission } from './commission-browser.mjs'
 import { exercisePatterns } from './pattern-browser.mjs'
+import { exerciseTexture } from './texture-browser.mjs'
 import { exerciseLaser } from './laser-browser.mjs'
 import { exerciseMesh } from './mesh-browser.mjs'
 import { exerciseNotes } from './notes-browser.mjs'
@@ -500,6 +501,7 @@ try {
   await exerciseStandard(page, { click, visible, waitText, size, save, photograph, settle })
   await exerciseFlat(page, { click, open, visible, waitText, size, save, photograph, settle })
   await exerciseLaser(page, { click, open, visible, waitText, save, size, photograph, settle })
+  await exerciseTexture(page, { click, open, visible, waitText, save, size, photograph, settle })
   await exerciseProject(page, {
     click,
     open,

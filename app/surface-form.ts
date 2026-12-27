@@ -15,7 +15,11 @@ export function surfaceForm(
   const { ds, grid, index } = ws,
     { peer: p } = spec
   const groups = index.groups.filter(g => g.id !== ds.id && g.kind !== 'points' && g.kind !== 'profile')
-  const refs = groups.length || p ? references : { ...references, peer: '' }
+  const refs = {
+    ...references,
+    peer: groups.length || p ? references.peer : '',
+    model: spec.model ? references.model : '',
+  }
   const channels =
     ws.mode === 'compare'
       ? field(
@@ -46,7 +50,7 @@ export function surfaceForm(
        <label class="pair" id="dCenterRow" hidden><input id="dCenter" type="checkbox">扣除选区中位差</label>
      </div>
      ${field('方向', '<select id="dSign">' + options(signs) + '</select>')}
-     <label class="sGroup"><span>偏差限</span><span class="dUnit">${numeric('dLimit', '偏差限', spec.tolerance, 'min="0" placeholder="自动筛查"')}<span id="dUnit"></span></span></label>
+     <label class="sGroup"><span id="dLimitText">偏差限</span><span class="dUnit">${numeric('dLimit', '偏差限', spec.tolerance, 'min="0" placeholder="自动筛查"')}<span id="dUnit"></span></span></label>
      <div class="sChecks"><label><span id="dMinLabel"></span>${numeric('dMin', '最小面积', spec.minimum, 'min="1"')}</label><label><span id="dValidLabel"></span>${numeric('dValid', '最低有效率', spec.minValid, 'min="0" max="100"')}</label></div>
     </div>
     <p id="dError" class="dWarning" role="alert" hidden></p>
@@ -72,7 +76,23 @@ export function surfaceForm(
     $('dFixed').hidden = base.value !== 'fixed'
     $('dRidge').hidden = !isRidge(base.value)
     $('dReference').hidden = base.value !== 'peer'
-    $('dUnit').textContent = surfaceUnit(channel(), ws.ruler.scaleValues)
+    const learned = base.value === 'model'
+    if (channels) {
+      select('dChannel').disabled = learned
+      if (learned) select('dChannel').value = 'image'
+    }
+    select('dSign').closest('label')!.hidden = learned
+    if (learned) select('dSign').value = 'positive'
+    $('dUnit').textContent = surfaceUnit(
+      channel(),
+      ws.ruler.scaleValues,
+      base.value as SurfaceSpec['baseline'],
+    )
+    const caption = learned ? '分数阈值' : '偏差限'
+    $('dLimitText').textContent = caption
+    input('dLimit').setAttribute('aria-label', caption)
+    input('dLimit').max = learned ? '100' : ''
+    input('dLimit').placeholder = learned ? '0 – 100' : '自动筛查'
     $('dPassRow').hidden = !canRegister() && !pass.checked
     $('dManual').hidden = pass.checked
     const blocked = base.value === 'peer' && block.value !== '1'
@@ -80,7 +100,13 @@ export function surfaceForm(
     $('dMinLabel').textContent = blocked ? '最小连片 · 块' : '最小面积 · px'
     $('dValidLabel').textContent = blocked ? '最低可比率 · %' : '最低有效率 · %'
   }
+  let trained = base.value === 'model'
   base.onchange = () => {
+    if (trained !== (base.value === 'model')) {
+      trained = !trained
+      input('dLimit').value = trained ? String(spec.tolerance) : ''
+      select('dSign').value = trained ? 'positive' : 'both'
+    }
     if (isRidge(base.value)) {
       let area = spec.box
       try {
@@ -128,6 +154,7 @@ export function surfaceForm(
       minimum: input('dMin').valueAsNumber,
       minValid: input('dValid').valueAsNumber,
     }
+    if (actual.baseline === 'model') actual.model = spec.model
     if (actual.baseline === 'fixed') actual.level = input('dLevel').valueAsNumber
     if (isRidge(actual.baseline))
       actual.ridge = { radius: input('dBackground').valueAsNumber, span: input('dSpan').valueAsNumber }

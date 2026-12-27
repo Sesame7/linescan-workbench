@@ -101,6 +101,14 @@ function summary(ws: Workspace, p: Plan) {
       ['扫描行', p.allLines ? '全部' : box.top + ' – ' + (box.bottom - 1)],
       ['基准', references[baseline] + (level === undefined ? '' : ' · ' + level + ' ' + p.unit)],
     )
+    if (a.spec.model)
+      pairs.push(
+        [
+          '训练图',
+          a.spec.model.sources.length + ' 张 · 含前景 ' + a.spec.model.foregroundImages + ' 张',
+        ],
+        ['方案内容', '含树模型和训练文件指纹'],
+      )
     if (a.spec.ridge) pairs.push(...ridgeDetails(a.spec.ridge))
     if (peer) {
       pairs.push(['参考件', peer.name + (peer.reverse ? ' · 反向' : '')])
@@ -117,7 +125,10 @@ function summary(ws: Workspace, p: Plan) {
         ])
     }
     pairs.push(
-      [signs[sign], tolerance === null ? '自动筛查' : tolerance + ' ' + p.unit],
+      [
+        a.spec.model ? '分数阈值' : signs[sign],
+        tolerance === null ? '自动筛查' : tolerance + ' ' + p.unit,
+      ],
       [peer?.block ? '最小连片' : '最小面积', minimum + (peer?.block ? ' 块' : ' px')],
       [peer?.block ? '最低可比率' : '最低有效率', minValid + '%'],
     )

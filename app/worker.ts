@@ -1,4 +1,5 @@
 import { Engine, type Signatures } from './data.ts'
+import { train } from './training.ts'
 import { inspectMasks } from './masks.ts'
 import { inspectFlat } from './flat-field.ts'
 import { evidence, verifyNote, projectIdentity } from './evidence.ts'
@@ -47,6 +48,8 @@ async function handle(req: RequestMessage) {
       const r = await inspectFlat(engine, req.args, progress)
       return send(r, [r.data.buffer])
     }
+    case 'train':
+      return send(await train(engine, req.args.ids, progress))
     case 'masks': {
       const masks = await inspectMasks(engine, req.args.all, progress)
       return send(masks, masks.current ? [masks.current.buffer] : [])
@@ -231,6 +234,7 @@ self.onmessage = ({ data }: { data: RequestMessage | { cancel: number } | { acce
       'align',
       'flat',
       'masks',
+      'train',
       'extract',
       'timing',
       'learnFeature',
