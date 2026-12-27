@@ -4,17 +4,21 @@ import {
   type Options,
   type Points,
   version,
-  recordAt,
   measuredZ,
   inputPoint,
 } from './model.ts'
+import { PlyWriter, pixelFields, rangeFields, rgbFields } from './ply-writer.ts'
 import { ScanPLY } from './scan-vertices.ts'
 
-export function plyBlob(
-  cloud: Pick<Cloud, 'xyz' | 'step' | 'origin' | 'mesh' | 'sourceIds' | 'pointOffset' | 'trace'>,
-  colors?: Uint8Array,
-  ws?: { ds: Dataset; settings: Options },
-) {
+type OutputCloud = Pick<
+  Cloud,
+  'xyz' | 'step' | 'origin' | 'mesh' | 'sourceIds' | 'pointOffset' | 'trace'
+>
+type Context = { ds: Dataset; settings: Options }
+export function plyBlob(cloud: OutputCloud, colors?: Uint8Array, ws?: Context) {
+  return writeCloud(cloud, colors, ws)
+}
+function writeCloud(cloud: OutputCloud, colors?: Uint8Array, ws?: Context, original?: Points) {
   const { xyz, origin } = cloud,
     n = xyz.length / 3
   if (cloud.trace) {
@@ -37,8 +41,6 @@ export function plyBlob(
   const mesh = cloud.mesh,
     edits = mesh?.edits
   const header = [
-    'ply',
-    'format binary_little_endian 1.0',
     'comment LineScan Workbench - coordinates in source units',
     'comment workbench_version ' + version,
     source?.ds.coordinates
@@ -79,77 +81,38 @@ export function plyBlob(
           'comment lsw_edit 0 measured, 1 smoothed, 2 inferred. lsw_original_z is the unmodified reading, invalid for inferred points',
         ]
       : []),
-    'element vertex ' + n,
-    'property double x',
-    'property double y',
-    'property double z',
-    ...(paged ? ['property double input_index'] : []),
-    ...(colors ? ['property uchar red', 'property uchar green', 'property uchar blue'] : []),
-    ...(origin ? ['property uint column', 'property uint scan_line'] : []),
-    ...(source ? ['property uint height_frame', 'property uint height_row'] : []),
-    ...(edits ? ['property uchar lsw_edit', 'property double lsw_original_z'] : []),
-    ...(mesh ? ['element face ' + mesh.faces.length / 3, 'property list uchar int vertex_indices'] : []),
-    'end_header',
-    '',
-  ].join('\n')
-  const stride =
-    24 + (paged ? 8 : 0) + (source ? 16 : origin ? 8 : 0) + (edits ? 9 : 0) + (colors ? 3 : 0)
-  const bytes = new ArrayBuffer(n * stride + (mesh ? (13 * mesh.faces.length) / 3 : 0)),
-    view = new DataView(bytes)
-  let pos = 0
+  ]
+  const out = new PlyWriter(
+    [
+      ...(paged ? (['double input_index'] as const) : []),
+      ...(colors ? rgbFields : []),
+      ...(source ? rangeFields : origin ? pixelFields : []),
+      ...(edits ? (['uchar lsw_edit', 'double lsw_original_z'] as const) : []),
+    ],
+    n,
+  )
   for (let i = 0; i < n; i++) {
-    for (let j = 0; j < 3; j++) {
-      view.setFloat64(pos, xyz[i * 3 + j], true)
-      pos += 8
-    }
-    if (paged) {
-      view.setFloat64(pos, inputPoint(cloud, i), true)
-      pos += 8
-    }
-    if (colors) for (let j = 0; j < 3; j++) view.setUint8(pos++, colors[i * 3 + j])
-    if (origin) {
-      view.setUint32(pos, origin[i * 2], true)
-      view.setUint32(pos + 4, origin[i * 2 + 1], true)
-      pos += 8
-      if (source) {
-        const r = recordAt(source.ds, origin[i * 2 + 1], source.settings.offset)
-        view.setUint32(pos, r.frame, true)
-        view.setUint32(pos + 4, r.row, true)
-        pos += 8
-      }
-    }
+    const z = original ? measuredZ(original, i) : xyz[3 * i + 2]
+    if (original && !Number.isFinite(z)) continue
+    out.vertex(xyz[3 * i], xyz[3 * i + 1], z)
+    if (paged) out.double(inputPoint(cloud, i))
+    if (colors) out.rgb(colors, 3 * i)
+    if (origin) out.source(origin, i, source?.ds, source?.settings.offset)
     if (edits) {
-      view.setUint8(pos++, edits.codes[i])
-      view.setFloat64(pos, edits.raw[i], true)
-      pos += 8
+      out.byte(edits.codes[i])
+      out.double(edits.raw[i])
     }
   }
-  if (mesh)
-    for (let i = 0; i < mesh.faces.length; i += 3) {
-      view.setUint8(pos++, 3)
-      for (let j = 0; j < 3; j++) {
-        view.setInt32(pos, mesh.faces[i + j], true)
-        pos += 4
-      }
-    }
-  return new Blob([header, bytes], { type: 'application/octet-stream' })
+  return out.finish(header, mesh?.faces)
 }
 
 export function originals(p: Points) {
-  if (!p.mesh?.edits)
-    return plyBlob({ xyz: p.xyz, step: 1, pointOffset: p.pointOffset, trace: p.trace }, p.rgb)
-  const n = p.xyz.length / 3 - p.mesh.edits.filled
-  const xyz = new Float64Array(3 * n),
-    rgb = p.rgb ? new Uint8Array(3 * n) : undefined
-  let k = 0
-  for (let i = 0; i < p.xyz.length; i += 3) {
-    const z = measuredZ(p, i / 3)
-    if (!Number.isFinite(z)) continue
-    xyz[k] = p.xyz[i]
-    xyz[k + 1] = p.xyz[i + 1]
-    xyz[k + 2] = z
-    if (rgb && p.rgb) for (let j = 0; j < 3; j++) rgb[k + j] = p.rgb[i + j]
-    k += 3
-  }
-  return plyBlob({ xyz, step: 1 }, rgb)
+  // Do not build a second full-size cloud to skip inferred vertices.
+  const original = p.mesh?.edits ? p : undefined
+  return writeCloud(
+    { xyz: p.xyz, step: 1, pointOffset: p.pointOffset, trace: p.trace },
+    p.rgb,
+    undefined,
+    original,
+  )
 }

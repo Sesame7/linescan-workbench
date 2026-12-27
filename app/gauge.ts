@@ -1,3 +1,4 @@
+import { PlyWriter, rgbFields } from './ply-writer.ts'
 import type { Input } from './model.ts'
 
 /** A fixture with four features in millimetres. The measurement code receives only PLY
@@ -75,26 +76,11 @@ export function gaugeFile(): Input {
       (i % 3 ? -1 : 1) * (16 + noise() * 6),
       212,
     )
-  const n = points.length / 6
-  const header = [
-    'ply',
-    'format binary_little_endian 1.0',
-    'element vertex ' + n,
-    'property double x',
-    'property double y',
-    'property double z',
-    'property uchar red',
-    'property uchar green',
-    'property uchar blue',
-    'end_header',
-    '',
-  ].join('\n')
-  const data = new DataView(new ArrayBuffer(n * 27))
-  for (let i = 0; i < n; i++)
-    for (let k = 0; k < 3; k++) {
-      data.setFloat64(27 * i + 8 * k, points[i * 6 + k], true)
-      data.setUint8(27 * i + 24 + k, points[i * 6 + 3 + k])
-    }
+  const out = new PlyWriter(rgbFields, points.length / 6)
+  for (let i = 0; i < points.length; i += 6) {
+    out.vertex(points[i], points[i + 1], points[i + 2])
+    out.rgb(points, i + 3)
+  }
   const path = '倾斜样件.ply'
-  return { path, file: new File([header, data.buffer], path) }
+  return { path, file: new File([out.finish([])], path) }
 }

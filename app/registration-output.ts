@@ -1,3 +1,4 @@
+import { PlyWriter, rgbFields } from './ply-writer.ts'
 import { check, inputPoint, version } from './model.ts'
 import type { Engine } from './data.ts'
 import { csvBlob, row } from './csv.ts'
@@ -154,8 +155,6 @@ export async function differenceFile(e: Engine, job: DifferenceFile, progress?: 
   const tree = await Neighborhood.build(q.xyz, 3, n => tick(0.3 * n), undefined, true)
   const count = p.xyz.length / 3
   const head = [
-    'ply',
-    'format binary_little_endian 1.0',
     'comment LineScan Workbench ' + version,
     'comment reference XYZ in input units, measured points only',
     'comment direction ' + side,
@@ -163,21 +162,12 @@ export async function differenceFile(e: Engine, job: DifferenceFile, progress?: 
     'comment matrix_current_to_reference ' + matrix(t).join(' '),
     'comment source_digest ' + a.digest,
     'comment reference_digest ' + b.digest,
-    'element vertex ' + count,
-    'property double x',
-    'property double y',
-    'property double z',
-    'property double input_index',
-    'property double nearest_index',
-    'property double distance',
-    'property uchar red',
-    'property uchar green',
-    'property uchar blue',
-    'end_header',
-    '',
-  ].join('\n')
-  const bytes = new Uint8Array(51 * count)
-  const data = new DataView(bytes.buffer)
+  ]
+  const out = new PlyWriter(
+    ['double input_index', 'double nearest_index', 'double distance', ...rgbFields],
+    count,
+  )
+  const rgb = new Uint8Array(3)
   const tmp: Vec = [0, 0, 0]
   await visitDistances(
     p,
@@ -186,15 +176,16 @@ export async function differenceFile(e: Engine, job: DifferenceFile, progress?: 
     scale.xyz ?? 1,
     n => tick(0.3 + 0.69 * n),
     (i, j, d) => {
-      const k = 51 * i
       if (!reverse) mapped(t, p.xyz, 3 * i, tmp)
-      for (let c = 0; c < 3; c++) data.setFloat64(k + 8 * c, reverse ? p.xyz[3 * i + c] : tmp[c], true)
-      data.setFloat64(k + 24, inputPoint(p, i), true)
-      data.setFloat64(k + 32, inputPoint(q, j), true)
-      data.setFloat64(k + 40, d, true)
-      tintGap(d, limit, bytes, k + 48)
+      if (reverse) out.vertex(p.xyz[3 * i], p.xyz[3 * i + 1], p.xyz[3 * i + 2])
+      else out.vertex(tmp[0], tmp[1], tmp[2])
+      out.double(inputPoint(p, i))
+      out.double(inputPoint(q, j))
+      out.double(d)
+      tintGap(d, limit, rgb, 0)
+      out.rgb(rgb, 0)
     },
   )
   await tick(1, true)
-  return new Blob([head, bytes], { type: 'application/octet-stream' })
+  return out.finish(head)
 }

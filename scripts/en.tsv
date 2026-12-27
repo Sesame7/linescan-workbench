@@ -2685,3 +2685,5 @@ ZIP64 偏移量过大	ZIP64 offset too large
 模拟复核	Simulation checks
 周期与脉冲	Period and pulses
 取样范围	Sampling area
+PLY 顶点字段不完整	Incomplete PLY vertex
+PLY 三角面无效	Invalid PLY triangle

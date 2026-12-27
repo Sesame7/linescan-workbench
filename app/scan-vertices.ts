@@ -1,3 +1,4 @@
+import { PlyWriter, pixelFields, rgbFields } from './ply-writer.ts'
 import { check, version } from './model.ts'
 
 /** Acquisition coordinates are retained separately from local point indices.
@@ -47,65 +48,38 @@ export function scanBasis(fields: string[]): ScanBasis {
  * second pass over source files, or sampling budget from the renderer. */
 export class ScanPLY {
   private basis: ScanBasis
-  private stride: number
-  private chunk = new DataView(new ArrayBuffer(0))
-  private bytes = 0
+  private writer: PlyWriter
   private count = 0
-  private blocks: BlobPart[] = []
   constructor(basis: ScanBasis, color = false) {
     this.basis = basis
-    this.stride = color ? 55 : 52
-  }
-  private flush() {
-    if (this.bytes) this.blocks.push(new Uint8Array(this.chunk.buffer as ArrayBuffer, 0, this.bytes))
-    this.bytes = 0
+    this.writer = new PlyWriter([
+      ...pixelFields,
+      'double height_frame',
+      'uint height_row',
+      'double source_encoder',
+      ...(color ? rgbFields : []),
+    ])
   }
   add(x: number, y: number, z: number, col: number, line: number, pulse: number, rgb?: Uint8Array) {
-    if (this.bytes === this.chunk.byteLength) {
-      this.flush()
-      this.chunk = new DataView(new ArrayBuffer(this.stride * 16384))
-    }
-    const d = this.chunk,
-      offset = this.bytes
     const { frame, row } = scanRecord(this.basis, line)
-    d.setFloat64(offset, x, true)
-    d.setFloat64(offset + 8, y, true)
-    d.setFloat64(offset + 16, z, true)
-    d.setUint32(offset + 24, col, true)
-    d.setUint32(offset + 28, line, true)
-    d.setFloat64(offset + 32, frame, true)
-    d.setUint32(offset + 40, row, true)
-    d.setFloat64(offset + 44, pulse, true)
-    if (rgb) for (let j = 0; j < 3; j++) d.setUint8(offset + 52 + j, rgb[3 * this.count + j])
-    this.bytes += this.stride
+    const out = this.writer
+    out.vertex(x, y, z)
+    out.uint(col)
+    out.uint(line)
+    out.double(frame)
+    out.uint(row)
+    out.double(pulse)
+    if (rgb) out.rgb(rgb, 3 * this.count)
     this.count++
   }
   finish() {
-    this.flush()
     const { first, rows, lag, sign, origin, unit } = this.basis
-    const header = [
-      'ply',
-      'format binary_little_endian 1.0',
+    return this.writer.finish([
       'comment LineScan Workbench ' + version + ' - XYZ in millimetres',
       'comment ' + scanTag + ' 1 ' + [first, rows, lag, sign, origin, unit].join(' '),
       'comment Y = sign * (source_encoder - first_pulse) * mm_per_pulse',
       'comment column and scan_line are zero based in the original scan',
-      'element vertex ' + this.count,
-      'property double x',
-      'property double y',
-      'property double z',
-      'property uint column',
-      'property uint scan_line',
-      'property double height_frame',
-      'property uint height_row',
-      'property double source_encoder',
-      ...(this.stride === 55
-        ? ['property uchar red', 'property uchar green', 'property uchar blue']
-        : []),
-      'end_header',
-      '',
-    ].join('\n')
-    return new Blob([header, ...this.blocks], { type: 'application/octet-stream' })
+    ])
   }
 }
 

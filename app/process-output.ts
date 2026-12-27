@@ -1,3 +1,4 @@
+import { PlyWriter, rangeFields, rgbFields } from './ply-writer.ts'
 import {
   inputPoint,
   recordAt,
@@ -256,8 +257,6 @@ export function processedPLY(v: Preview, context: OutputContext) {
   const d = r.datum
   const transformed = stage === 'parts' || stage === 'level'
   const header = [
-    'ply',
-    'format binary_little_endian 1.0',
     'comment LineScan Workbench ' + stage,
     'comment workbench_version ' + version,
     'comment sampling_step ' + cloud.step,
@@ -279,69 +278,28 @@ export function processedPLY(v: Preview, context: OutputContext) {
     ...(c.origin
       ? ['comment height_offset_lines ' + s.offset, 'comment input_line_pitch ' + s.pitch]
       : []),
-    'element vertex ' + n,
-    'property double x',
-    'property double y',
-    'property double z',
-    'property uchar red',
-    'property uchar green',
-    'property uchar blue',
-    'property uint region_id',
-    c.pointOffset != null ? 'property double input_index' : 'property uint input_index',
-    ...(stage === 'rejects' ? ['property uchar kept'] : []),
-    ...(transformed
-      ? ['property double input_x', 'property double input_y', 'property double input_z']
-      : []),
-    ...(c.origin
-      ? [
-          'property uint column',
-          'property uint scan_line',
-          'property uint height_frame',
-          'property uint height_row',
-        ]
-      : []),
-    'end_header',
-    '',
-  ].join('\n')
-  const buffer = new ArrayBuffer(
-    n *
-      (35 +
-        (c.pointOffset != null ? 4 : 0) +
-        (transformed ? 24 : 0) +
-        (c.origin ? 16 : 0) +
-        (stage === 'rejects' ? 1 : 0)),
+  ]
+  const out = new PlyWriter(
+    [
+      ...rgbFields,
+      'uint region_id',
+      c.pointOffset != null ? 'double input_index' : 'uint input_index',
+      ...(stage === 'rejects' ? (['uchar kept'] as const) : []),
+      ...(transformed ? (['double input_x', 'double input_y', 'double input_z'] as const) : []),
+      ...(c.origin ? rangeFields : []),
+    ],
+    n,
   )
-  const data = new DataView(buffer)
-  let offset = 0
-  function point(xyz: Float64Array, i: number) {
-    for (let j = 0; j < 3; j++) {
-      data.setFloat64(offset, xyz[3 * i + j], true)
-      offset += 8
-    }
-  }
-  function uint(x: number) {
-    data.setUint32(offset, x, true)
-    offset += 4
-  }
   for (let i = 0; i < n; i++) {
     const src = ids[i]
-    point(cloud.xyz, i)
-    for (let j = 0; j < 3; j++) data.setUint8(offset++, colors[3 * i + j])
-    uint(Math.max(0, r.labels[src]))
-    if (c.pointOffset != null) {
-      data.setFloat64(offset, inputPoint(c, src), true)
-      offset += 8
-    } else uint(inputPoint(c, src))
-    if (stage === 'rejects') data.setUint8(offset++, Number(r.labels[src] >= 0))
-    if (transformed) point(c.xyz, src)
-    if (c.origin) {
-      const line = c.origin[2 * src + 1],
-        pos = recordAt(ds, line, s.offset)
-      uint(c.origin[2 * src])
-      uint(line)
-      uint(pos.frame)
-      uint(pos.row)
-    }
+    out.vertex(cloud.xyz[3 * i], cloud.xyz[3 * i + 1], cloud.xyz[3 * i + 2])
+    out.rgb(colors, 3 * i)
+    out.uint(Math.max(0, r.labels[src]))
+    if (c.pointOffset != null) out.double(inputPoint(c, src))
+    else out.uint(inputPoint(c, src))
+    if (stage === 'rejects') out.byte(Number(r.labels[src] >= 0))
+    if (transformed) for (let j = 0; j < 3; j++) out.double(c.xyz[3 * src + j])
+    if (c.origin) out.source(c.origin, src, ds, s.offset)
   }
-  return new Blob([header, buffer], { type: 'application/octet-stream' })
+  return out.finish(header)
 }
