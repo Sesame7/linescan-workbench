@@ -32,7 +32,7 @@ import { exerciseLive, exerciseFileHandle } from './live-browser.mjs'
 import { exerciseStandard } from './standard-browser.mjs'
 import { exerciseFlat } from './flat-browser.mjs'
 import { exerciseProject } from './project-browser.mjs'
-import { exerciseLanguage } from './language-browser.mjs'
+import { exerciseLanguage, exerciseSynthetic } from './language-browser.mjs'
 import { exerciseSimulation } from './simulation-browser.mjs'
 import { exerciseProcessing } from './process-browser.mjs'
 
@@ -70,6 +70,7 @@ const cases = {
   planes: exerciseLaserStandards,
   project: exerciseProject,
   language: exerciseLanguage,
+  synthetic: exerciseSynthetic,
   simulation: exerciseSimulation,
   lifetime: exerciseLifetime,
   sample: exerciseSample,
@@ -78,7 +79,7 @@ const flags = process.argv.slice(2)
 const only = flags.find(a => a.startsWith('--only='))
 const selected = only
   ? Array.from(new Set(only.slice(7).split(',')))
-  : Object.keys(cases).filter(k => k !== 'sample' || flags.includes('--sample'))
+  : Object.keys(cases).filter(k => k !== 'synthetic' && (k !== 'sample' || flags.includes('--sample')))
 for (const name of selected)
   assert.ok(
     Object.hasOwn(cases, name),

@@ -128,3 +128,35 @@ export async function exerciseLanguage(
     'Chinese ↔ English recipes, project, history, evidence, original names and mobile layout OK',
   )
 }
+
+// The release bundle includes a smaller edition without any real capture.
+export async function exerciseSynthetic(page, { click, save, loaded, waitText, content }) {
+  await click('#trySample')
+  await loaded()
+  await waitText('#fileTitle', '示例')
+  await page.keyboard.press('Control+s')
+  const old = await save('#projectAccept', 'demo.lsw-project.json')
+  for (const lang of ['zh', 'en']) {
+    const file = 'dist/synthetic/LineScan-Workbench' + (lang === 'en' ? '-en' : '') + '.html'
+    await page.goto(pathToFileURL(resolve(file)).href)
+    await page.waitForSelector('#openFirst')
+    assert.equal(await page.locator('[data-open=demo]').count(), 0)
+    assert.equal((await content('#example')).trim(), '')
+    await click('#trySample')
+    await loaded()
+    await waitText('#fileTitle', lang === 'en' ? 'Step gauge' : '模拟样件')
+    const title = await content('#fileTitle')
+    await page.setInputFiles('#fileDialog', old)
+    await click('#projectAccept')
+    await waitText('#toast', lang === 'en' ? 'rail vehicle sample' : '带车体示例')
+    assert.equal(await content('#fileTitle'), title)
+    await page.setInputFiles('#fileDialog', resolve('dist/panel.lsw-project.zip'))
+    await click('#projectAccept')
+    await loaded()
+    await waitText('#fileTitle', '02-shift')
+    await page.waitForSelector('#panels[aria-busy=false]')
+  }
+  console.log(
+    'Both synthetic editions: simulated initial view, rollback on a vehicle project and portable project restore OK',
+  )
+}

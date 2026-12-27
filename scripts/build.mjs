@@ -2,26 +2,19 @@ import { build, transform } from 'esbuild'
 import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
-import { signatures, ranges, alignment } from './manifest.mjs'
+import { zipSync, strToU8 } from 'fflate'
 import { sampleData } from './sample-data.mjs'
 import { english } from './english.mjs'
 
 process.chdir(fileURLToPath(new URL('..', import.meta.url)))
 const read = p => readFile(p, 'utf8')
 const { version } = JSON.parse(await read('package.json'))
-const demo = await sampleData()
-const define = {
+const shared = {
   __LAZ_WASM__: JSON.stringify(
     (await readFile('node_modules/laz-perf/lib/worker/laz-perf.wasm')).toString('base64'),
   ),
   __WORKBENCH_VERSION__: JSON.stringify(version),
   __STRIP_SUITE__: JSON.stringify(await read('docs/plans/strip.lsw.json')),
-  __ALIGNMENT__: JSON.stringify(alignment),
-  __LR_SIGNATURES__: JSON.stringify(signatures),
-  __LR_RANGES__: JSON.stringify(ranges),
-  __EXAMPLE_WIDTH__: JSON.stringify(demo.width),
-  __EXAMPLE_HEIGHT__: JSON.stringify(demo.height),
-  __EXAMPLE_SIZE__: JSON.stringify(demo.size),
 }
 const debug = process.argv.includes('--debug')
 // esbuild has already erased type-only imports here. Check the actual runtime graph.
@@ -39,7 +32,7 @@ function checkImports({ inputs }) {
   }
   for (const file of Object.keys(inputs)) visit(file)
 }
-const bundle = async (entry, locale) => {
+const bundle = async (entry, define, locale) => {
   const result = await build({
     entryPoints: ['app/' + entry + '.ts'],
     bundle: true,
@@ -109,10 +102,10 @@ const icon = layout
   .match(/<svg\b[^>]*>[\s\S]*?<\/svg>/)?.[0]
   .replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')
 if (!icon) throw Error('Missing application icon')
-async function render(layout, locale) {
+async function render(layout, define, demo, locale) {
   const [app, worker, css] = await Promise.all([
-    bundle('main', locale),
-    bundle('worker', locale),
+    bundle('main', define, locale),
+    bundle('worker', define, locale),
     styles(locale ? locale.css(sourceCSS) : sourceCSS),
   ])
   const fields = {
@@ -120,7 +113,7 @@ async function render(layout, locale) {
     ICON: Buffer.from(icon).toString('base64'),
     APP: app,
     WORKER: worker,
-    SAMPLE: demo.packed.toString('base64'),
+    SAMPLE: demo?.packed.toString('base64') ?? '',
     CSS: css.code,
     LICENSES: legal(!!locale).replace(/<\/script/gi, '<\\/script'),
   }
@@ -129,52 +122,88 @@ async function render(layout, locale) {
     return fields[name]
   })
 }
-const html = await render(layout)
+
 const locale = await english()
-const translated = await render(locale.html(layout), locale)
-const unused = locale.audit()
-if (unused.length) throw Error('Unused English phrases in scripts/en.tsv — ' + unused.join(', '))
-const dest = 'dist/LineScan-Workbench.html'
-const enDest = 'dist/LineScan-Workbench-en.html'
-await mkdir('dist', { recursive: true })
-await writeFile(dest, html)
-await writeFile(enDest, translated)
-const tool = 'dist/LineScan-CLI.mjs'
-const cli = await build({
-  stdin: {
-    contents: `import {cli} from './scripts/cli.mjs';await cli({signatures:__LR_SIGNATURES__,alignment:__ALIGNMENT__,ranges:__LR_RANGES__})`,
-    resolveDir: process.cwd(),
-  },
-  platform: 'node',
-  banner: {
-    js: "import { createRequire } from 'node:module'; const require=createRequire(import.meta.url), __dirname=import.meta.dirname;",
-  },
-  bundle: true,
-  write: false,
-  minify: !debug,
-  format: 'esm',
-  metafile: true,
-  target: 'node22',
-  charset: 'utf8',
-  legalComments: 'none',
-  define,
-})
-checkImports(cli.metafile)
-const program = cli.outputFiles[0].text + '\n/*\n' + legal(true).replaceAll('*/', '* /') + '\n*/\n'
-await writeFile(tool, program)
-const artifacts = [
-  [dest, html],
-  [enDest, translated],
-  [tool, program],
-]
-if (process.argv.includes('--examples')) {
-  globalThis.__WORKBENCH_VERSION__ = version
-  const { writeExamples } = await import('./examples.mjs')
-  artifacts.push(...(await writeExamples(version)))
+async function programs(includeCaptures) {
+  // The synthetic build also works in a checkout without assets or datasets.
+  const demo = includeCaptures ? await sampleData() : undefined
+  const {
+    signatures = {},
+    ranges = {},
+    alignment,
+  } = includeCaptures ? await import('./manifest.mjs') : {}
+  const define = {
+    ...shared,
+    __ALIGNMENT__: JSON.stringify(alignment) ?? 'undefined',
+    __LR_SIGNATURES__: JSON.stringify(signatures),
+    __LR_RANGES__: JSON.stringify(ranges),
+    __EXAMPLE_WIDTH__: JSON.stringify(demo?.width ?? 0),
+    __EXAMPLE_HEIGHT__: JSON.stringify(demo?.height ?? 0),
+    __EXAMPLE_SIZE__: JSON.stringify(demo?.size ?? 0),
+  }
+  const html = await render(layout, define, demo)
+  const translated = await render(locale.html(layout), define, demo, locale)
+  const unused = locale.audit()
+  if (unused.length) throw Error('Unused English phrases in scripts/en.tsv — ' + unused.join(', '))
+  const cli = await build({
+    stdin: {
+      contents: `import {cli} from './scripts/cli.mjs';await cli({signatures:__LR_SIGNATURES__,alignment:__ALIGNMENT__,ranges:__LR_RANGES__})`,
+      resolveDir: process.cwd(),
+    },
+    platform: 'node',
+    banner: {
+      js: "import { createRequire } from 'node:module'; const require=createRequire(import.meta.url), __dirname=import.meta.dirname;",
+    },
+    bundle: true,
+    write: false,
+    minify: !debug,
+    format: 'esm',
+    metafile: true,
+    target: 'node22',
+    charset: 'utf8',
+    legalComments: 'none',
+    define,
+  })
+  checkImports(cli.metafile)
+  const program = cli.outputFiles[0].text + '\n/*\n' + legal(true).replaceAll('*/', '* /') + '\n*/\n'
+
+  return {
+    'LineScan-Workbench.html': strToU8(html),
+    'LineScan-Workbench-en.html': strToU8(translated),
+    'LineScan-CLI.mjs': strToU8(program),
+  }
 }
-const sums = artifacts.map(([path, body]) => {
-  const digest = createHash('sha256').update(body).digest('hex')
-  console.log(path, (Buffer.byteLength(body) / 1e6).toFixed(2) + ' MB', digest)
-  return digest + '  ' + path.slice(5) + '\n'
-})
-await writeFile('dist/SHA256SUMS.txt', sums.join(''))
+async function output(dir, files) {
+  await mkdir(dir, { recursive: true })
+  let sums = ''
+  for (const [name, body] of Object.entries(files)) {
+    const path = dir + '/' + name
+    const digest = createHash('sha256').update(body).digest('hex')
+    console.log(path, (body.byteLength / 1e6).toFixed(2) + ' MB', digest)
+    sums += digest + '  ' + name + '\n'
+    await writeFile(path, body)
+  }
+  await writeFile(dir + '/SHA256SUMS.txt', sums)
+  return strToU8(sums)
+}
+
+const syntheticOnly = process.argv.includes('--synthetic')
+const examples = process.argv.includes('--examples') && !syntheticOnly
+const extra = {}
+if (syntheticOnly || examples) {
+  const clean = await programs(false)
+  const sums = await output('dist/synthetic', clean)
+  if (examples)
+    extra['LineScan-Synthetic.zip'] = zipSync(
+      { ...clean, 'SHA256SUMS.txt': sums, LICENSE: strToU8(own), 'NOTICE.md': strToU8(notice) },
+      { mtime: new Date(2024, 0, 1) },
+    )
+}
+if (!syntheticOnly) {
+  if (examples) {
+    globalThis.__WORKBENCH_VERSION__ = version
+    const { buildExamples } = await import('./examples.mjs')
+    Object.assign(extra, await buildExamples(version))
+  }
+  await output('dist', { ...(await programs(true)), ...extra })
+}

@@ -12,6 +12,7 @@ const artifacts = new Set([
   'LineScan-Workbench.html',
   'LineScan-Workbench-en.html',
   'LineScan-CLI.mjs',
+  'LineScan-Synthetic.zip',
   'LineScan-Examples.zip',
   'panel.lsw-project.zip',
 ])
@@ -47,8 +48,8 @@ for (const name of ['LineScan-Workbench.html', 'LineScan-Workbench-en.html', 'Li
   assert.match(code, /实拍数据|Materials derived from real captures/)
 }
 const program = resolve('dist/LineScan-CLI.mjs')
-const run = args => {
-  const result = spawnSync(process.execPath, [program, ...args], {
+const run = (args, cli = program) => {
+  const result = spawnSync(process.execPath, [cli, ...args], {
     cwd: dir,
     encoding: 'utf8',
     timeout: 120000,
@@ -112,6 +113,31 @@ async function evaluate(name, input, groups = [], params = {}) {
 }
 run(['--project', 'panel.lsw-project.zip', '--out', 'saved', '--compact'])
 const saved = await json('saved/run.json')
+const synthetic = unzipSync(await read('LineScan-Synthetic.zip'))
+const inner = Buffer.from(synthetic['SHA256SUMS.txt']).toString().trim().split(/\r?\n/)
+assert.equal(inner.length, 3)
+assert.deepEqual(
+  Object.keys(synthetic).sort(),
+  [
+    'LICENSE',
+    'LineScan-CLI.mjs',
+    'LineScan-Workbench-en.html',
+    'LineScan-Workbench.html',
+    'NOTICE.md',
+    'SHA256SUMS.txt',
+  ].sort(),
+)
+for (const line of inner) {
+  const [digest, name] = line.split('  '),
+    code = Buffer.from(synthetic[name])
+  assert.equal(createHash('sha256').update(code).digest('hex'), digest)
+  assert.ok(code.equals(await read('synthetic/' + name)), name)
+  assert.doesNotMatch(code.toString(), /2024-3-1_10_|[0-9a-f]{64}/)
+  if (name.endsWith('.html')) assert.match(code.toString(), /<script id="example"[^>]*>\s*<\/script>/)
+}
+await writeFile(join(dir, 'synthetic.mjs'), synthetic['LineScan-CLI.mjs'])
+run(['--project', 'panel.lsw-project.zip', '--out', 'synthetic', '--compact'], 'synthetic.mjs')
+assert.deepEqual((await json('synthetic/run.json')).groups, saved.groups)
 assert.deepEqual(
   saved.groups[0].items.map(i => i.over),
   [82, 71, 45],

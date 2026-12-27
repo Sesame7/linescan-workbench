@@ -1,6 +1,6 @@
 // Only the named fixtures and checked-in plans below enter the public bundle.
 // Keep working captures, training files and the original camera data separate.
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { strToU8, unzipSync, zipSync } from 'fflate'
 import { Engine } from '../app/data.ts'
 import { version } from '../app/model.ts'
@@ -26,7 +26,7 @@ const archive = (files, level = 4) => zipSync(files, { level, mtime: new Date(20
 const bytes = async blob => new Uint8Array(await blob.arrayBuffer())
 const profiles = (files, truth) => archive({ ...files, 'truth.json': strToU8(toJSON(truth)) })
 
-export async function writeExamples(release) {
+export async function buildExamples(release) {
   if (version !== release) throw Error('Unexpected sample version ' + version)
   const panel = archive(unzipSync(await bytes(await projectSample())))
   const record = await exampleLines()
@@ -92,11 +92,5 @@ export async function writeExamples(release) {
   for (const [name, data] of Object.entries(set)) {
     if (!(data instanceof Uint8Array) || !data.length) throw Error('Empty sample ' + name)
   }
-  const examples = archive(set)
-  const outputs = [
-    ['dist/panel.lsw-project.zip', panel],
-    ['dist/LineScan-Examples.zip', examples],
-  ]
-  for (const [path, data] of outputs) await writeFile(path, data)
-  return outputs
+  return { 'panel.lsw-project.zip': panel, 'LineScan-Examples.zip': archive(set) }
 }

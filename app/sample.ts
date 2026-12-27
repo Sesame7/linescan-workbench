@@ -8,6 +8,7 @@ declare const __EXAMPLE_WIDTH__: number
 declare const __EXAMPLE_HEIGHT__: number
 declare const __EXAMPLE_SIZE__: number
 export function example(): { entry: Entry; rasters: Raster[] } {
+  if (typeof __EXAMPLE__ === 'undefined' || !__EXAMPLE__) throw Error('此工程需要带车体示例的工作台')
   const compressed = binaryBytes(__EXAMPLE__)
   const width = __EXAMPLE_WIDTH__,
     height = __EXAMPLE_HEIGHT__

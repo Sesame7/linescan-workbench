@@ -384,6 +384,11 @@ function picker(id: string) {
   el.value = ''
   el.click()
 }
+declare const __EXAMPLE_SIZE__: number
+if (!__EXAMPLE_SIZE__) {
+  $('trySample').dataset.open = 'reference'
+  $('vehicleDemo').remove()
+}
 setupIcons()
 drawMark()
 bindMenus(id => {

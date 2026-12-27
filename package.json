@@ -1,6 +1,6 @@
 {
   "name": "linescan-workbench",
-  "version": "0.68.0",
+  "version": "0.69.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -10,6 +10,7 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
+    "build:synthetic": "node scripts/build.mjs --synthetic",
     "bundle": "node scripts/build.mjs --examples",
     "inspect": "node scripts/inspect.mjs",
     "sample:plans": "node scripts/strip.mjs",
@@ -19,7 +20,7 @@
     "test:sample": "node test/sample.mjs",
     "test:sample:browser": "node test/browser.mjs --sample",
     "test:cli": "node test/cli.mjs",
-    "test:examples": "node test/examples.mjs",
+    "test:examples": "node test/examples.mjs && node test/browser.mjs --only=synthetic",
     "verify": "npm run check && npm test && npm run build && npm run test:cli && npm run test:browser",
     "format": "prettier --write app scripts test package.json tsconfig.json",
     "format:check": "prettier --check app scripts test package.json tsconfig.json"
