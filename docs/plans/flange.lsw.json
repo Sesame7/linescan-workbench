@@ -1,0 +1,67 @@
+{
+  "schema": "linescan-workbench/suite-1",
+  "version": "0.38.0",
+  "name": "法兰对照",
+  "tasks": [
+    {
+      "name": "密封面凹坑",
+      "plan": {
+        "schema": "linescan-workbench/plan-2",
+        "version": "0.38.0",
+        "input": {
+          "cols": 480,
+          "image": "PNG · 8",
+          "height": "TIFF · 32F · XYZ",
+          "rgb": true,
+          "paired": false,
+          "axis": true,
+          "coordinates": "map",
+          "points": null,
+          "ordinate": null,
+          "preset": "",
+          "raw": null
+        },
+        "settings": {
+          "reverse": false,
+          "scan": false,
+          "offset": 0,
+          "pitch": 1,
+          "step": 1,
+          "floor": null,
+          "ceiling": null,
+          "missing": null
+        },
+        "scale": {
+          "z": 1,
+          "x": 1
+        },
+        "allLines": false,
+        "action": {
+          "kind": "surface",
+          "spec": {
+            "box": {
+              "left": 307,
+              "right": 342,
+              "top": 155,
+              "bottom": 200
+            },
+            "channel": "height",
+            "baseline": "peer",
+            "sign": "both",
+            "tolerance": 0.3,
+            "minimum": 10,
+            "minValid": 95,
+            "peer": {
+              "name": "000",
+              "reverse": false,
+              "dx": 0,
+              "dy": 0,
+              "radius": 0
+            }
+          }
+        },
+        "unit": "mm"
+      }
+    }
+  ]
+}

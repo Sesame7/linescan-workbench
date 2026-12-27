@@ -5,6 +5,15 @@ import { readPage, usesClassic } from './tiff-strips.ts'
 
 const chunk = 16 * 1024 * 1024
 export const isTiff = (path: string) => /\.tiff?$/i.test(path)
+// Validate the page count of a TIFF paired with a PNG or array. It must not
+// silently lose all but the first page if the stack reader doesn't apply.
+export async function singleTiff(file: RecordFile) {
+  const d = await directory(file)
+  check(d.pages.length === 1, '配对图像需要单页 TIFF，请分别打开')
+  const page = d.pages[0]
+  check(page.stride * page.height <= MAX_FILE, '配对图像过大，请单独打开 TIFF')
+  return readPage(d, page)
+}
 const cache = new WeakMap<Slot, ReturnType<typeof expand>>()
 export function tiffPages(slot: Slot) {
   const reusable = [slot.image, slot.height, slot.x].every(file => !file || file.slice)

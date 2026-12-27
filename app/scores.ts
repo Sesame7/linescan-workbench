@@ -41,3 +41,12 @@ export function imageResult(o?: PixelCounts) {
   if (o.unknownTarget || !(o.extra + o.clear)) return 'unscored'
   return o.extra ? 'alarm' : 'empty'
 }
+export function pixelSummary(o: PixelCounts) {
+  const { hit, extra, missed, clear, unknownTarget } = o
+  const blind = unknownTarget ? `参考前景 ${unknownTarget} px 缺测` : ''
+  if (!hit && !extra && !missed) {
+    if (blind) return blind
+    return clear ? `无前景、无误报 · 已核对 ${clear} px` : '无可比较像素'
+  }
+  return [`命中 ${hit} / 误报 ${extra} / 漏检 ${missed} px`, blind].filter(Boolean).join(' · ')
+}

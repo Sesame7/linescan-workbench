@@ -7,6 +7,7 @@ import { cutEntry, cutName, type Cut } from './cut.ts'
 import { lasPages } from './laz.ts'
 import { recordingEntry } from './recording.ts'
 import { streamSuffix } from './line-stream.ts'
+import { organizedPairs } from './organized.ts'
 
 export const IMAGE = /^(bmp|tif|tiff|png|jpg|jpeg|webp|pgm|pfm|npy)$/i
 export const TEXT = /^(csv|tsv|txt|asc)$/i
@@ -17,6 +18,7 @@ export const order = new Intl.Collator('zh-Hans', { numeric: true, sensitivity: 
 export type Channel = 'image' | 'height' | 'x'
 export interface RecordFile extends Source {
   key: number
+  mapRole?: 'xyz' | 'rgb'
   separate?: boolean
   label?: string
   unpack?: () => Promise<import('./model.ts').Decoded>
@@ -163,7 +165,8 @@ function matchMasks(files: RecordFile[]) {
     if (images.length === 1 && masks.length === 1) pairs.set(images[0], masks[0])
   return pairs
 }
-export function groupFiles(files: RecordFile[]) {
+export function groupFiles(input: RecordFile[]) {
+  const { pairs, rest: files } = organizedPairs(input)
   const pending = new Map<
     string,
     { label: string; path: string; explicit: boolean; map: Map<number, Slot> }
@@ -230,7 +233,7 @@ export function groupFiles(files: RecordFile[]) {
       }
     }
     const kind = slots.length > 1 ? 'sequence' : slots[0].height ? 'height' : inferKind(all[0])
-    if (all.length === 1) name = all[0].label ?? leaf(all[0].path)
+    if (all.length === 1 && !all[0].mapRole) name = all[0].label ?? leaf(all[0].path)
     else if (slots.length === 1 && slots[0].x && slots[0].height) name = slots[0].number + ' · R/X'
     const info: Group = {
       id: 0,
@@ -244,7 +247,7 @@ export function groupFiles(files: RecordFile[]) {
       issues: issue ? [issue] : [],
     }
     if (RAW.test(ext(all[0].path))) info.rawBytes = all[0].size
-    if (all.length === 1 && ext(all[0].path) === 'npy') info.array = true
+    if (all.length === 1 && !all[0].mapRole && ext(all[0].path) === 'npy') info.array = true
     const annotation = masks.get(all[0])
     if (annotation) {
       info.annotation = leaf(annotation.path)
@@ -252,6 +255,10 @@ export function groupFiles(files: RecordFile[]) {
       info.size += annotation.size
     }
     entries.push({ info, slots, explicit, annotation })
+  }
+  for (const { label, path, slot, truth } of pairs) {
+    if (truth) masks.set(slot.image ?? slot.height!, truth)
+    add(label, path, [slot], true)
   }
   for (const { label, path, explicit, map } of pending.values()) {
     const slots = Array.from(map.values()).sort((a, b) => a.number - b.number)

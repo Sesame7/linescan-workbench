@@ -19,7 +19,7 @@ import { traceLaser, frameBox, laserLayout } from './laser.ts'
 import { laserCSV, laserNPZ } from './laser-output.ts'
 import { featureCSV } from './feature-output.ts'
 import { surfaceCSV } from './surface-output.ts'
-import { countsOf } from './scores.ts'
+import { countsOf, pixelSummary } from './scores.ts'
 import { inspectScan, causes } from './inspection.ts'
 import { inspectionCSV } from './report.ts'
 import { makeCloud } from './cloud.ts'
@@ -342,9 +342,7 @@ async function inspectItem(
             (s.match?.center ? ' · 已扣中位差 ' + Number(s.blocks.offset.toFixed(5)) : ' '),
         s.valid < s.total && s.total - s.valid + (s.blocks ? ' 块未比较' : ' px 未比较'),
         s.seenTraining && '训练图',
-        !s.seenTraining &&
-          s.overlap &&
-          `命中 ${s.overlap.hit} / 误报 ${s.overlap.extra} / 漏检 ${s.overlap.missed} px`,
+        !s.seenTraining && s.overlap && pixelSummary(s.overlap),
         s.maskIssue,
         s.match?.pass
           ? (uncertain ? '配准待复核' : '过车配准') + ' · 灰度相关 ' + (s.match.score?.toFixed(3) ?? '—')

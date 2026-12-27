@@ -140,8 +140,8 @@ export async function inspectMasks(engine: Engine, all: boolean, progress?: Prog
       item.cols = cols
       item.rows = rows
       if (e.annotation) item.source = e.annotation.path
-      if (all && globalThis.crypto?.subtle && e.annotatedImage) {
-        item.imageHash = await sha256(await e.annotatedImage.read())
+      if (all && globalThis.crypto?.subtle && e.annotatedSource) {
+        item.imageHash = await sha256(await e.annotatedSource.read())
       }
       const bits = await reference(e)
       if (item.imageHash) item.labelHash = await sha256(bits)

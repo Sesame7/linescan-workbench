@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { unzipSync } from 'fflate'
 import { flange, flangeAt } from '../scripts/map-sample.mjs'
+import { flangeSet } from '../scripts/maps.mjs'
 import { ply } from '../app/points.ts'
 import { csvRows } from './process-browser.mjs'
 export async function exerciseMap(page, { open, click, waitText, visible, save, size, photograph }) {
@@ -64,5 +65,26 @@ export async function exerciseMap(page, { open, click, waitText, visible, save, 
   assert.equal(await page.inputValue('#scale-z'), '1')
   await click('#scaleApply')
   await click('#rulerClose')
-  console.log('Organized TIFF, projected XZ, per-pixel Y, calibration, mesh and native XYZ roundtrip OK')
+  await open(
+    { name: 'flange-pair.zip', mimeType: 'application/zip', buffer: Buffer.from(flangeSet()) },
+    '000',
+  )
+  await page.locator('#modes button').last().click()
+  await waitText('#cloudStats', '95,462')
+  await click('#display')
+  await page.check('#useRGB')
+  await click('#display')
+  await photograph('flange-rgb')
+  await page.setInputFiles('#planFile', 'docs/plans/flange.lsw.json')
+  await click('#batchRun')
+  await waitText('#batchMasks', '参考掩膜核对')
+  await waitText('#batchGroups', '参考前景 318 px 缺测')
+  await waitText('[data-filter=over]', '1')
+  await waitText('[data-filter=review]', '1')
+  assert.equal(await page.locator('[data-group-index]').count(), 4)
+  await photograph('flange-batch')
+  await click('#batchClose')
+  console.log(
+    'Organized TIFF, projected XZ, per-pixel Y, calibration, mesh, native XYZ roundtrip, paired RGB, masks and batch OK',
+  )
 }

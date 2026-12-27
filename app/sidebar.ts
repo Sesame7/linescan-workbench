@@ -194,6 +194,8 @@ export function dataInfo(ws: Workspace, force = false) {
     $('asScalar').onclick = () => ws.choose({ ...ws.args, interpret: opts.height ? 'image' : 'height' })
   if (ds.text || ds.array || ds.canMap) {
     const layout = $<HTMLSelectElement>('layout')
+    if (ds.canMap && ds.defaults.image && ds.coordinates)
+      layout.querySelector('[value="matrix"]')?.remove()
     layout.value = ws.args.mode || 'auto'
     layout.onchange = () =>
       ws.choose({ ...ws.args, mode: layout.value as TextMode, interpret: undefined })

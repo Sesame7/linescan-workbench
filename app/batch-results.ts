@@ -1,6 +1,6 @@
 import { check, message } from './model.ts'
 import { evaluationTable, evaluationCSV } from './mask-report.ts'
-import { imageResult, type ReviewFilter } from './scores.ts'
+import { imageResult, pixelSummary, type ReviewFilter } from './scores.ts'
 import { $, btn, all, esc, icon, fmt, input, pressed, download } from './ui.ts'
 import {
   decision,
@@ -149,7 +149,7 @@ export function renderResults(state: ResultState, follow: Follow, edit: () => vo
                   ? '无法核对'
                   : ''
           const detail = r.score
-            ? `命中 ${r.score.hit} / 误报 ${r.score.extra} / 漏检 ${r.score.missed} px`
+            ? pixelSummary(r.score)
             : [r.note, location(r)].filter(Boolean).join(' · ')
           const value = r.mean === undefined ? '' : asValue(r.mean, r.unit)
           const range =

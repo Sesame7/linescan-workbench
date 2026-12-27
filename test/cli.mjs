@@ -8,6 +8,7 @@ import { cloudSample } from '../scripts/cloud-sample.mjs'
 import { planeFrames } from '../scripts/laser-standards.mjs'
 import { motionSample } from '../scripts/motion-sample.mjs'
 import { seamSample } from '../scripts/seam-sample.mjs'
+import { flangeSet } from '../scripts/maps.mjs'
 import { npy } from '../app/numeric.ts'
 import { textureSample } from '../scripts/texture-sample.mjs'
 import { flatSample } from '../scripts/flat-sample.mjs'
@@ -36,6 +37,16 @@ for (const [i, state] of ['ok', 'over', 'review'].entries()) {
 }
 assert.equal(weldReport.groups[1].items[0].over, 80)
 assert.equal(weldReport.groups[2].items[0].valid, 948)
+const pair = join(tmp, 'flange-pair.zip'),
+  pairReport = join(tmp, 'flange')
+await writeFile(pair, flangeSet())
+run(['--plan', 'docs/plans/flange.lsw.json', '--strict', '--out', pairReport, pair], 2)
+const checked = JSON.parse(await readFile(join(pairReport, 'run.json'), 'utf8'))
+assert.deepEqual(
+  checked.groups.map(g => g.items[0].status),
+  ['skip', 'ok', 'over', 'review'],
+)
+assert.equal(checked.groups[3].items[0].score.unknownTarget, 318)
 const planes = join(tmp, 'planes.zip'),
   camera = join(tmp, 'camera')
 await writeFile(planes, zipSync(planeFrames(), { level: 1 }))

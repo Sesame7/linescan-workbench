@@ -44,12 +44,13 @@ import { referenceFiles } from './reference.ts'
 import { gaugeFile } from './gauge.ts'
 import { stripFiles } from './strip.ts'
 import { Registration, type Calibration } from './register.ts'
-import { tiffPages } from './tiff-pages.ts'
+import { tiffPages, isTiff, singleTiff } from './tiff-pages.ts'
 import { RAW, previewRaw, rawRaster, streamSlots, type Layout } from './raw.ts'
 
 export type Signatures = Record<string, [string, string]>
 async function decode(file: RecordFile, mode: TextMode, raw?: Layout): Promise<Decoded> {
   if (file.unpack) return file.unpack()
+  if (file.mapRole && isTiff(file.path)) return singleTiff(file)
   const suffix = ext(file.path)
   check(file.size <= MAX_FILE, '请单独打开超过 256 MiB 的 RAW 或 TIFF 文件')
   const bytes = await file.read()
@@ -103,7 +104,9 @@ export class Engine {
     const file = this.annotation,
       ds = this.active
     check(file && ds.frames === 1, '此数据没有独立参考掩膜')
-    const r = await decodeImage(await file.read(), ext(file.path))
+    const r = isTiff(file.path)
+      ? await singleTiff(file)
+      : await decodeImage(await file.read(), ext(file.path))
     check(ds.cols === r.width && ds.rows === r.height, '参考掩膜与原图尺寸不符')
     return r
   }
@@ -112,6 +115,11 @@ export class Engine {
   }
   get annotatedImage() {
     return this.annotation ? this.singleImage : undefined
+  }
+  get annotatedSource() {
+    return this.annotation && this.active.frames === 1
+      ? (this.singleImage ?? this.entries[this.active.id].slots[0]?.height)
+      : undefined
   }
   private gauge = false
   private entries: Entry[] = []
@@ -210,7 +218,7 @@ export class Engine {
     // Rendering and a long-running check may need the same frame at once.
     // Unsuccessful reads are retryable. A late result from another source
     // must never replace the currently active cached frame.
-    const mode = this.mode
+    const mode = file.mapRole === 'rgb' ? 'matrix' : this.mode
     const task = decode(file, mode, this.raw).then(value => interpretMap(value, file.path, mode))
     this.loading.set(key, task)
     try {
@@ -250,6 +258,10 @@ export class Engine {
     const pages =
       !raw && !presets && entry.slots.length === 1 ? await tiffPages(entry.slots[0]) : undefined
     if (pages) {
+      check(
+        !entry.annotation || pages.slots.length === 1,
+        '参考掩膜需要可整张读取的单页图像，请分别打开',
+      )
       check(!pages.streamLines || solo == null, '按行分段的 TIFF 不支持单独打开一帧')
       entry = { ...entry, info: { ...entry.info, frames: pages.pages }, slots: pages.slots }
     }
@@ -452,6 +464,11 @@ export class Engine {
       coordinates: Dataset['coordinates']
     if (hasHeight) {
       const height = firstHeight && firstHeight !== primary ? startup.get(firstHeight.key)! : parsed
+      if (firstHeight?.mapRole === 'xyz')
+        check(
+          height.kind === 'raster' && height.coordinates,
+          '需要三通道浮点 XYZ 坐标图，请核对同名图像',
+        )
       check(height.kind === 'raster' && height.channels === 1, '高度通道需要单通道数值图')
       check(height.width === cols && height.height === rows, '灰度与高度尺寸不同，请分别打开')
       if (height.note && height !== parsed) issues.push(height.note)
@@ -534,7 +551,7 @@ export class Engine {
       otherHeight,
       linearGray: hasImage && parsed.channels === 1 && !parsed.inverted,
       imageWhite: hasImage ? whiteOf(parsed) : undefined,
-      format: parsed.format,
+      format: coordinates && hasImage ? parsed.format + ' + XYZ' : parsed.format,
       embedded:
         parsed.acquisition && (parsed.acquisition.clock || parsed.acquisition.encoder)
           ? {
@@ -547,7 +564,7 @@ export class Engine {
       canReinterpret,
       coordinates,
       canMap: !entry.cut && (coordinates !== undefined || (canMap(parsed) && !hasHeight)),
-      ordinate: parsed.ordinate,
+      ordinate: hasImage && coordinates ? undefined : parsed.ordinate,
       record: parsed.record,
       name: isLR && passAlias(common.name) ? presets.toUpperCase() : common.name,
     })
