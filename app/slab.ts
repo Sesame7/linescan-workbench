@@ -2,7 +2,7 @@ import type { XYZ } from './geometry.ts'
 import type { Vec } from './rigid.ts'
 import { check } from './model.ts'
 
-export interface SlabContact {
+interface SlabContact {
   line: number
   col: number
   raw: XYZ

@@ -2,7 +2,7 @@ import { check, type Section } from './model.ts'
 import { fitLine, fitCircle } from './geometry.ts'
 import { minimumBand } from './straightness.ts'
 import { metric, residuals, type Result } from './dimensions.ts'
-import type { Scale } from './scale.ts'
+import { profileUnits, type Scale } from './scale.ts'
 import { pathScale } from './transect.ts'
 import type { XY } from './view.ts'
 
@@ -15,7 +15,7 @@ export interface Guides {
   paths: XY[][]
   dots: XY[]
 }
-export interface SectionResult extends Result {
+interface SectionResult extends Result {
   guides: Guides
 }
 export function guidesFor(pins: number[]): Guides {
@@ -73,16 +73,7 @@ export function sectionMeasure(
   const measured = measuredAxis(tool, s, pins)
   const xs = s.path ? pathScale(s.path, cal) : measured ? cal.x : cal.column
   const zs = numeric ? cal.z : undefined
-  const xu = xs ? 'mm' : measured && !s.path ? '原始单位' : 'px',
-    zu = zs
-      ? 'mm'
-      : numeric
-        ? '原始单位'
-        : name === '灰度'
-          ? ''
-          : name === '有效率 (%)'
-            ? '百分点'
-            : name
+  const { xu, zu, unit } = profileUnits(name, numeric, measured && !s.path, xs, zs)
   const x = (k: number) => (measured ? s.x![k] : k)
   const xv = (k: number) => x(k) * (xs ?? 1)
   const zv = (k: number) => v[k] * (zs ?? 1)
@@ -201,7 +192,6 @@ export function sectionMeasure(
   const calibrated = !!xs && !!zs
   const sx = calibrated ? xs : measured ? 1 : step,
     sz = calibrated ? zs : 1
-  const unit = calibrated ? 'mm' : measured && !s.path ? '原始单位' : '相对单位'
   const ids: number[] = [],
     pts: XY[] = []
   for (let i = lo; i <= hi; i++)

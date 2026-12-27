@@ -7,7 +7,7 @@ import type { Workspace } from './workspace.ts'
 import type { Vec } from './rigid.ts'
 import { pinDots } from './tiles.ts'
 
-export type Marker = { point: Vec; label?: string }
+type Marker = { point: Vec; label?: string }
 /** Independent preview tones use distance from the dominant plane to keep
  * features visible on inclined plates. Never used for correspondence. */
 export function previewTints(xyz: Float64Array) {

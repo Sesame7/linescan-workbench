@@ -54,7 +54,7 @@ export function demoSelection(straight: boolean): Selection {
   }
 }
 
-export interface FormActions {
+interface FormActions {
   changed: (s: Selection) => void
   source: (channel: Scalar) => void
   demo: (straight: boolean) => void

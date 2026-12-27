@@ -20,7 +20,7 @@ export type Focus =
   | { kind: 'box' | 'pin' | 'row' | 'path'; channel: Scalar; box: Bounds; pins: Location[] }
   | { kind: 'cloud'; ids: number[] }
 export type Context = { focus: Focus; settings: Settings; scale: Scale }
-export type FrameBox = {
+type FrameBox = {
   file: string
   hash: string
   frame: number
@@ -48,7 +48,7 @@ const schema = 'linescan-workbench/notes-1'
 const invalid = '标注内容无效'
 const maxBytes = 8 * 1024 * 1024
 const maxNotes = 3000
-export const folderOf = (path: string) => path.replaceAll('\\', '/').split('/').at(-1) ?? ''
+const folderOf = (path: string) => path.replaceAll('\\', '/').split('/').at(-1) ?? ''
 export function originOf(ds: Dataset, choice: Choice): Origin {
   const { mode, solo, full, interpret } = choice
   return {

@@ -44,7 +44,7 @@ export function checkedSampling(ds: Dataset | undefined, q: Sampling): Sampling 
   checkStep(pitch, tolerance)
   return { pitch, tolerance, ...(box && { box }) }
 }
-export interface MotionParameters {
+interface MotionParameters {
   pitch: number
   tolerance: number
   unit: number

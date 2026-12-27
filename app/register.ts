@@ -6,8 +6,8 @@ export interface Calibration {
   samples: [number, number][]
 }
 export type Pass = 'in' | 'out'
-export type Correspondence = { frame: number; row: number; col: number; value?: number }
-export const FIRST = { out: 32, in: 52 }
+type Correspondence = { frame: number; row: number; col: number; value?: number }
+const FIRST = { out: 32, in: 52 }
 export const ROWS = 950
 /** Account for the centers of downsampled pixels. The IN scan runs in reverse. */
 export class Registration {

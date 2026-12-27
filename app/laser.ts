@@ -23,8 +23,8 @@ export interface LaserJob {
   spec: LaserSpec
   settings: Options
 }
-export const maxFramePixels = 16_000_000
-export const maxLaserSamples = 4_000_000
+const maxFramePixels = 16_000_000
+const maxLaserSamples = 4_000_000
 export const reasons = [
   '有效',
   '缺帧',
@@ -151,7 +151,7 @@ export function laserDescription(s: LaserSpec) {
     ...(s.calibration ? ['两平面标定' + (s.extend ? ' · 允许外推' : '')] : []),
   ].join(' · ')
 }
-export interface LaserFrame {
+interface LaserFrame {
   frame: number
   level?: number
   valid: number
@@ -180,7 +180,7 @@ export interface LaserResult {
 }
 // A robust frame-wide background plus a floor relative to the visible signal.
 // No automatic bridging: two separate light lobes may be different surfaces.
-export function autoLevel(data: Float64Array) {
+function autoLevel(data: Float64Array) {
   const sample = new Float64Array(Math.min(data.length, 65536))
   let max = -Infinity,
     n = 0,
@@ -201,7 +201,7 @@ export function autoLevel(data: Float64Array) {
   return bg + Math.max(8.8956 * median(values), 0.1 * (max - bg))
 }
 
-export function allocateLaser(s: LaserSpec, n: number): LaserResult {
+function allocateLaser(s: LaserSpec, n: number): LaserResult {
   return {
     spec: s,
     frames: [],
@@ -219,7 +219,7 @@ export function allocateLaser(s: LaserSpec, n: number): LaserResult {
 
 /** A centre is an intensity-weighted moment above threshold within a
  * single connected run. Border and missing neighbours invalidate the lobe. */
-export function traceFrame(out: LaserResult, a: WindowData, frame: number, white?: number) {
+function traceFrame(out: LaserResult, a: WindowData, frame: number, white?: number) {
   const { vertical, level, minWidth, maxWidth, roi } = out.spec
   const { width: w, height: h, data } = a
   const count = vertical ? h : w,

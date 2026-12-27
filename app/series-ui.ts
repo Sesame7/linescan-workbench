@@ -511,7 +511,9 @@ export class SeriesPanel {
             : rule.low + ' – ' + rule.high
       : ''
     const description = [
-      seriesTools[spec.tool] === field.name ? '' : seriesTools[spec.tool],
+      seriesTools[spec.tool].toLowerCase().split(' / ').includes(field.name.toLowerCase())
+        ? ''
+        : seriesTools[spec.tool],
       limits,
       rule.consecutive > 1 && g.limited ? '连续 ' + rule.consecutive + ' 行' : '',
     ]

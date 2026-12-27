@@ -2,7 +2,7 @@ import type { Engine } from './data.ts'
 import { check, rangeOK, sourceAt, type Options, type Scalar } from './model.ts'
 import type { Pace } from './window.ts'
 
-export interface BandMap {
+interface BandMap {
   n: number
   bands: number
   means: Float64Array

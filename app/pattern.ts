@@ -26,7 +26,7 @@ export const defaultPattern = (along: boolean): PatternRule => ({
   tolerance: 15,
   minValid: 100,
 })
-export const patternLimits = (q: PatternRule) => q.pitch !== null || q.count !== null || q.weak !== null
+const patternLimits = (q: PatternRule) => q.pitch !== null || q.count !== null || q.weak !== null
 export const patternDescription = (q: PatternRule) =>
   [
     q.count !== null ? '主峰 ' + q.count + ' 个' : '',

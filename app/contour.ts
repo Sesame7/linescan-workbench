@@ -77,8 +77,7 @@ export function teachContour(s: Section, pins: number[]): Contour {
   }
   return contourOptions({ x, z, axis: s.x ? 'x' : 'column', center: false, line: s.line })
 }
-export const contourAxis = (r: Contour) =>
-  r.axis === 'mm' ? 'mm' : r.axis === 'column' ? '列号' : '实测 X'
+const contourAxis = (r: Contour) => (r.axis === 'mm' ? 'mm' : r.axis === 'column' ? '列号' : '实测 X')
 export function contourLabel(ref: Contour) {
   const source =
     ref.line === undefined

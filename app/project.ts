@@ -37,7 +37,7 @@ export const sampleOf = (ds: Dataset): Sample | undefined =>
         : ds.gauge
           ? 'gauge'
           : undefined
-export interface PageView {
+interface PageView {
   line: number
   col: number
   zoom: number

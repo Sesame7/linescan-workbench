@@ -28,14 +28,14 @@ export interface PointLink {
   neighbor: Vec
   distance: number
 }
-export interface DifferenceMap {
+interface DifferenceMap {
   xyz: Float64Array
   neighbor: Float64Array
   ids: Float64Array
   matches: Float64Array
   distance: Float64Array
 }
-export interface Distribution {
+interface Distribution {
   count: number
   omitted: number
   rms: number

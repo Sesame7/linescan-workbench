@@ -27,7 +27,7 @@ export function validateStandard(r: Standard, allowed?: Axis[]): Standard {
   check(!(span.x && span.column) && (!span.xyz || axes.length === 1), '原始跨度混用了不同坐标系')
   return { span, mm: r.mm, check: r.check }
 }
-export function lengthOf(span: Scale, s: Scale) {
+function lengthOf(span: Scale, s: Scale) {
   const axes = axisList(span)
   if (!axes.length || axes.some(key => !s[key])) return
   return Math.hypot(...axes.map(key => span[key]! * s[key]!))

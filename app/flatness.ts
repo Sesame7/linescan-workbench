@@ -11,7 +11,7 @@ export interface FlatnessSpec {
   box: Bounds
   rule: FlatnessRule
 }
-export const normalLimit = 15
+const normalLimit = 15
 export function primaryContact(p: PlaneResult) {
   const pair = p.slab?.contacts
   if (!pair) return

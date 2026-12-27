@@ -28,7 +28,7 @@ const signature = (s: Suite) => {
   return JSON.stringify([s.schema, q])
 }
 export type Sample = Pick<Summary, 'status' | 'mean' | 'unit' | 'valid' | 'total'>
-export interface Snapshot {
+interface Snapshot {
   time: string
   /** A single-group pair is comparable even if source names differ. */
   singleSource?: string
@@ -37,7 +37,7 @@ export interface Snapshot {
 export interface Comparison extends Snapshot {
   earlier?: Snapshot[]
 }
-export const historyLimit = 64 * 1024 * 1024
+const historyLimit = 64 * 1024 * 1024
 /** The manifest contains no source blobs. Never execute its plans. A history
  * match requires the same checks and a unique name on both sides. */
 export function readHistory(run: Run, text: string): Comparison {

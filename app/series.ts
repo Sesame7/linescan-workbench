@@ -1,6 +1,6 @@
 import { check, lineCount, type Dataset, type Options, type Scalar } from './model.ts'
 import type { ProfileTool } from './profile-tools.ts'
-import type { Scale } from './scale.ts'
+import { profileUnits, type Scale } from './scale.ts'
 import { trackingOptions, edgeOptions, type Tracking, type EdgePair } from './locate.ts'
 import { longitudinal } from './line-fit.ts'
 import { zoneFit, type LineFit } from './straightness.ts'
@@ -49,7 +49,7 @@ export interface Rule {
   consecutive: number
   minValid: number
 }
-export interface Field {
+interface Field {
   id: string
   name: string
   unit: string
@@ -137,18 +137,7 @@ export function profileInfo(ds: Dataset, channel: Scalar) {
 export function fieldsFor(ds: Dataset, channel: Scalar, tool: SeriesTool, scale: Scale): Field[] {
   const { name, numeric, measured } = profileInfo(ds, channel)
   const xs = measured ? scale.x : scale.column
-  const zs = numeric && scale.z
-  const xu = xs ? 'mm' : measured ? '原始单位' : 'px'
-  const zu = zs
-    ? 'mm'
-    : numeric
-      ? '原始单位'
-      : name === '灰度'
-        ? ''
-        : name === '有效率 (%)'
-          ? '百分点'
-          : name
-  const unit = xs && zs ? 'mm' : measured ? '原始单位' : '相对单位'
+  const { xu, zu, unit } = profileUnits(name, numeric, measured, xs, numeric ? scale.z : undefined)
   const f = (id: string, title: string, u = zu): Field => ({
     id,
     name: title,

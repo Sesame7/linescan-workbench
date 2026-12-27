@@ -16,7 +16,7 @@ export function clientPoint(e: MouseEvent, el: HTMLElement): XY {
   const rect = el.getBoundingClientRect()
   return { x: e.clientX - rect.left, y: e.clientY - rect.top }
 }
-export const frameLookup = (ds: Dataset) => new Map(ds.listed.map(f => [f.number, f]))
+const frameLookup = (ds: Dataset) => new Map(ds.listed.map(f => [f.number, f]))
 /** Center and bounds are expressed in the original scan. Transpose and reverse affect only projection. */
 export class Viewport {
   w = 1

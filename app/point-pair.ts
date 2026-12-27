@@ -82,7 +82,7 @@ export interface Measured {
   name: string
   digest: string
 }
-export interface PointSample {
+interface PointSample {
   xyz: Float64Array
   ids: Float64Array
   count: number

@@ -2,6 +2,14 @@ import { $, q, all, btn, icon, esc, input, bytes, pressed } from './ui.ts'
 import { clamp, displayName, version, type Index, type Group } from './model.ts'
 let menu: HTMLElement | undefined, anchor: HTMLElement | undefined
 let drawerOwner: HTMLElement | undefined
+/** Static containers outlive a dataset. Drop controls whose handlers captured its files or views. */
+export function resetWorkspaceControls() {
+  for (const id of ['modes', 'contextTools', 'locate', 'setItems', 'plotTools']) $(id).replaceChildren()
+  $('locate').onkeydown = null
+  const filter = input('filterGroups')
+  filter.onkeydown = filter.oninput = null
+  filter.value = ''
+}
 export function closeMenu() {
   if (menu) menu.hidden = true
   anchor?.setAttribute('aria-expanded', 'false')
@@ -28,7 +36,7 @@ export function showDrawer(owner: HTMLElement, title: string, html: string, forc
 export function onDrawer(owner: HTMLElement) {
   return owner === drawerOwner
 }
-export function showMenu(control: HTMLElement, menuId: string) {
+function showMenu(control: HTMLElement, menuId: string) {
   if (anchor === control) {
     closeMenu()
     return

@@ -1,4 +1,4 @@
-import { $, all, btn, download, esc, fmt, icon, pressed } from './ui.ts'
+import { $, all, btn, download, esc, fmt, icon, percentage, pressed } from './ui.ts'
 import { message, recordAt, type Bounds, type Scalar } from './model.ts'
 import { aborted } from './client.ts'
 import { outline } from './overlay.ts'
@@ -7,7 +7,7 @@ import { heightUnit, type FeatureSpec, type FeatureJob, type PartsFound } from '
 import { featureCSV } from './feature-output.ts'
 import type { Workspace } from './workspace.ts'
 
-const pct = (n?: number) => (n === undefined ? '—' : fmt(100 * n, 2) + '%')
+const pct = (n?: number) => percentage(n, 2)
 const description = (n: number) => (n > 0 ? '+' + n : String(n))
 export class FeaturePanel {
   private ws: Workspace

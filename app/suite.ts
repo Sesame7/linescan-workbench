@@ -128,7 +128,7 @@ export function readNext(plan: Plan, ds: Dataset) {
   }
   return p
 }
-export function uniqueName(tasks: Item[], name: string) {
+function uniqueName(tasks: Item[], name: string) {
   const first = name.trim().slice(0, 58) || '检测项'
   let n = 1,
     candidate = first
@@ -288,10 +288,10 @@ export function mergeTasks(list: Item[], extra: Item[]) {
   )
   return tasks
 }
-export type Runner = (job: BatchJob, progress: Progress) => Promise<BatchGroup>
+type Runner = (job: BatchJob, progress: Progress) => Promise<BatchGroup>
 // At most two 256 × 144 PNGs per result. A separate limit keeps attachments
 // from displacing the CSV details in the archive.
-export const pictureLimit = 48
+const pictureLimit = 48
 export async function execute(
   suite: Suite,
   targets: Target[],

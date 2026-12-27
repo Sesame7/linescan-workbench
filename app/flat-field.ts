@@ -6,13 +6,13 @@ import { csvBlob, row } from './csv.ts'
 
 const schema = 'linescan-workbench/flat-1'
 export const flatLimit = 8_000_000
-export const flatColumns = 65536
+const flatColumns = 65536
 export interface Exposure {
   id: number
   start: number
   end?: number
 }
-export interface FlatSpec {
+interface FlatSpec {
   light: Exposure
   dark?: Exposure
   saturation: number | null
@@ -36,7 +36,7 @@ export interface FlatFile {
   light: Band
   dark?: Band
 }
-export interface FlatProfile {
+interface FlatProfile {
   file: FlatFile
   target: number
   gain: Float64Array

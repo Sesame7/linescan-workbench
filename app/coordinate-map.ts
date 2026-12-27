@@ -1,6 +1,6 @@
 import { shape, type MapMode, type Raster, type Decoded, type TextMode } from './model.ts'
 
-export function coordinateName(path: string) {
+function coordinateName(path: string) {
   return /(?:^|\/)xyz\/[^/]+\.(?:tiff?|npy)$|(?:^|[\/_. -])xyz(?:[_.-]?\d+)?\.(?:tiff?|npy)$/i.test(path)
 }
 export const mapMode = (mode: TextMode) => mode === 'map' || mode === 'map0'

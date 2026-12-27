@@ -14,7 +14,7 @@ export interface LaserAxis {
   sign: 1 | -1
   values: string
 }
-export interface LaserCheck {
+interface LaserCheck {
   z: number
   valid: number
   bias: number

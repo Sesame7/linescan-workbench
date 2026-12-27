@@ -7,12 +7,7 @@ import { suggestedArea } from './feature-scan.ts'
 import { checkSize, type Template } from './matcher.ts'
 import type { Workspace } from './workspace.ts'
 
-export function templatePreview(
-  canvas: HTMLCanvasElement,
-  t: Template,
-  scan: boolean,
-  reverse: boolean,
-) {
+function templatePreview(canvas: HTMLCanvasElement, t: Template, scan: boolean, reverse: boolean) {
   const w = Math.min(12, Math.floor(t.width / 2)),
     h = Math.min(12, Math.floor(t.height / 2))
   canvas.width = scan ? h : w

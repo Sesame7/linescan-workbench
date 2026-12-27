@@ -14,7 +14,7 @@ import { readWindow } from './window.ts'
 import type { Summary } from './suite.ts'
 import type { Settings } from './scale.ts'
 
-export type ChannelImage = {
+type ChannelImage = {
   channel: Scalar
   frame: number
   row: number

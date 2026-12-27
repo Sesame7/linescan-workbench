@@ -170,18 +170,8 @@ export class Processing {
     click('processExport', () => this.save())
     click('processScale', () =>
       this.ws.ruler.calibrateCloud(btn('processScale'), () => {
-        const q = {
-          ...this.params,
-          search: null,
-          tolerance: null,
-          radius: null,
-          offset: null,
-          fixed: undefined,
-          rule: undefined,
-        }
-        this.invalidate()
-        this.params = q
-        if (this.scene.loaded) void this.run(q)
+        this.resetLengths(this.params.anchors)
+        if (this.scene.loaded) void this.run(this.params)
       }),
     )
     click('traceReturn', () => {
@@ -221,18 +211,8 @@ export class Processing {
     $('processing').hidden = false
     $('workspace').classList.add('processing')
     pressed(btn('process'), true)
-    if (this.result && JSON.stringify(this.result.axes) !== JSON.stringify(this.axes)) {
-      this.invalidate()
-      this.params = {
-        ...this.params,
-        search: null,
-        tolerance: null,
-        radius: null,
-        offset: null,
-        fixed: undefined,
-        rule: undefined,
-      }
-    }
+    if (this.result && JSON.stringify(this.result.axes) !== JSON.stringify(this.axes))
+      this.resetLengths()
     if (!this.scene.generating) this.ready()
     else this.pending()
   }
@@ -273,6 +253,20 @@ export class Processing {
   }
   private ownsDrawer() {
     return onDrawer(btn('processScale')) || (!!$('processOptions') && onDrawer(btn('processOptions')))
+  }
+  // Source point indices survive a scale edit on the same cloud. Lengths and fitted planes never do.
+  private resetLengths(anchors: number[] = []) {
+    this.invalidate()
+    this.params = {
+      ...this.params,
+      anchors,
+      search: null,
+      tolerance: null,
+      radius: null,
+      offset: null,
+      fixed: undefined,
+      rule: undefined,
+    }
   }
   private invalidate() {
     this.refined.clear()

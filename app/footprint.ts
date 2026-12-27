@@ -2,7 +2,7 @@ import { check } from './model.ts'
 import { fitCircle } from './geometry.ts'
 import { convex } from './hull.ts'
 
-export interface Footprint {
+interface Footprint {
   cx: number
   cy: number
   length: number

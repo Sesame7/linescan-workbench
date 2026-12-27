@@ -1,4 +1,4 @@
-export type Cell = string | number | boolean | null | undefined
+type Cell = string | number | boolean | null | undefined
 /** Keep negative numbers numeric. Prevent spreadsheet evaluation of arbitrary
  * filenames, labels and diagnostics, even after whitespace normalization. */
 export function cell(value: Cell) {

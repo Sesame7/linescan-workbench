@@ -24,6 +24,21 @@ const define = {
   __EXAMPLE_SIZE__: JSON.stringify(demo.size),
 }
 const debug = process.argv.includes('--debug')
+// esbuild has already erased type-only imports here. Check the actual runtime graph.
+function checkImports({ inputs }) {
+  const seen = new Set()
+  const path = []
+  function visit(file) {
+    if (!file.startsWith('app/') || seen.has(file)) return
+    if (path.includes(file))
+      throw Error('Import cycle: ' + [...path.slice(path.indexOf(file)), file].join(' → '))
+    path.push(file)
+    for (const edge of inputs[file].imports) if (!edge.external) visit(edge.path)
+    path.pop()
+    seen.add(file)
+  }
+  for (const file of Object.keys(inputs)) visit(file)
+}
 const bundle = async (entry, locale) => {
   const result = await build({
     entryPoints: ['app/' + entry + '.ts'],
@@ -40,6 +55,7 @@ const bundle = async (entry, locale) => {
     supported: { 'inline-script': true },
     metafile: true,
   })
+  checkImports(result.metafile)
   if (entry === 'main') {
     const decoder = Object.keys(result.metafile.inputs).find(file =>
       /^app\/(?:data|catalog|laz|images)\.ts$/.test(file),
@@ -121,11 +137,13 @@ const cli = await build({
   write: false,
   minify: !debug,
   format: 'esm',
+  metafile: true,
   target: 'node22',
   charset: 'utf8',
   legalComments: 'none',
   define,
 })
+checkImports(cli.metafile)
 const program =
   cli.outputFiles[0].text + '\n/*\n' + licenses.join('\n').replaceAll('*/', '* /') + '\n*/\n'
 await writeFile(tool, program)

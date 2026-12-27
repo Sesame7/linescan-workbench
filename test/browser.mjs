@@ -5,6 +5,7 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { strict as assert } from 'node:assert'
 import { exerciseViewer } from './viewer-browser.mjs'
+import { exerciseLifetime } from './lifetime-browser.mjs'
 import { exerciseSample } from './sample-browser.mjs'
 import { exerciseTools } from './tools-browser.mjs'
 import { exerciseSeries } from './series-browser.mjs'
@@ -66,6 +67,7 @@ const cases = {
   project: exerciseProject,
   language: exerciseLanguage,
   simulation: exerciseSimulation,
+  lifetime: exerciseLifetime,
   sample: exerciseSample,
 }
 const flags = process.argv.slice(2)

@@ -1,7 +1,7 @@
 import type { RecordFile } from './catalog.ts'
 import { check, MAX_FILE, MAX_SAMPLES } from './model.ts'
 
-export type Reader = (from: number, to: number) => Promise<ArrayBuffer>
+type Reader = (from: number, to: number) => Promise<ArrayBuffer>
 export interface Page {
   at: number
   end: number

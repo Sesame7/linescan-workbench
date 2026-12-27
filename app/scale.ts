@@ -8,6 +8,27 @@ export interface Scale {
   z?: number
   xyz?: number
 }
+/** A fitted length needs both axes in mm. Individual deltas keep their own units. */
+export function profileUnits(
+  name: string,
+  numeric: boolean,
+  measured: boolean | undefined,
+  xs?: number,
+  zs?: number,
+) {
+  const xu = xs ? 'mm' : measured ? '原始单位' : 'px'
+  const zu = zs
+    ? 'mm'
+    : numeric
+      ? '原始单位'
+      : name === '灰度'
+        ? ''
+        : name === '有效率 (%)'
+          ? '百分点'
+          : name
+  const unit = xs && zs ? 'mm' : measured ? '原始单位' : '相对单位'
+  return { xu, zu, unit }
+}
 export interface Axes {
   x: number
   y: number

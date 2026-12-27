@@ -1,6 +1,6 @@
 import type { Run } from './suite.ts'
 import { csvBlob, row } from './csv.ts'
-import { esc, fmt, comma } from './ui.ts'
+import { esc, percentage as pct, comma } from './ui.ts'
 import { imageResult, scoreCells, scoreColumns, scorePixels, type PixelCounts } from './scores.ts'
 
 export function evaluateBatch(run: Run) {
@@ -73,7 +73,6 @@ export function evaluationCSV(run: Run) {
     ),
   ])
 }
-const pct = (n?: number) => (n === undefined ? '—' : fmt(100 * n, 1) + '%')
 const fraction = (n: number, d: number) => (d ? n + ' / ' + d : '—')
 export function evaluationTable(run: Run) {
   const scores = evaluateBatch(run)

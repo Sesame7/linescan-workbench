@@ -4,7 +4,7 @@ import { jumpMenu } from './jump.ts'
 import { GridView, busy, viewError, readout, sizeText } from './grid.ts'
 import { $, all, btn, q, pressed, fmt, icon, toast } from './ui.ts'
 import { palettes } from './palette.ts'
-import { closeMenu, onDrawer } from './shell.ts'
+import { closeMenu, onDrawer, resetWorkspaceControls } from './shell.ts'
 import { dataInfo, displayOptions } from './sidebar.ts'
 import { Scene } from './scene.ts'
 import { Measure } from './measure.ts'
@@ -154,6 +154,7 @@ export class Workspace {
     this.controller.abort()
     this.grid?.destroy()
     this.scene?.destroy()
+    resetWorkspaceControls()
   }
   get problems() {
     return [...this.ds.issues, ...this.index.notes, ...this.faults]

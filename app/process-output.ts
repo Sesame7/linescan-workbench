@@ -13,7 +13,7 @@ import type { Refinement } from './refinement.ts'
 import type { Preview } from './process-view.ts'
 import { evaluateParts } from './part-rule.ts'
 
-export interface OutputContext {
+interface OutputContext {
   ds: Dataset
   settings: Options
   source: Cloud

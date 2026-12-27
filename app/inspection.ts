@@ -1,6 +1,7 @@
 import { channelAt, validAt, whiteOf } from './raster.ts'
 import type { Engine } from './data.ts'
 import { crc32 } from './zip.ts'
+import { median } from './window.ts'
 import { HeightStripes, ImageStripes, minimumStripeRows, type Band } from './stripes.ts'
 import {
   check,
@@ -117,11 +118,6 @@ export interface Report {
   jumpLimit?: number
 }
 
-function median(values: number[]) {
-  const v = values.slice().sort((a, b) => a - b)
-  const m = Math.floor(v.length / 2)
-  return (v[m] + v[(v.length - 1) >> 1]) / 2
-}
 function equalRange(a: ArrayLike<number>, ai: number, b: ArrayLike<number>, bi: number, n: number) {
   for (let i = 0; i < n; i++) {
     const x = a[ai + i],
@@ -274,7 +270,7 @@ class Sharpness {
     this.energy += score
     if (++this.count < block && !last) return
     const current = this.energy / this.count
-    const baseline = this.history.length >= 3 ? median(this.history) : 0
+    const baseline = this.history.length >= 3 ? median(Float64Array.from(this.history)) : 0
     if (baseline > 1e-8 && current > 0 && current * 100 < baseline * threshold)
       found.add('image', 'soft', this.start, line + 1, (100 * current) / baseline)
     this.history.push(current)
@@ -380,6 +376,7 @@ function heightRow(
   frame: FrameStats,
   report: Report,
   found: Findings,
+  diff: Float64Array,
   stripes?: HeightStripes,
 ) {
   let n = 0,
@@ -389,9 +386,9 @@ function heightRow(
     hi = -Infinity
   const { width } = r
   const start = row * width,
-    stride = Math.max(1, Math.ceil(width / 256)) | 1
-  const diff: number[] = []
-  let columns = 0
+    stride = Math.max(1, Math.ceil(width / diff.length)) | 1
+  let columns = 0,
+    count = 0
   stripes?.reset()
   for (let col = 0; col < width; col++) {
     const k = start + col
@@ -411,7 +408,7 @@ function heightRow(
       columns++
       const j = prev.row * width + col
       if (validAt(prev.raster, prev.x, j, settings, ds))
-        diff.push(Math.abs(v - channelAt(prev.raster, j)))
+        diff[count++] = Math.abs(v - channelAt(prev.raster, j))
     }
   }
   if (stripes && n) stripes.rows++
@@ -419,8 +416,8 @@ function heightRow(
   else if (n * 100 < width * report.criteria.coverage)
     found.add('height', 'low', line, line + 1, (n * 100) / width)
   if (hi > lo && isRepeat(prev, r, x, row)) found.add('height', 'repeated', line, line + 1)
-  if (diff.length >= Math.max(Math.min(4, width), columns * 0.25, Math.ceil(width / stride) * 0.1)) {
-    const jump = median(diff)
+  if (count >= Math.max(Math.min(4, width), columns * 0.25, Math.ceil(width / stride) * 0.1)) {
+    const jump = median(diff, count)
     frame.largestJump = Math.max(frame.largestJump ?? 0, jump)
     if (jump > report.jumpLimit!) found.add('height', 'jump', line, line + 1, jump)
   }
@@ -457,6 +454,7 @@ export async function inspectScan(
   // The invalid sentinel is part of the source interpretation. Display clipping is accounted for separately.
   const raw = { ...settings, floor: null, ceiling: null }
   const found = new Findings(report)
+  const diff = new Float64Array(256)
   const channels = (['image', 'height'] as const).filter(c => settings[c])
   const total = lines * channels.length
   let done = 0,
@@ -508,7 +506,7 @@ export async function inspectScan(
         for (let line = start; line < end; line++) {
           const i = row + line - start
           if (channel === 'image') imageRow(r, i, line, prev, stats, report, found, focus, light)
-          else heightRow(ds, raw, r, x, i, line, prev, stats, report, found, depth)
+          else heightRow(ds, raw, r, x, i, line, prev, stats, report, found, diff, depth)
           prev = { raster: r, x, row: i }
           done++
           if ((line & 15) === 15 && performance.now() - tick >= 36) await pause()

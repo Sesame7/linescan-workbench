@@ -7,7 +7,7 @@ const scales = [4, 12, 24, 48]
 export const features = 6 + 8 * scales.length
 export const bins = 64
 export const maxImages = 1024
-export const maxTrees = 64
+const maxTrees = 64
 export const scoreUnit = 4096
 export interface TextureModel {
   format: 'texture-1'

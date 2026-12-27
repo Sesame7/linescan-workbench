@@ -40,7 +40,7 @@ export interface FeatureJob {
   settings: Options
   scale: Scale
 }
-export interface FoundPart {
+interface FoundPart {
   box: Bounds
   col: number
   line: number
@@ -69,7 +69,7 @@ export async function learnFeature(e: Engine, job: WindowJob, progress?: Progres
     channel === 'height' && !!job.spread,
   )
 }
-export function searchArea(ds: Dataset, s: FeatureSpec): Bounds {
+function searchArea(ds: Dataset, s: FeatureSpec): Bounds {
   if (!s.local) return s.box
   const { box: b, radius: r } = s
   return {

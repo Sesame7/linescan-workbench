@@ -39,12 +39,15 @@ export function fmt(n?: number, d = 3) {
   if (Math.abs(n) >= 1e8 || Math.abs(n) < 10 ** -d) return n.toExponential(3)
   return String(Number(n.toFixed(d)))
 }
+export function percentage(value?: number, digits = 1) {
+  return value == null || !Number.isFinite(value) ? '—' : fmt(100 * value, digits) + '%'
+}
 export const comma = (n: number) => n.toLocaleString('en-US')
 export function bytes(n: number) {
   const j = clamp(Math.floor(Math.log(Math.max(1, n)) / Math.log(1000)), 0, 3)
   return fmt(n / 1000 ** j, j > 1 ? 2 : 0) + ' ' + ['B', 'KB', 'MB', 'GB'][j]
 }
-export const icons: Record<string, string> = {
+const icons: Record<string, string> = {
   more: 'M5 12h.1M12 12h.1M19 12h.1',
   edit: 'm5 15 11-11 4 4-11 11-5 1ZM14 6l4 4',
   tag: 'M3 4h9l9 9-8 8-10-10ZM8 8h.1',

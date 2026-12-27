@@ -76,7 +76,7 @@ void main(){
   pixel.rgb*=clamp(1.+.62*a+.38*b,.48,1.23);
 }`
 
-export type ProgramBuilder = (gl: WebGL2RenderingContext, vert: string, frag: string) => WebGLProgram
+type ProgramBuilder = (gl: WebGL2RenderingContext, vert: string, frag: string) => WebGLProgram
 /** WebGL2 keeps the depth texture on the GPU. If a target cannot be
  * allocated, leave the original colour draw path usable. */
 export function depthPass(gl: WebGL2RenderingContext, build: ProgramBuilder) {

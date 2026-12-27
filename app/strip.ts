@@ -2,7 +2,7 @@ import { clamp, type Input } from './model.ts'
 import type { Selection } from './series-form.ts'
 import type { SurfaceSpec } from './surface.ts'
 
-export const stripNames = ['01 基准件', '02 平移件', '03 偏差件', '04 摆动件']
+const stripNames = ['01 基准件', '02 平移件', '03 偏差件', '04 摆动件']
 const width = 288,
   lines = 768,
   rows = 128

@@ -1,4 +1,4 @@
-import { $, all, btn, comma, download, esc, fmt, icon, pressed, toast } from './ui.ts'
+import { $, all, btn, comma, download, esc, fmt, icon, percentage, pressed, toast } from './ui.ts'
 import { clamp, recordAt, groupLabel, message, type Bounds, type Location } from './model.ts'
 import { aborted } from './client.ts'
 import { closeDrawer, closeMenu, onDrawer } from './shell.ts'
@@ -30,7 +30,6 @@ import type { Workspace } from './workspace.ts'
 const signed = (n: number) => (n > 0 ? '+' : '') + fmt(n, 4)
 const display = (s: Surface, n: number) => (s.spec.model ? fmt(n, 2) : signed(n))
 const where = (p: Location) => '行 ' + p.line + ' · 列 ' + p.col
-const percentage = (v?: number) => (v == null ? '—' : fmt(100 * v, 1) + '%')
 const reviewColors = [
   [0, 0, 0],
   [34, 199, 153],
