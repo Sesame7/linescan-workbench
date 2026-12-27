@@ -330,7 +330,7 @@ export class SeriesPanel {
       const left = Math.min(...base)
       const match = tracker(tracking, Math.max(...base) - left + 1)(s, left)
       if (match.issue) {
-        this.measure.chart.annotate(guidesFor(base))
+        this.measure.chart.annotate(guidesFor(base), true)
         return
       }
       pins = base.map(v => v + match.offset)
@@ -359,7 +359,7 @@ export class SeriesPanel {
         /* Show the requested columns even on an unusable line. */
       }
     }
-    this.measure.chart.annotate(guides)
+    this.measure.chart.annotate({ ...guides, pins }, !!tracking)
   }
   private cancel() {
     if (!this.task) return

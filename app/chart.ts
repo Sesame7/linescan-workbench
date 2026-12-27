@@ -2,7 +2,7 @@ import { clamp } from './model.ts'
 import { clientPoint, gesture } from './view.ts'
 import { canvas, setupCanvas, fmt, $ } from './ui.ts'
 import type { Peaks } from './analysis.ts'
-import type { Guides } from './profile-tools.ts'
+import { guidesFor, type Guides } from './profile-tools.ts'
 
 export type Curve = {
   scatter?: 'points' | 'segments'
@@ -31,7 +31,9 @@ export function axisOrder(axis?: Float64Array) {
 }
 export class Chart {
   private guides?: Guides
-  pick?: (index: number) => void
+  pick?: (index: number, replace?: number) => void
+  private locked = false
+  private handle?: { slot: number; start: number }
   private element = canvas('chart')
   private curve?: Curve
   private hover = -1
@@ -57,19 +59,39 @@ export class Chart {
       cancelAnimationFrame(this.frame)
     })
     gesture(this.element, signal, {
-      hover: p => this.trace(p.x, p.y),
-      leave: () => this.select(-1),
-      start: p => {
+      hover: p => {
+        this.element.style.cursor = this.handleAt(p.x, p.y) !== -1 ? 'ew-resize' : ''
+        this.trace(p.x, p.y)
+      },
+      leave: () => {
+        this.element.style.cursor = ''
+        this.select(-1)
+      },
+      start: (p, e) => {
         this.drag = false
+        const slot = e.button === 0 ? this.handleAt(p.x, p.y, e.pointerType === 'touch' ? 14 : 7) : -1
+        this.handle = slot === -1 ? undefined : { slot, start: p.x }
         this.trace(p.x, p.y)
       },
       drag: (p, prev) => {
-        if (this.hi - this.lo < this.xMax - this.xMin) {
+        if (this.handle) {
+          if (Math.abs(p.x - this.handle.start) > 3) this.drag = true
+          this.trace(p.x, p.y)
+        } else if (this.hi - this.lo < this.xMax - this.xMin) {
           this.slide(((prev.x - p.x) / this.width) * (this.hi - this.lo))
           this.drag = true
         } else this.trace(p.x, p.y)
       },
       finish: (p, moved, e) => {
+        const held = this.handle
+        this.handle = undefined
+        if (held && (this.drag || moved)) {
+          this.trace(p.x, p.y)
+          if (this.drag && this.hover >= 0 && this.hover !== this.guides?.pins[held.slot])
+            this.pick?.(this.hover, held.slot)
+          this.refresh()
+          return
+        }
         if (!this.drag) this.trace(p.x, p.y)
         if (
           !moved &&
@@ -81,6 +103,7 @@ export class Chart {
         )
           this.pick?.(this.hover)
       },
+      cancel: () => this.cancelHandle(),
       wheel: (d, p) => this.zoom(Math.exp(clamp(d, -400, 400) * 0.0018), p.x),
       pinch: (factor, p) => this.zoom(1 / factor, p.x),
     })
@@ -131,12 +154,47 @@ export class Chart {
       { signal },
     )
   }
-  annotate(guides?: Guides) {
+  private handleAt(x: number, y: number, radius = 7) {
+    if (
+      !this.pick ||
+      !this.guides ||
+      this.locked ||
+      !this.curve ||
+      this.curve.scatter ||
+      y < 3 ||
+      y > this.element.clientHeight - 22
+    )
+      return -1
+    let slot = -1
+    this.guides.pins.forEach((pin, i) => {
+      const value = this.coord(pin)
+      if (value < this.lo || value > this.hi) return
+      const d = Math.abs(x - this.left - (this.width * (value - this.lo)) / (this.hi - this.lo))
+      if (d <= radius) {
+        radius = d
+        slot = i
+      }
+    })
+    return slot
+  }
+  private cancelHandle() {
+    if (!this.handle) return false
+    this.drag = true
+    this.handle = undefined
+    this.element.style.cursor = ''
+    this.refresh()
+    return true
+  }
+  annotate(guides?: Guides, locked = false) {
+    this.cancelHandle()
+    this.element.style.cursor = ''
+    this.locked = locked
     this.guides = guides
     this.element.classList.toggle('measuring', !!guides)
     this.refresh()
   }
   set(curve?: Curve) {
+    this.cancelHandle()
     this.hover = -1
     this.curve = curve
     if (curve) {
@@ -219,6 +277,7 @@ export class Chart {
     this.select(Math.abs(at - this.coord(lo)) < Math.abs(at - this.coord(hi)) ? lo : hi)
   }
   select(k: number, linked = false) {
+    if (linked && this.handle) return
     if (this.hover === k) return
     this.hover = k
     if (!linked) this.change(k)
@@ -316,9 +375,16 @@ export class Chart {
     ctx.beginPath()
     ctx.rect(left - 1, top - 4, width + 2, height + 8)
     ctx.clip()
-    if (this.guides || c.intervals?.length) {
+    let guides = this.guides
+    if (guides && this.handle && this.drag && this.hover >= 0) {
+      // Only the overlay moves. Commit to the form or ruler on release.
+      const pins = guides.pins.slice()
+      pins[this.handle.slot] = this.hover
+      guides = guidesFor(pins)
+    }
+    if (guides || c.intervals?.length) {
       ctx.fillStyle = '#e4942021'
-      for (const [a, b] of this.guides?.bands ?? c.intervals ?? []) {
+      for (const [a, b] of guides?.bands ?? c.intervals ?? []) {
         const start = x(this.coord(a))
         ctx.fillRect(start, top, x(this.coord(b)) - start, height)
       }
@@ -377,8 +443,8 @@ export class Chart {
         }
       }
     }
-    if (this.guides) {
-      const { dots, pins, paths } = this.guides
+    if (guides) {
+      const { dots, pins, paths } = guides
       const map = (k: number) => {
         if (!this.monotone) return x(k)
         const i = clamp(Math.floor(k), 0, values.length - 2)
@@ -386,7 +452,7 @@ export class Chart {
       }
       ctx.lineWidth = 1.6
       ctx.strokeStyle = '#c96c19'
-      if (this.guides.reference) ctx.setLineDash([5, 5])
+      if (guides.reference) ctx.setLineDash([5, 5])
       for (const path of paths) {
         ctx.beginPath()
         for (const p of path) ctx.lineTo(map(p.x), y(p.y))
@@ -401,6 +467,17 @@ export class Chart {
       }
       ctx.stroke()
       ctx.setLineDash([])
+      if (this.pick && !this.locked) {
+        ctx.fillStyle = '#bc6110'
+        for (const index of pins) {
+          const u = map(index)
+          ctx.beginPath()
+          ctx.moveTo(u - 4, top - 2)
+          ctx.lineTo(u + 4, top - 2)
+          ctx.lineTo(u, top + 4)
+          ctx.fill()
+        }
+      }
       const marker = (u: number, v: number, accent: boolean) => {
         ctx.fillStyle = accent ? '#d57615' : 'white'
         ctx.strokeStyle = accent ? 'white' : '#ba6010'

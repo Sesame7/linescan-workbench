@@ -12,6 +12,7 @@ import { makeCloud } from '../app/cloud.ts'
 import { getRegion, findPeaks, grille, coverage } from '../app/analysis.ts'
 import { missingFrames } from '../app/sidebar.ts'
 import { Viewport } from '../app/view.ts'
+import { boxHandle } from '../app/region-handles.ts'
 import { Registration } from '../app/register.ts'
 import { pixels } from '../app/pixels.ts'
 import { input, pgm, tiff, open } from './helpers.mjs'
@@ -330,6 +331,30 @@ test('viewport transpose, direction, anchored zoom, and inverse mapping', async 
       assert.equal(v.scale, 1)
       v.resize(720, 480)
       assert.equal(v.scale, 1)
+    }
+})
+test('resize and move source rectangles under every orientation, respecting bounds and half-open ends', () => {
+  const b = { left: 40, right: 100, top: 20, bottom: 90 }
+  for (const scan of [true, false])
+    for (const reverse of [true, false]) {
+      const v = new Viewport({ cols: 220, first: 1, last: 1, rows: 150, listed: [] }, { scan, reverse })
+      v.resize(800, 600)
+      v.fit()
+      const grab = (r, c) => boxHandle(v, b, v.to(r, c))
+      assert.equal(grab(50, 70), undefined)
+      assert.equal(grab(5, 10), undefined)
+      const first = grab(20, 40)
+      assert.equal(first.cursor, reverse ? 'nesw-resize' : 'nwse-resize')
+      assert.deepEqual(first.to(v.to(4, 18)), { ...b, top: 4, left: 18 })
+      assert.deepEqual(first.to(v.to(106, 103)), { ...b, top: 89, left: 99 })
+      assert.deepEqual(grab(90, 100).to(v.to(170, 270)), { ...b, bottom: 150, right: 220 })
+      assert.deepEqual(grab(90, 40).to(v.to(60, 13)), { ...b, bottom: 60, left: 13 })
+      assert.deepEqual(grab(20, 100).to(v.to(4, 119)), { ...b, top: 4, right: 119 })
+      const side = grab(55, 40.7)
+      assert.equal(side.cursor, 'move')
+      assert.deepEqual(side.to(v.to(55, 40.7)), b)
+      assert.deepEqual(side.to(v.to(5, -10)), { left: 0, right: 60, top: 0, bottom: 70 })
+      assert.deepEqual(side.to(v.to(149, 219)), { left: 160, right: 220, top: 80, bottom: 150 })
     }
 })
 test('registration is monotone, invertible and uses valid reference bands', () => {

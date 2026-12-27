@@ -9,6 +9,7 @@ import { exerciseLifetime } from './lifetime-browser.mjs'
 import { exerciseSample } from './sample-browser.mjs'
 import { exerciseTools } from './tools-browser.mjs'
 import { exerciseSeries } from './series-browser.mjs'
+import { exercisePins } from './pins-browser.mjs'
 import { exerciseAdvanced } from './advanced-browser.mjs'
 import { exerciseBatch } from './batch-browser.mjs'
 import { exerciseCommission } from './commission-browser.mjs'
@@ -40,6 +41,7 @@ const cases = {
   tools: exerciseTools,
   processing: exerciseProcessing,
   series: exerciseSeries,
+  pins: exercisePins,
   strip: async (page, ui) => {
     await exerciseAdvanced(page, ui)
     await exerciseBatch(page, ui)

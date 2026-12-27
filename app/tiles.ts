@@ -31,6 +31,7 @@ export interface Overlays {
   line?: number
   cursor?: Location
   box?: Bounds
+  handles?: boolean
   marker?: Location
   indications?: number[]
   indicationsAlong?: boolean
@@ -401,6 +402,16 @@ function drawOverlay(ctx: CanvasRenderingContext2D, v: Viewport, o: Overlays, ch
     ctx.fillStyle = '#45e6b219'
     ctx.fillRect(p.x, p.y, end.x - p.x, end.y - p.y)
     ctx.strokeRect(p.x, p.y, end.x - p.x, end.y - p.y)
+    if (o.handles && Math.abs(end.x - p.x) > 14 && Math.abs(end.y - p.y) > 14) {
+      ctx.lineWidth = 1
+      ctx.strokeStyle = '#116c60'
+      ctx.fillStyle = '#dbfff2'
+      for (const x of [p.x, end.x])
+        for (const y of [p.y, end.y]) {
+          ctx.fillRect(x - 3, y - 3, 6, 6)
+          ctx.strokeRect(x - 3, y - 3, 6, 6)
+        }
+    }
     if (o.ranges?.length) {
       const { top, bottom } = v.area
       ctx.fillStyle = '#ffb6377a'

@@ -179,12 +179,26 @@ export function gesture(
     drag: (pt: XY, prev: XY, e: PointerEvent) => void
     hover?: (pt: XY, e: PointerEvent) => void
     finish?: (pt: XY, moved: boolean, e: PointerEvent) => void
+    cancel?: () => boolean
     leave?: () => void
     pinch?: (ratio: number, center: XY, pan: XY) => void
     wheel?: (delta: number, pos: XY, e: WheelEvent) => void
   },
 ) {
   const touches = new Map<number, XY>()
+  if (events.cancel)
+    document.addEventListener(
+      'keydown',
+      e => {
+        if (e.key !== 'Escape' || !touches.size || !events.cancel?.()) return
+        for (const id of touches.keys())
+          if (surface.hasPointerCapture(id)) surface.releasePointerCapture(id)
+        touches.clear()
+        e.preventDefault()
+        e.stopPropagation()
+      },
+      { signal, capture: true },
+    )
   let start: XY = { x: 0, y: 0 },
     dragged = false
   function pair() {
@@ -202,7 +216,10 @@ export function gesture(
         start = p
         dragged = false
         events.start?.(p, e)
-      } else dragged = true
+      } else {
+        dragged = true
+        events.cancel?.()
+      }
     },
     { signal },
   )
@@ -240,7 +257,7 @@ export function gesture(
     surface.addEventListener(
       type,
       e => {
-        touches.delete(e.pointerId)
+        if (touches.delete(e.pointerId)) events.cancel?.()
       },
       { signal },
     )

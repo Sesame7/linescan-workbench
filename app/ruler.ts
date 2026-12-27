@@ -366,7 +366,7 @@ export class Ruler {
         if (this.profile && this.section?.channel !== channel) return
         this.paintGrid(ctx, v)
       }
-    if (this.profile) plot!.chart.pick = i => this.pickSection(i)
+    if (this.profile) plot!.chart.pick = (i, replace) => this.pickSection(i, replace)
     this.options()
     this.clear()
   }
@@ -423,7 +423,7 @@ export class Ruler {
     this.marks.push(mark)
     this.calculate()
   }
-  private pickSection(i: number) {
+  private pickSection(i: number, replace?: number) {
     const s = this.section
     if (!this.profile || !s) return
     if (!s.valid[i] || !Number.isFinite(s.values[i])) {
@@ -431,14 +431,19 @@ export class Ruler {
       return
     }
     const { line, col } = location(s, i)
-    this.add({
+    const mark: Mark = {
       raw: { x: sourceColumn(s, i, col), y: s.y?.[i] ?? line, z: s.values[i] },
       col,
       line,
       index: s.path ? i : undefined,
       record: s.path?.frame && s.path.row ? { frame: s.path.frame[i], row: s.path.row[i] } : undefined,
       channel: s.channel,
-    })
+    }
+    if (replace === undefined) this.add(mark)
+    else if (this.marks[replace]) {
+      this.marks[replace] = mark
+      this.calculate()
+    }
   }
   pickReading({ id, xyz: [x, y, z], acquisition, intensity }: PointReading) {
     if (!this.active || !this.cloud || this.ws.scene?.presentation || this.ws.ds.kind !== 'points')

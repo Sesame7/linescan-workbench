@@ -16,6 +16,7 @@ import { $, canvas, fmt, esc, comma, q, btn } from './ui.ts'
 import { Viewport, gesture, type XY } from './view.ts'
 import { Tiles, readableRange, type Overlays } from './tiles.ts'
 import { bindWipe } from './mix.ts'
+import { boxHandle } from './region-handles.ts'
 
 export function readout(items: (string | undefined)[]) {
   const html = items
@@ -39,7 +40,6 @@ type Callbacks = {
   leave: () => void
   path: (a: Location, b: Location, preview: boolean) => void
   pick: (at: Location, channel: Scalar) => void
-  drawing: () => void
   section: (line: number) => void
   region: (box: Bounds) => void
   moved: () => void
@@ -64,6 +64,7 @@ export class GridView {
   private located = false
   private dragging?: 'section' | 'box' | 'pan' | 'path'
   private origin?: Location
+  private draftBox?: Bounds
   private busySince = 0
   private workingTimer = 0
   private stripDelta = 0
@@ -108,6 +109,8 @@ export class GridView {
   }
   hide() {
     this.running = false
+    this.draftBox = undefined
+    this.dragging = undefined
     this.clearHover()
     cancelAnimationFrame(this.requestId)
     this.requestId = 0
@@ -179,7 +182,10 @@ export class GridView {
       this.requestId = 0
       if (!this.running) return
       this.arrange()
-      this.tiles.draw(this.panels, this.settings, this.overlays, !$('overview').hidden)
+      const overlays = this.draftBox
+        ? { box: this.draftBox, handles: true, review: this.overlays.review }
+        : this.overlays
+      this.tiles.draw(this.panels, this.settings, overlays, !$('overview').hidden)
       $('panels').setAttribute('aria-busy', String(this.tiles.remaining > 0))
       if (!this.joint) {
         const zoom = this.view.scale * 100
@@ -216,7 +222,10 @@ export class GridView {
   }
   setTool(tool: GridView['tool']) {
     this.tool = tool
-    this.overlays = { review: this.overlays.review }
+    this.draftBox = undefined
+    this.dragging = undefined
+    for (const c of [canvas('canvasA'), canvas('canvasB')]) c.style.cursor = ''
+    this.overlays = { review: this.overlays.review, handles: tool === 'region' || tool === 'plane' }
     $('panels').classList.toggle('selecting', tool !== 'none')
     this.refresh()
   }
@@ -386,14 +395,19 @@ export class GridView {
   private bind() {
     const signal = this.controller.signal
     bindWipe(this, signal)
-    let drawing = false
     for (const c of [canvas('canvasA'), canvas('canvasB')]) {
+      const hit = (p: XY, radius?: number) =>
+        this.overlays.handles && this.overlays.box
+          ? boxHandle(this.view, this.overlays.box, p, radius)
+          : undefined
+      let grip: ReturnType<typeof boxHandle>
+      const bounds = (p: XY) => grip?.to(p) ?? boxFrom(this.origin!, this.view.pixel(p, true)!)
       gesture(c, signal, {
         start: (p, e) => {
           // An immediately preceding toolbar or panel change may still be awaiting ResizeObserver.
           this.arrange()
-          drawing = false
-          const at = this.view.pixel(p)
+          grip = hit(p, e.pointerType === 'touch' ? 12 : 6)
+          const at = this.view.pixel(p, !!grip)
           this.origin = at
           const dist =
             this.overlays.line == null || !at
@@ -414,31 +428,37 @@ export class GridView {
         drag: (p, prev) => {
           const at = this.view.pixel(p, true)!
           if (this.dragging === 'box' && this.origin) {
-            if (
-              this.tool === 'plane' &&
-              !drawing &&
-              (at.line !== this.origin.line || at.col !== this.origin.col)
-            ) {
-              drawing = true
-              this.handlers.drawing()
-            }
-            this.overlays.pins = undefined
-            this.overlays.box = boxFrom(this.origin, at)
-            this.overlays.indications = undefined
-            this.overlays.ranges = undefined
+            this.draftBox = bounds(p)
             this.refresh()
           } else if (this.dragging === 'path' && this.origin) this.handlers.path(this.origin, at, true)
           else if (this.dragging === 'section') this.select(at.line)
           else this.pan(p.x - prev.x, p.y - prev.y)
         },
-        hover: pt => this.hover(this.view.pixel(pt)),
+        hover: pt => {
+          c.style.cursor = hit(pt)?.cursor ?? ''
+          this.hover(this.view.pixel(pt))
+        },
+        cancel: () => {
+          if (this.dragging !== 'box') return false
+          this.dragging = undefined
+          this.draftBox = undefined
+          c.style.cursor = ''
+          this.refresh()
+          return true
+        },
         finish: (pt, moved, e) => {
+          if (this.draftBox) {
+            this.draftBox = undefined
+            this.refresh()
+          }
           const at = this.view.pixel(pt)
           if (this.dragging === 'path' && this.origin) {
             this.handlers.path(this.origin, moved ? this.view.pixel(pt, true)! : this.origin, false)
           } else if (this.dragging === 'box' && this.origin && moved) {
             this.overlays.pins = undefined
-            this.overlays.box = boxFrom(this.origin, this.view.pixel(pt, true)!)
+            this.overlays.box = bounds(pt)
+            this.overlays.indications = undefined
+            this.overlays.ranges = undefined
             this.handlers.region(this.overlays.box)
             this.refresh()
           } else if (!moved && at) {
@@ -455,6 +475,7 @@ export class GridView {
           this.dragging = undefined
         },
         leave: () => {
+          c.style.cursor = ''
           if (!this.located) this.clearHover()
         },
         pinch: (ratio, pt, pan) => {

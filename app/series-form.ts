@@ -360,9 +360,9 @@ export function seriesForm(
   return {
     read,
     error,
-    pick: (i: number) => {
-      input('sp' + target).value = String(i)
-      target = (target + 1) % (pairedBands(tool()) ? 4 : 2)
+    pick: (i: number, replace?: number) => {
+      input('sp' + (replace ?? target)).value = String(i)
+      if (replace === undefined) target = (target + 1) % (pairedBands(tool()) ? 4 : 2)
       resetTracking()
     },
   }

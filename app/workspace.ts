@@ -110,7 +110,6 @@ export class Workspace {
         path: (a, b, preview) => this.measure?.path.draw(a, b, preview),
         section: line => this.measure?.section(line),
         pick: (at, channel) => this.ruler.pickGrid(at, channel),
-        drawing: () => this.ruler.clear(),
         region: box =>
           this.sync.active
             ? this.sync.box(box)
