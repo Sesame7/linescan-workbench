@@ -107,12 +107,12 @@ scan/
 - 大型文本点云按行顺序扫描一次建立字节索引。一次只解析所选分段，最多 50 万点、32 MiB。每点一行。空行、注释和表头不计点号，含无效值的记录仍占一个位置。PTS 首行可注明总点数。
 
 - 对于多段文件，将外层 ZIP 解压后再打开。LAZ 读取压缩块目录，仅解码选中范围。支持常用的分块与分层压缩，波形格式、非分块压缩或单块过大的文件请先转换成 LAS。单文件最多 4,096 段，单个 LAZ 块的压缩与展开上限分别为 64 MiB 和 128 MiB。
-- 读取依据为 [LAS 规范](https://www.asprs.org/wp-content/uploads/2021/04/LAS_latest.pdf)和 [LAZ 1.4 第 11 节](https://downloads.rapidlasso.de/doc/LAZ_Specification_1.4_R1.pdf#page=47)。块表与点记录分别由 [las-reader](https://github.com/qgustavor/las-reader) 和 [laz-perf](https://github.com/hobuinc/laz-perf) 解码。程序内嵌 WebAssembly，无需联网。
+- 读取依据为 [LAS 1.4 R16 规范](https://github.com/ASPRSorg/LAS/releases/tag/1.4.R16) 和 [LAZ 1.4 第 11 节](https://downloads.rapidlasso.de/doc/LAZ_Specification_1.4_R1.pdf#page=47)。块表与点记录分别由 [las-reader](https://github.com/qgustavor/las-reader) 和 [laz-perf](https://github.com/hobuinc/laz-perf) 解码。程序内嵌 WebAssembly，无需联网。
 - 验证使用 Kononen 等的 [Railroad Environment Mobile Laser Scanning Data](https://zenodo.org/records/14415639)，仅在本地读取。22 段、42,895,117 点的三轴坐标和强度与 laspy 和 lazrs 的解码结果逐段一致。该数据按原站 CC BY-NC-ND 4.0 条款提供，未包含在发布包中。
 
 ### 回波强度
 
-对于 [LAS、LAZ 的 Intensity 字段](https://www.asprs.org/wp-content/uploads/2019/03/LAS_1_4_r14.pdf#page=19)和 PLY、PCD 的标量 `intensity`，按 **S** 在「着色」中选「强度」。图例 `I` 后显示色阶范围。可以调整色阶和亮度。移到点上或按 `J` 查原值。切换同一文件的分段会沿用配色和色阶，重置显示设置可按当前段重新取值。
+对于 [LAS、LAZ 的 Intensity 字段](https://github.com/ASPRSorg/LAS/blob/1.4.R16/source/02.06_point.sub#L95-L110) 和 PLY、PCD 的标量 `intensity`，按 **S** 在「着色」中选「强度」。图例 `I` 后显示色阶范围。可以调整色阶和亮度。移到点上或按 `J` 查原值。切换同一文件的分段会沿用配色和色阶，重置显示设置可按当前段重新取值。
 
 独立点云的 PLY、测量 CSV 和实测点切片 CSV 保留 `intensity`。没有有效强度时仍保留其 XYZ。着色不参与高度筛选或尺寸判定。不同设备、距离、入射角和采集参数下的强度可能不可比，零值也可能表示设备没有提供强度。
 
